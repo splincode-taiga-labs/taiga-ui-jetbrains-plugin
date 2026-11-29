@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.taigaNetworkAccess
 import java.io.IOException
 import kotlin.time.Duration.Companion.hours
@@ -23,35 +24,67 @@ internal class TaigaReleaseFeed {
     private var checkedAt: TimeMark? = null
 
     @Volatile
-    private var latest = emptyMap<Int, TaigaReleaseVersion>()
+    private var snapshot = ReleaseSnapshot(emptyMap(), null)
 
     suspend fun latestFor(
         major: Int,
         fetch: (() -> Map<Int, TaigaReleaseVersion>)? = null,
         clock: TimeSource = TimeSource.Monotonic,
-    ): TaigaReleaseVersion? {
-        val network = if (fetch == null) taigaNetworkAccess() else null
-        if (network?.allowsRequest() == false) return latest[major]
+    ): TaigaReleaseVersion? = lookup(major, fetch, clock).version
+
+    suspend fun lookup(
+        major: Int,
+        fetch: (() -> Map<Int, TaigaReleaseVersion>)? = null,
+        clock: TimeSource = TimeSource.Monotonic,
+        network: TaigaNetworkAccess? = if (fetch == null) taigaNetworkAccess() else null,
+    ): TaigaReleaseLookup {
+        if (network?.allowsRequest() == false) return snapshot.lookup(major)
 
         return mutex.withLock {
-            val interval = if (latest.isEmpty()) 15.minutes else RELEASE_CHECK_INTERVAL
+            val interval = if (snapshot.releases.isEmpty()) 15.minutes else RELEASE_CHECK_INTERVAL
 
             if (checkedAt?.elapsedNow()?.let { it < interval } != true) {
                 val updated =
                     runInterruptible(Dispatchers.IO) {
-                        if (fetch != null) fetch() else network?.request { fetchStableReleases() }
+                        val load = fetch ?: { fetchStableReleases() }
+                        if (network == null) load() else network.request { load() }
                     }
 
                 if (updated != null) {
-                    latest = updated.ifEmpty { latest }
-                    checkedAt = clock.markNow()
+                    val now = clock.markNow()
+                    if (updated.isNotEmpty()) {
+                        snapshot = ReleaseSnapshot(updated, now)
+                    }
+                    checkedAt = now
                 }
             }
 
-            latest[major]
+            snapshot.lookup(major)
+        }
+    }
+
+    private data class ReleaseSnapshot(
+        val releases: Map<Int, TaigaReleaseVersion>,
+        val retrievedAt: TimeMark?,
+    ) {
+        fun lookup(major: Int): TaigaReleaseLookup {
+            val version = releases[major]
+            val freshness =
+                when {
+                    version == null -> "unavailable"
+                    retrievedAt?.elapsedNow()?.let { it < RELEASE_CHECK_INTERVAL } == true -> "fresh"
+                    else -> "stale"
+                }
+
+            return TaigaReleaseLookup(version, freshness)
         }
     }
 }
+
+internal data class TaigaReleaseLookup(
+    val version: TaigaReleaseVersion?,
+    val freshness: String,
+)
 
 internal val RELEASE_CHECK_INTERVAL = 6.hours
 

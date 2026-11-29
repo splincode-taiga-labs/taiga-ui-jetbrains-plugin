@@ -150,6 +150,8 @@ A project-scoped background job uses the Project Doctor package report for the a
 the fallback when no local file is selected. The application shares one cached GitHub Releases lookup across
 projects. The Notifications tool window shows only the newest stable release in the detected major when it is newer
 than the installed version. Each project remembers the latest announcement per major across IDE restarts.
+The release cache tracks the last successful nonempty response independently of the retry interval. MCP release lookup
+reports freshness for the selected major without requiring a network request.
 
 ## Design token subsystem
 
