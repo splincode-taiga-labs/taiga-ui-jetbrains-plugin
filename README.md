@@ -48,6 +48,96 @@ This is an **independent community project**, not affiliated with or endorsed by
 
 The plugin reads the Taiga UI packages installed in the current project, so completion and previews match the version the project actually uses.
 
+## MCP tools for coding agents
+
+**Codex and Claude Code can write Angular code against the Taiga UI version your app actually has installed.**
+Through WebStorm's built-in MCP server, the plugin gives either agent version-matched examples and checks which
+symbols the app's installed packages export. The same connection works across apps on different Taiga UI versions.
+
+### Connect Codex or Claude Code
+
+1. Open your Angular or Nx workspace in WebStorm with **Taiga xUI Community** installed.
+2. In WebStorm Settings, open **MCP Server** and enable it. Use **Auto-Configure** for **Codex** or **Claude Code**
+   when the IDE detects your client. For manual setup, copy the client configuration from the same settings page.
+   See the [JetBrains MCP setup guide](https://www.jetbrains.com/help/webstorm/mcp-server.html).
+3. In **Settings → Tools → Taiga UI**, turn on **Expose Taiga UI tools via MCP**. Where WebStorm offers
+   **Exposed Tools**, enable the Taiga UI tools there too.
+4. From the workspace root, start a new session with `codex` or `claude`. For Codex, use `codex mcp list` in the
+   shell to check that the server is configured. For Claude Code, use `/mcp` inside the session to check its status.
+
+### Paste a prompt in either client
+
+Replace the path with an existing TypeScript file in the target app.
+
+```text
+Add a Taiga UI Save button to apps/payroll/src/app/settings.component.ts.
+Show a loading state while the save is pending and prevent duplicate submissions.
+
+Before editing, use the Taiga UI tools through WebStorm MCP. Use that file as
+the source to get the generation context and examples for the button and
+loading state. Check the verified exports before adding imports. After editing,
+run the app's Angular template check or build. If the MCP tools are unavailable,
+tell me.
+```
+
+```mermaid
+sequenceDiagram
+    participant Agent as Codex or Claude Code
+    participant IDE as WebStorm MCP
+    participant Plugin as Taiga xUI
+
+    Agent->>IDE: Get context and examples for the target .ts file
+    IDE->>Plugin: Run the Taiga UI tools
+    Note over Plugin: Match the installed version and verify exports
+    Plugin-->>IDE: Version, examples, verified exports
+    IDE-->>Agent: Return the app-specific results
+    Note over Agent: Edit the component and run the Angular check
+```
+
+The agent calls `taiga_ui_get_generation_context` and `taiga_ui_get_examples` with the same project-relative
+`source` path. If the search returns several matches, it can retry with an exact `sectionId`. The
+`verifiedExports` array contains the symbol and package pairs WebStorm confirmed. If the response asks for a
+source file, retry with the app's `.ts` file. Check unconfirmed symbols against the installed declarations before
+using them. The agent edits files through its usual workspace permissions.
+
+### One monorepo, two Taiga UI versions
+
+The same request for Button and ButtonX can return different answers based on the app file you pass.
+
+```mermaid
+flowchart TD
+    Query["Request Button and ButtonX examples"]
+    Query --> Legacy["Source in apps/legacy"]
+    Query --> Modern["Source in apps/modern"]
+    Legacy --> V4["Taiga UI 4 · TuiButton"]
+    Modern --> V5["Taiga UI 5 · TuiButton and TuiButtonX"]
+```
+
+In **Offline only** mode, the plugin reads installed packages and cached or bundled Taiga UI 4 and 5
+documentation without external requests. Your coding agent's model connection has its own requirements.
+
+### Available tools
+
+| Area                                  | MCP tools                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| Project Doctor and releases           | `taiga_ui_inspect_project`, `taiga_ui_check_release`                                   |
+| API docs and installed bindings       | `taiga_ui_search_api`, `taiga_ui_read_api`, `taiga_ui_api_at`                          |
+| Code generation and examples          | `taiga_ui_get_generation_context`, `taiga_ui_get_examples`                             |
+| Design tokens and exact color matches | `taiga_ui_search_tokens`, `taiga_ui_resolve_token`, `taiga_ui_match_color`             |
+| Folder color replacement              | `taiga_ui_preview_folder_colors`, `taiga_ui_apply_folder_colors`                       |
+| Icon catalog and CSS units            | `taiga_ui_search_icons`, `taiga_ui_convert_rem`                                        |
+| New Angular or Nx migration           | `taiga_ui_get_migration_guide`, `taiga_ui_inspect_migration`, `taiga_ui_run_migration` |
+| Saved Nx migrations                   | `taiga_ui_inspect_nx_migration_plan`, `taiga_ui_run_nx_migration_plan`                 |
+
+To make a change, preview it and pass the returned `revision` to the Run or Apply tool with the same directory.
+WebStorm shows a confirmation before either action changes the workspace.
+
+The v4-to-v5 migration guide is also available from the built-in v5 snapshot in **Offline only** mode.
+
+WebStorm's built-in `get_file_problems` tool also reports enabled Taiga UI inspections, including incorrect imports,
+unknown or deprecated design tokens, and invalid event modifiers. See the [MCP sandbox guide](docs/local-debugging.md#mcp-tools)
+for sample calls and smoke tests.
+
 ## Contextual documentation
 
 Hover a Taiga UI component, directive, pipe, or input/output to see its purpose and relevant API directly in the editor. Input cards show every directive that receives the binding, including inherited declarations and exposed `hostDirectives` aliases, using Angular's selector matching and component import scope. Installed declarations provide cards even when online documentation is unavailable or omits the input. Component and directive cards show parameters immediately; clicking a parameter opens its focused description. Inputs and outputs use vertically stacked rows with compact types, descriptions and known defaults. Empty API tabs are hidden. Pipe cards show their arguments, result, and recalculation behavior when that information is available.
@@ -106,41 +196,6 @@ status. It contains no local file paths, so it can be shared in an issue or team
 WebStorm's **Notifications** tool window shows when a newer stable release is available for the Taiga UI major version
 used by your active workspace. Select **View release on GitHub** to see the release notes. Manage these entries under
 **Settings → Appearance & Behavior → Notifications → Taiga UI Releases**.
-
-## MCP tools for coding agents
-
-Connect an agent to WebStorm's **MCP Server** to inspect a project and run Taiga UI actions. Pass a file path
-relative to the project root to select the right Angular or Nx app when a monorepo contains multiple versions.
-
-| Area                                  | MCP tools                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------- |
-| Project Doctor and releases           | `taiga_ui_inspect_project`, `taiga_ui_check_release`                                   |
-| API docs and installed bindings       | `taiga_ui_search_api`, `taiga_ui_read_api`, `taiga_ui_api_at`                          |
-| Code generation and examples          | `taiga_ui_get_generation_context`, `taiga_ui_get_examples`                             |
-| Design tokens and exact color matches | `taiga_ui_search_tokens`, `taiga_ui_resolve_token`, `taiga_ui_match_color`             |
-| Folder color replacement              | `taiga_ui_preview_folder_colors`, `taiga_ui_apply_folder_colors`                       |
-| Icon catalog and CSS units            | `taiga_ui_search_icons`, `taiga_ui_convert_rem`                                        |
-| New Angular or Nx migration           | `taiga_ui_get_migration_guide`, `taiga_ui_inspect_migration`, `taiga_ui_run_migration` |
-| Saved Nx migrations                   | `taiga_ui_inspect_nx_migration_plan`, `taiga_ui_run_nx_migration_plan`                 |
-
-To make a change, preview it and pass the returned `revision` to the Run or Apply tool with the same directory.
-WebStorm shows a confirmation before either action changes the workspace.
-
-For code generation in an Angular app:
-
-1. Call `taiga_ui_get_generation_context` with a TypeScript file from that app to get its version and checklist.
-2. Call `taiga_ui_get_examples` with the same `source` and the API names, for example `["tuiButton", "tuiLink"]`.
-   Use an exact `sectionId` if the tool offers several matches.
-3. Use `verifiedExports` to choose imports. If `exportVerification.status` is `source_file_required`, retry with a
-   TypeScript file. If a required symbol appears in `unconfirmedSymbols`, check its installed declaration or choose
-   another API.
-4. Run the target app's Angular build or template type check after editing.
-
-The v4-to-v5 migration guide is also available from the built-in v5 snapshot in **Offline only** mode.
-
-WebStorm's built-in `get_file_problems` tool also reports enabled Taiga UI inspections, including incorrect imports,
-unknown or deprecated design tokens, and invalid event modifiers. See the [MCP sandbox guide](docs/local-debugging.md#mcp-tools)
-for setup and sample calls.
 
 ## TypeScript imports
 
