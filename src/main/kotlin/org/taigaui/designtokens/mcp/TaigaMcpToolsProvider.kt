@@ -23,6 +23,7 @@ class TaigaMcpToolsProvider : McpToolsProvider {
             TaigaTokenToolset(),
             TaigaFolderColorToolset(),
             TaigaDeprecatedTokenToolset(),
+            TaigaImportToolset(),
         ).flatMap { toolset ->
             try {
                 toolset.asTools()
@@ -64,6 +65,7 @@ private val PROJECT_CHANGE_TOOLS =
     setOf(
         "taiga_ui_apply_folder_colors",
         "taiga_ui_apply_deprecated_tokens",
+        "taiga_ui_apply_import_fixes",
         "taiga_ui_run_migration",
         "taiga_ui_run_nx_migration_plan",
     )

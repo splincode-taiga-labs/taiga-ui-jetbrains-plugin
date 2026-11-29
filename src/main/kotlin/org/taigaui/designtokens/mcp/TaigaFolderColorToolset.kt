@@ -35,7 +35,7 @@ class TaigaFolderColorToolset : McpToolset {
             val previews = scanFolderColors(project, folder).previews
 
             buildJsonObject {
-                put("revision", folderColorRevision(folder, previews))
+                put("revision", filePreviewRevision(folder, previews))
                 put("totalFiles", previews.size)
                 put("files", previews.take(50).map(FolderColorPreview::relativePath).jsonStrings())
             }
@@ -54,7 +54,7 @@ class TaigaFolderColorToolset : McpToolset {
             val replacement = scanFolderColors(project, folder)
             val previews = replacement.previews
             check(
-                folderColorRevision(folder, previews) == revision,
+                filePreviewRevision(folder, previews) == revision,
             ) { "Stylesheets or tokens changed. Preview the folder again." }
 
             when {
@@ -99,12 +99,12 @@ internal suspend fun confirmAndApply(
     folderColorResult("applied", result.message)
 }
 
-private fun folderColorRevision(
-    folder: VirtualFile,
+internal fun filePreviewRevision(
+    root: VirtualFile,
     previews: List<FolderColorPreview>,
 ): String {
     val digest = MessageDigest.getInstance("SHA-256")
-    digest.addField(folder.path)
+    digest.addField(root.path)
     for (preview in previews) {
         digest.addField(preview.relativePath)
         digest.addField(preview.original)

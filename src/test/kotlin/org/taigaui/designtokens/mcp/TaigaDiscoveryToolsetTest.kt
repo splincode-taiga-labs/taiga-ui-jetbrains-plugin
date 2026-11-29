@@ -57,6 +57,8 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
             "apply_folder_colors",
             "preview_deprecated_tokens",
             "apply_deprecated_tokens",
+            "preview_import_fixes",
+            "apply_import_fixes",
             "search_icons",
             "convert_rem",
             "inspect_migration",

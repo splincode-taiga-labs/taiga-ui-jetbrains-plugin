@@ -7,6 +7,7 @@ import com.intellij.testFramework.fixtures.CodeInsightFixtureTestCase
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
+import org.taigaui.designtokens.mcp.buildTaigaImportPreview
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -149,6 +150,46 @@ class TaigaImportInspectionTest : CodeInsightFixtureTestCase<EmptyModuleFixtureB
         assertEquals("TuiButton", imports["@taiga-ui/core"]?.importSpecifiers?.single()?.referenceName)
         assertEquals("TuiBadge", imports["@taiga-ui/kit"]?.importSpecifiers?.single()?.referenceName)
         assertEmpty(problems())
+    }
+
+    @Test
+    fun testMcpPreviewUsesInstalledMajorAndPreservesAliasesAndTypeImports() {
+        installCheckbox("apps/v4", "4.60.0", "kit")
+        installCheckbox("apps/v5", "5.18.0", "core")
+        val v4 = configure("apps/v4/src/preview.ts", "import {TuiCheckbox as Checkbox} from '@taiga-ui/core';")
+        val before = v4.text
+        val preview = buildTaigaImportPreview(v4)
+        assertEquals("import {TuiCheckbox as Checkbox} from '@taiga-ui/kit';", preview.proposed)
+        assertEquals(before, v4.text)
+
+        val v5 =
+            configure(
+                "apps/v5/src/preview.ts",
+                "import type {TuiCheckboxOptions as Options} from \"@taiga-ui/kit\";",
+            )
+        val typePreview = buildTaigaImportPreview(v5)
+        assertEquals(
+            "import type {TuiCheckboxOptions as Options} from \"@taiga-ui/core\";",
+            typePreview.proposed,
+        )
+        assertEquals(1, typePreview.edits.size)
+    }
+
+    @Test
+    fun testMcpPreviewSkipsImportsThatNeedSplittingOrMerging() {
+        installCheckbox("apps/v5", "5.18.0", "core")
+        val file =
+            configure(
+                "apps/v5/src/preview.ts",
+                """
+                import {TuiButton} from '@taiga-ui/core';
+                import {TuiCheckbox} from '@taiga-ui/kit';
+                import {TuiCheckboxOptions, TuiBadge} from '@taiga-ui/kit';
+                """.trimIndent(),
+            )
+        val preview = buildTaigaImportPreview(file)
+        assertEquals(file.text, preview.proposed)
+        assertEmpty(preview.edits)
     }
 
     private fun installCheckbox(
