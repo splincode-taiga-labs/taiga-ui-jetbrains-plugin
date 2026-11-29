@@ -43,7 +43,7 @@
 [Connect Codex or Claude Code](docs/user-guide.md#connect-codex-or-claude-code) to WebStorm MCP, then install the [optional Agent Skill](skills/taiga-ui-webstorm-mcp/SKILL.md) from your Angular project:
 
 ```bash
-npx skills add splincode-taiga-labs/taiga-ui-jetbrains-plugin --skill taiga-ui-webstorm-mcp
+npx skills add splincode-taiga-labs/taiga-ui-jetbrains-plugin
 ```
 
 The skill guides API lookup, design-system review and migrations. Installation requires access to npm and GitHub;
