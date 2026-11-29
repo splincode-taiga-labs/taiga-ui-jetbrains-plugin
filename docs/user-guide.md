@@ -82,6 +82,10 @@ model connection. [MCP tools and example calls](#mcp-tool-reference)
 | New Angular or Nx migration           | `taiga_ui_get_migration_guide`, `taiga_ui_inspect_migration`, `taiga_ui_run_migration` |
 | Saved Nx migrations                   | `taiga_ui_inspect_nx_migration_plan`, `taiga_ui_run_nx_migration_plan`                 |
 
+For a CSS, Less, or SCSS file, `taiga_ui_preview_deprecated_tokens` lists explicit deprecated-token replacements.
+Call `taiga_ui_apply_deprecated_tokens` with the same `source` and returned `revision` to review the exact diff in WebStorm.
+Tokens without an explicit replacement are left unchanged.
+
 To make a change, preview it and pass the returned `revision` to the Run or Apply tool with the same directory.
 WebStorm shows a confirmation before either action changes the workspace.
 

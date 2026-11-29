@@ -130,6 +130,9 @@ inspection results through its built-in MCP tool. Taiga UI's bounded app inspect
 scope and inspection profiles to return app or migration findings. Folder color replacement uses the same scanner, IDE diff dialog,
 and undoable write command as the folder action. The MCP preview binds a revision to the folder and proposed
 changes. Apply rescans and compares revisions before showing the diff, then checks the original snapshots before writing.
+Deprecated-token cleanup uses the same reference scanner and installed token deprecation metadata as the inspection.
+The single-stylesheet preview is revision-bound and requires IDE diff approval, current document and token-index
+revisions, and an undoable write command. It does not execute arbitrary inspections or intentions.
 
 ## Network policy
 

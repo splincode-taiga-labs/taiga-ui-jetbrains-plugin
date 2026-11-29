@@ -55,6 +55,7 @@ class TaigaMcpAccessTest : TaigaMcpTestCase() {
             val mutations =
                 listOf(
                     "taiga_ui_apply_folder_colors",
+                    "taiga_ui_apply_deprecated_tokens",
                     "taiga_ui_run_migration",
                     "taiga_ui_run_nx_migration_plan",
                 ).map(::tool)
@@ -73,10 +74,20 @@ class TaigaMcpAccessTest : TaigaMcpTestCase() {
             val available = registeredMcpTools().map { it.descriptor.name }.toSet()
             assertTrue("taiga_ui_inspect_migration" in available)
             assertTrue("taiga_ui_search_api" in available)
+            assertTrue("taiga_ui_preview_deprecated_tokens" in available)
 
             for (mutation in mutations) {
                 assertFalse(mutation.descriptor.name in available)
-                val result = mutation.callInProject(args)
+                val mutationArgs =
+                    if (mutation.descriptor.name == "taiga_ui_apply_deprecated_tokens") {
+                        buildJsonObject {
+                            put("source", "styles.css")
+                            put("revision", "cached")
+                        }
+                    } else {
+                        args
+                    }
+                val result = mutation.callInProject(mutationArgs)
                 assertTrue(result.isError)
                 assertTrue(result.toString().contains("Project changes via Taiga UI MCP are disabled"))
             }
