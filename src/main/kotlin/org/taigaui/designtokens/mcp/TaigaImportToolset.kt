@@ -57,7 +57,7 @@ class TaigaImportToolset : McpToolset {
         }
 
     @McpTool
-    @McpDescription("Apply simple import fixes after reviewing the exact diff and confirming in WebStorm. Preview first.")
+    @McpDescription("Apply import fixes after reviewing the diff and confirming in WebStorm. Preview first.")
     suspend fun taiga_ui_apply_import_fixes(
         @McpDescription(TYPESCRIPT_SOURCE) source: String,
         @McpDescription("Revision returned by taiga_ui_preview_import_fixes.") revision: String,
@@ -104,6 +104,7 @@ internal fun buildTaigaImportPreview(file: JSFile): TaigaImportPreview {
             .filterNot { move -> move.targetPackage in importedPackages }
             .mapNotNull(TaigaImportMove::simpleEdit)
             .sortedBy { edit -> edit.start }
+    check(edits.size <= MAX_IMPORT_FIXES) { "Too many import fixes. Select a smaller file." }
     val proposed = StringBuilder(original)
     edits.asReversed().forEach { edit -> proposed.replace(edit.start, edit.end, edit.replacement) }
 
@@ -116,13 +117,10 @@ private fun TaigaImportMove.simpleEdit(): ImportEdit? {
 
     val clause = declaration.fromClause ?: return null
     val text = clause.text
-    val index = text.indexOf(currentPackage)
-    if (index <= 0 || index + currentPackage.length >= text.length) return null
+    val literal = text.trim().removePrefix("from").trim()
+    if (literal != "'$currentPackage'" && literal != "\"$currentPackage\"") return null
 
-    val quote = text[index - 1]
-    if (quote !in setOf('\'', '"') || text[index + currentPackage.length] != quote) return null
-
-    val start = clause.textRange.startOffset + index
+    val start = clause.textRange.startOffset + text.indexOf(currentPackage)
     return ImportEdit(start, start + currentPackage.length, symbol, currentPackage, targetPackage)
 }
 
@@ -213,3 +211,4 @@ private fun importResult(status: String) = buildJsonObject { put("status", statu
 private const val TYPESCRIPT_SOURCE = "Project-relative path to an existing TypeScript file."
 private const val IMPORT_TITLE = "Fix Taiga UI Imports"
 private const val MAX_IMPORT_FILE_LENGTH = 1024 * 1024
+private const val MAX_IMPORT_FIXES = 500
