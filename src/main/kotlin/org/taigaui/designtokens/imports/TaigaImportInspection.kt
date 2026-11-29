@@ -48,14 +48,16 @@ internal fun findTaigaImportMoves(file: PsiFile): List<TaigaImportMove> {
     val declarations = (file as? JSFile)?.taigaImports().orEmpty()
     if (declarations.isEmpty()) return emptyList()
 
-    val packages = file.originalFile.virtualFile?.installedTaigaPackages().orEmpty()
-    if (packages.size < 2) return emptyList()
+    val packages =
+        file.originalFile.virtualFile
+            ?.installedTaigaPackages()
+            .orEmpty()
 
     return declarations.flatMap { declaration ->
-        val packageName = declaration.taigaPackageName ?: return@flatMap emptyList()
-        val root = packages[packageName] ?: return@flatMap emptyList()
+        val packageName = declaration.taigaPackageName
+        val root = packages[packageName]
 
-        if (declaration.resolvesWithin(root)) {
+        if (packages.size >= 2 && packageName != null && root != null && declaration.resolvesWithin(root)) {
             declaration.importSpecifiers.mapNotNull { specifier -> specifier.findMove(packageName, packages) }
         } else {
             emptyList()
@@ -72,9 +74,9 @@ private fun ES6ImportSpecifier.findMove(
         referenceName?.takeIf { name ->
             IDENTIFIER.matches(name) && !isDefault && !hasResolution()
         } ?: return null
-    val target = uniqueReplacement(symbol, packageName, packages) ?: return null
-
-    return TaigaImportMove(this, symbol, packageName, target)
+    return uniqueReplacement(symbol, packageName, packages)?.let { target ->
+        TaigaImportMove(this, symbol, packageName, target)
+    }
 }
 
 internal val ES6ImportDeclaration.taigaPackageName: String?

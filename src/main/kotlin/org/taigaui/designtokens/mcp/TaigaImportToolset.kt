@@ -112,16 +112,21 @@ internal fun buildTaigaImportPreview(file: JSFile): TaigaImportPreview {
 }
 
 private fun TaigaImportMove.simpleEdit(): ImportEdit? {
-    val declaration = specifier.declaration ?: return null
-    if (declaration.importSpecifiers.size != 1 || declaration.importedBindings.isNotEmpty()) return null
-
-    val clause = declaration.fromClause ?: return null
+    val clause =
+        specifier.declaration
+            ?.takeIf { declaration ->
+                declaration.importSpecifiers.size == 1 && declaration.importedBindings.isEmpty()
+            }?.fromClause ?: return null
     val text = clause.text
     val literal = text.trim().removePrefix("from").trim()
-    if (literal != "'$currentPackage'" && literal != "\"$currentPackage\"") return null
 
-    val start = clause.textRange.startOffset + text.indexOf(currentPackage)
-    return ImportEdit(start, start + currentPackage.length, symbol, currentPackage, targetPackage)
+    return if (literal == "'$currentPackage'" || literal == "\"$currentPackage\"") {
+        val start = clause.textRange.startOffset + text.indexOf(currentPackage)
+
+        ImportEdit(start, start + currentPackage.length, symbol, currentPackage, targetPackage)
+    } else {
+        null
+    }
 }
 
 internal data class ImportEdit(
