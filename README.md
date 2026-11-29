@@ -40,11 +40,20 @@
 
 ## MCP tools for coding agents
 
-Start with a short prompt after you [connect Codex or Claude Code](docs/user-guide.md#connect-codex-or-claude-code).
+[Connect Codex or Claude Code](docs/user-guide.md#connect-codex-or-claude-code) to WebStorm MCP, then install the [optional Agent Skill](skills/taiga-ui-webstorm-mcp/SKILL.md) from your Angular project:
+
+```bash
+npx skills add splincode-taiga-labs/taiga-ui-jetbrains-plugin
+```
+
+The skill guides API lookup, design-system review and migrations. Installation requires access to npm and GitHub;
+for restricted networks, copy the skill into your client's skill directory using an approved local source.
+
+Ask your agent:
 
 > Add a Taiga UI Save button with a loading state.
 
-Save this rule in your Angular repo's `AGENTS.md` or `CLAUDE.md`.
+Alternatively, save this rule in your Angular repo's `AGENTS.md` or `CLAUDE.md` instead of installing the skill.
 
 ```markdown
 For Taiga UI changes, use WebStorm MCP with a TypeScript file from the target app.

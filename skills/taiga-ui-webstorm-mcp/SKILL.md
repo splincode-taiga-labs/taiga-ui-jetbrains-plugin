@@ -1,0 +1,44 @@
+---
+name: taiga-ui-webstorm-mcp
+description: Use version-aware Taiga UI tools through JetBrains MCP when building or reviewing Angular UI, choosing imports, tokens or icons, or migrating Taiga UI 4 to 5 in Angular or Nx workspaces.
+---
+
+# Taiga UI through WebStorm MCP
+
+Use the Taiga xUI Community plugin through the connected JetBrains MCP Server. No separate Taiga UI MCP server is required.
+
+## Start with the target app
+
+- Select a project-relative TypeScript file in the app being changed. In mixed v4/v5 monorepos, repeat discovery for each app.
+- Discover the exposed tools by their names below. If the IDE exposes them through a router, use the advertised routing tools.
+- For API or generation work, call `taiga_ui_get_generation_context` with `source`. For diagnostics or source availability, call `taiga_ui_inspect_project` instead.
+- If the tools are unavailable, report that limitation and inspect installed declarations and existing project code. Do not silently substitute another major or assume that remote documentation is reachable.
+
+## Build or update UI
+
+1. Call `taiga_ui_get_examples` with the same TypeScript `source` and up to ten relevant API names in `names`.
+2. Use `taiga_ui_search_api` with `source` and `query` to discover unknown APIs. Use the returned `sectionId` with `taiga_ui_read_api` for inputs and outputs.
+3. Check `verifiedExports` and `exportVerification` before adding imports. If an export is unconfirmed, inspect installed declarations rather than treating documentation as proof of availability.
+4. For an existing binding, call `taiga_ui_api_at` with its file as `source`, 1-based `line` and 1-based UTF-16 `column`. Installed declarations take precedence over documented examples.
+5. Follow local project conventions, make the smallest relevant edit, and run the target app's Angular template check or build.
+
+For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_resolve_token` (`source`, `name`). Use `taiga_ui_match_color` with an existing stylesheet as `source` and a literal `color` to check exact matches. Do not choose an ambiguous token without checking its semantic purpose. Use `taiga_ui_search_icons` (`source`, `query`) to find available icons.
+
+## Review or clean up a design system
+
+- Call `taiga_ui_inspect_app` with the target app's `source` and `mode: "app"`. If the report is partial, do not claim the entire app is clean.
+- Inspect relevant files and use the project's existing checks to confirm findings.
+- For bulk color replacement, call `taiga_ui_preview_folder_colors` with `directory`. Show the proposed changes before calling `taiga_ui_apply_folder_colors` with the same directory and returned revision. The IDE requires approval. Do not bypass it or apply a stale preview.
+
+## Migrate from v4 to v5
+
+1. Read `taiga_ui_get_migration_guide` for the app's `source`. This intentionally uses the v5 guide even for a v4 app.
+2. For a new migration, call `taiga_ui_inspect_migration` with the workspace `directory`. For a saved Nx plan, call `taiga_ui_inspect_nx_migration_plan` instead. Do not regenerate an existing plan or rerun already applied steps without reviewing the implications.
+3. After reviewing the plan with the user, call the corresponding `taiga_ui_run_migration` or `taiga_ui_run_nx_migration_plan` with the same directory and returned revision. Respect the IDE's confirmation and any read-only restriction.
+4. Inspect the installed versions again, then call `taiga_ui_inspect_app` with `mode: "migration"` for the upgraded app. Run its build and tests and report unresolved findings or partial results.
+
+## Offline and permissions
+
+Offline only uses installed packages and cached or bundled documentation. A documentation major is not proof of minor-version compatibility. Missing sources, unconfirmed exports and partial findings must be reported explicitly.
+
+The plugin's network policy does not control the AI model or Angular/Nx package installation. Do not bypass IDE permissions, corporate network restrictions, or user confirmation. Do not send workspace content to external documentation services.
