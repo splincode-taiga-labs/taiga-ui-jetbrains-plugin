@@ -46,6 +46,10 @@ If the Taiga UI tools are unavailable, say so.
 
 For both clients, keep the rule in `AGENTS.md` and add `@AGENTS.md` on its own line in `CLAUDE.md`.
 Then a prompt as short as **“Add a Taiga UI Save button with a loading state”** can use the same workflow.
+
+For a reusable workflow across coding agents, copy the [Taiga UI MCP Agent Skill](../skills/taiga-ui-webstorm-mcp/SKILL.md)
+into a skill directory supported by your client. This optional skill also covers design-system review and migration;
+it does not install or configure an MCP server.
 [Codex project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) ·
 [Claude Code project instructions](https://code.claude.com/docs/en/memory)
 
