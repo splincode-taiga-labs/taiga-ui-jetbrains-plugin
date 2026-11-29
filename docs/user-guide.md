@@ -86,6 +86,8 @@ To make a change, preview it and pass the returned `revision` to the Run or Appl
 WebStorm shows a confirmation before either action changes the workspace.
 
 The v4-to-v5 migration guide is also available from the built-in v5 snapshot in **Offline only** mode.
+Release lookup reports `freshness` as `fresh`, `stale`, or `unavailable`. A cached version older than six hours
+remains usable but cannot confirm the current latest release. Failed refreshes do not reset its freshness.
 
 WebStorm's built-in `get_file_problems` tool also reports enabled Taiga UI inspections, including incorrect imports,
 unknown or deprecated design tokens, and invalid event modifiers. See the [MCP sandbox guide](local-debugging.md#mcp-tools)

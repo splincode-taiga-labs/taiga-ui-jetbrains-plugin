@@ -612,6 +612,7 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         val modern = checkRelease.callInProject(buildJsonObject { put("source", "modern") }).successData()
         assertEquals("5.34.0", modern["installed"]?.jsonPrimitive?.content)
         assertEquals("v5.35.0", modern["latest"]?.jsonPrimitive?.content)
+        assertEquals("fresh", modern["freshness"]?.jsonPrimitive?.content)
         assertEquals("true", modern["updateAvailable"]?.jsonPrimitive?.content)
         assertEquals(
             "https://github.com/taiga-family/taiga-ui/releases/tag/v5.35.0",

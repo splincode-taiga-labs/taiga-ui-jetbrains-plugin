@@ -6,6 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.taigaui.designtokens.settings.TaigaNetworkAccess
+import org.taigaui.designtokens.settings.TaigaNetworkMode
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -118,6 +120,51 @@ class TaigaReleaseFeedTest {
             clock += 15.minutes
             assertEquals(version("5.34.1"), feed.latestFor(5, fetch, clock))
             assertEquals(2, requests)
+        }
+
+    @Test
+    fun offlineLookupNeverFetchesAndReportsExpiredCachedVersions() =
+        runBlocking {
+            var mode = TaigaNetworkMode.OFFLINE_ONLY
+            val network = TaigaNetworkAccess { mode }
+            val feed = TaigaReleaseFeed()
+            val clock = TestTimeSource()
+            var requests = 0
+            val fetch = {
+                requests++
+                mapOf(5 to version("5.34.$requests"))
+            }
+
+            assertEquals(TaigaReleaseLookup(null, "unavailable"), feed.lookup(5, fetch, clock, network))
+            assertEquals(0, requests)
+
+            network.changeMode { mode = TaigaNetworkMode.ONLINE }
+            assertEquals(TaigaReleaseLookup(version("5.34.1"), "fresh"), feed.lookup(5, fetch, clock, network))
+
+            network.changeMode { mode = TaigaNetworkMode.OFFLINE_ONLY }
+            clock += RELEASE_CHECK_INTERVAL
+            assertEquals(TaigaReleaseLookup(version("5.34.1"), "stale"), feed.lookup(5, fetch, clock, network))
+            assertEquals(TaigaReleaseLookup(null, "unavailable"), feed.lookup(4, fetch, clock, network))
+
+            network.changeMode { mode = TaigaNetworkMode.CACHE_FIRST }
+            assertEquals(TaigaReleaseLookup(version("5.34.1"), "stale"), feed.lookup(5, fetch, clock, network))
+            assertEquals(1, requests)
+
+            network.changeMode { mode = TaigaNetworkMode.ONLINE }
+            assertEquals(TaigaReleaseLookup(version("5.34.2"), "fresh"), feed.lookup(5, fetch, clock, network))
+            assertEquals(2, requests)
+        }
+
+    @Test
+    fun failedRefreshDoesNotMakeTheLastSuccessfulReleaseFreshAgain() =
+        runBlocking {
+            val feed = TaigaReleaseFeed()
+            val clock = TestTimeSource()
+            val cached = version("5.34.1")
+
+            assertEquals(TaigaReleaseLookup(cached, "fresh"), feed.lookup(5, { mapOf(5 to cached) }, clock))
+            clock += RELEASE_CHECK_INTERVAL
+            assertEquals(TaigaReleaseLookup(cached, "stale"), feed.lookup(5, { emptyMap() }, clock))
         }
 
     private fun version(value: String): TaigaReleaseVersion = requireNotNull(TaigaReleaseVersion.parse(value))

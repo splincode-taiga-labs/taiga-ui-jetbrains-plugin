@@ -100,7 +100,7 @@ class TaigaProjectToolset : McpToolset {
 
     @McpTool
     @McpDescription(
-        "Check the newest stable GitHub release in the installed Taiga UI major. Uses cached release information in Cache first and Offline only. Does not post a notification.",
+        "Check the newest stable GitHub release in the installed Taiga UI major. Uses cached release information in Cache first and Offline only. Reports cache freshness. Does not post a notification.",
     )
     suspend fun taiga_ui_check_release(
         @McpDescription(TAIGA_SOURCE) source: String,
@@ -111,12 +111,14 @@ class TaigaProjectToolset : McpToolset {
                 checkNotNull(version?.let(TaigaReleaseVersion::parse)) {
                     "No installed Taiga UI release version was found for this source."
                 }
-            val latest = service<TaigaReleaseFeed>().latestFor(installed.major)
+            val release = service<TaigaReleaseFeed>().lookup(installed.major)
+            val latest = release.version
 
             buildJsonObject {
                 put("installed", version)
                 put("latest", latest?.tag)
                 put("status", if (latest == null) "unavailable" else "available")
+                put("freshness", release.freshness)
                 put("networkPolicy", service<TaigaDesignTokensSettings>().networkMode.name)
                 put("releaseUrl", latest?.url)
                 put("updateAvailable", latest?.let { it > installed })
