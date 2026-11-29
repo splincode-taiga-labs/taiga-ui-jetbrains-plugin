@@ -43,6 +43,62 @@ class TaigaDocsParserTest {
     }
 
     @Test
+    fun keepsGuideHeadingsInsideCodeBlocks() {
+        val docs =
+            listOf(
+                "# Code Generation Checklist",
+                "Check installed imports.",
+                "# components/Button",
+                "Button documentation.",
+                "# Migration Guide",
+                "### Angular CLI",
+                "```sh",
+                "# Install dependencies first",
+                "ng update",
+                "```",
+            ).joinToString("\n")
+        val index = requireNotNull(parser.parse(requireNotNull(TaigaDocsSources.forMajor(5)), docs))
+
+        assertEquals("Check installed imports.", index.guides[TaigaDocsGuide.GENERATION_CHECKLIST])
+        val guide = requireNotNull(index.guides[TaigaDocsGuide.MIGRATION])
+        assertTrue(guide.contains("# Install dependencies first\nng update"))
+        assertEquals(listOf("components/button"), index.entities.map { it.sectionId })
+    }
+
+    @Test
+    fun readsDirectiveImportsAndUsageExamplesFromAComponentPage() {
+        val docs =
+            """
+            # Import Map - Package Exports Reference
+            ## @taiga-ui/core
+            **Directives:**
+            ### button-x
+            ```text
+            TuiButtonX
+            ```
+            ## @taiga-ui/kit
+            **Directives:**
+            ### button-x
+            ```text
+            TuiOtherButtonX
+            ```
+            # components/ButtonX
+            - **Package**: CORE
+            - **Type**: components
+            ### Usage Examples
+            #### Basic
+            ```html
+            <button tuiButtonX>Close</button>
+            ```
+            """.trimIndent()
+        val index = requireNotNull(parser.parse(requireNotNull(TaigaDocsSources.forMajor(5)), docs))
+        val entry = requireNotNull(index.findBySectionId("components/button-x"))
+
+        assertEquals(setOf("TuiButtonX"), entry.publicSymbols)
+        assertEquals(TaigaExample("html", "<button tuiButtonX>Close</button>"), entry.example)
+    }
+
+    @Test
     fun discoveryRanksExactIdentifiersAndFindsFuzzyTitlesFromTheSameCatalog() {
         val catalog =
             discoveryCatalog(

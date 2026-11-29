@@ -5,6 +5,7 @@ internal class TaigaDocsParser {
     fun parse(
         source: TaigaDocsSource,
         content: String,
+        provenance: TaigaDocsProvenance? = null,
     ): TaigaDocsIndex? {
         val lines =
             content
@@ -18,8 +19,40 @@ internal class TaigaDocsParser {
                 parseEntity(source, section, imports)
             }
 
-        return entities.takeIf(List<TaigaEntityDoc>::isNotEmpty)?.let { TaigaDocsIndex(source, it) }
+        return entities.takeIf(List<TaigaEntityDoc>::isNotEmpty)?.let {
+            TaigaDocsIndex(source, it, provenance, parseGuides(lines))
+        }
     }
+
+    private fun parseGuides(lines: List<String>): Map<TaigaDocsGuide, String> =
+        buildMap {
+            val headings = guideHeadings(lines)
+            headings.zipWithNext().forEach { (start, end) ->
+                val guide = TaigaDocsGuide.entries.firstOrNull { it.heading == lines[start].trimEnd() }
+                if (guide != null) {
+                    val body =
+                        lines
+                            .subList(start + 1, end)
+                            .joinToString("\n")
+                            .trim()
+                            .removeSuffix("\n---")
+                            .trimEnd()
+                    if (body.isNotEmpty()) put(guide, body)
+                }
+            }
+        }
+
+    private fun guideHeadings(lines: List<String>): List<Int> =
+        buildList {
+            var inCodeBlock = false
+            lines.forEachIndexed { index, line ->
+                when {
+                    !inCodeBlock && line.startsWith("# ") -> add(index)
+                    line.trimStart().startsWith(CODE_FENCE) -> inCodeBlock = !inCodeBlock
+                }
+            }
+            add(lines.size)
+        }
 
     private fun parseImportMap(lines: List<String>): List<ImportEntry> {
         val start = lines.indexOfFirst { it.trim() == IMPORT_MAP_HEADING }
@@ -95,11 +128,19 @@ internal class TaigaDocsParser {
     ): TaigaEntityDoc {
         val metadata = parseMetadata(section.body)
         val slug = section.title.canonicalSlug()
-        val matchingImports =
+        val importsByName =
             imports.filter { entry ->
-                entry.route == section.route &&
-                    entry.slug == slug &&
+                entry.slug == slug &&
                     (metadata.packageNames.isEmpty() || entry.packageName in metadata.packageNames)
+            }
+        val matchingImports =
+            importsByName.filter { it.route == section.route }.ifEmpty {
+                // Component pages can document a directive from the same package, such as ButtonX.
+                listOfNotNull(
+                    importsByName.singleOrNull()?.takeIf {
+                        section.route == "components" && it.route == "directives" && metadata.packageNames.size == 1
+                    },
+                )
             }
         val packageNames =
             metadata.packageNames.ifEmpty {
@@ -151,7 +192,9 @@ internal class TaigaDocsParser {
             .takeIf(String::isNotBlank)
 
     private fun parseExample(body: List<String>): TaigaExample? {
-        val heading = body.indexOfFirst { it.trim() == EXAMPLE_HEADING }
+        val heading =
+            body.indexOfFirst { it.trim() == EXAMPLE_HEADING }.takeIf { it >= 0 }
+                ?: body.indexOfFirst { it.trim() == USAGE_EXAMPLES_HEADING }
         val fence =
             heading
                 .takeIf { it >= 0 }
@@ -320,6 +363,7 @@ internal class TaigaDocsParser {
     private companion object {
         const val IMPORT_MAP_HEADING = "# Import Map - Package Exports Reference"
         const val EXAMPLE_HEADING = "### Example"
+        const val USAGE_EXAMPLES_HEADING = "### Usage Examples"
         const val API_INPUTS_HEADING = "### API - Inputs"
         const val API_OUTPUTS_HEADING = "### API - Outputs"
         const val BACKTICK = '\u0060'
