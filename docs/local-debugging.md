@@ -97,15 +97,34 @@ Doctor, token values with Token Explorer, and a binding with Quick Documentation
 `taiga_ui_inspect_app` uses the same inspection sets and returns project-relative findings. A bounded result reports
 `partial: true` if it skips files larger than 1 MiB or reaches the file or finding limit.
 
-For an offline client smoke test, select **Offline only**, then request examples for the same API using a
-TypeScript source file from each app in a mixed v4/v5 workspace. Check the installed version and documentation
-major on each result, and compare `verifiedExports` with the app's installed declarations. Request the migration
-guide from the v4 app and check that its documentation major is 5, the target of the guide.
+For each matched documentation entry, `taiga_ui_get_examples` includes `exportVerification.status` and
+`exportVerification.unconfirmedSymbols`. The existing `verifiedExports` array lists confirmed symbol and package pairs.
+
+| Status                 | Meaning                                              |
+| ---------------------- | ---------------------------------------------------- |
+| `verified`             | WebStorm confirmed every documented symbol.          |
+| `partial`              | WebStorm confirmed some documented symbols.          |
+| `unconfirmed`          | WebStorm could not confirm any documented symbol.    |
+| `source_file_required` | Retry with a file from the target app.               |
+| `no_candidates`        | The entry has no symbol and package pairs to verify. |
 
 For folder cleanup, pass the preview's revision to the apply tool, review the IDE diff, and confirm. Check cancellation,
 stale revision rejection, and IDE Undo in the disposable workspace. For migration, inspect the workspace before
 requesting execution and decline the first confirmation. Use a separate disposable workspace with pre-provisioned
 Angular/Nx dependencies for a successful run. The CLI uses its own registry and network configuration.
+
+### Verify code generation with a connected MCP client
+
+1. Open a disposable workspace with Taiga UI 4 and 5 installed in separate apps. Set **Network access** to
+   **Offline only** and connect the client through **Settings | AI | MCP Server**. Confirm both generation tools
+   are exposed.
+2. From the client call `taiga_ui_get_generation_context` and `taiga_ui_get_examples` for each app's TypeScript file.
+   Request `["components/button", "components/button-x"]` and compare the installed and documentation majors.
+   Both apps should confirm `TuiButton` from `@taiga-ui/core`. The v5 app should also confirm `TuiButtonX`.
+3. Generate a small standalone component in each app from those results. Use `TuiButton` in both apps and
+   `TuiButtonX` only in v5. Run each app's Angular build or template type check.
+4. Repeat the example request with the app directory as `source`. Check that the button example stays available
+   and its verification status is `source_file_required`. Record the MCP client, its version, and the IDE build.
 
 ### Offline smoke check
 
@@ -113,7 +132,8 @@ Angular/Nx dependencies for a successful run. The CLI uses its own registry and 
    **Settings | Tools | Taiga UI**. Block external network access while keeping the local MCP connection available.
 2. With an empty IDE disk cache, start the IDE and connect a generic MCP client. List the tools and call the examples
    above against the corresponding fixtures. Confirm API search and read report `BUNDLED` with the app's own major
-   and an upstream revision. Use `taiga_ui_api_at` to check installed declarations for a real binding.
+   and an upstream revision. Use `taiga_ui_api_at` to check installed declarations for a real binding. Request the
+   v4-to-v5 guide from the v4 app and confirm that its documentation major is 5.
 3. Repeat with a valid and then stale same-major disk cache. Check that the response reports `DISK_CACHE`, exposes
    freshness, and uses the disk cache over the bundled version. Check an invalid cache falls back to the bundle.
 4. Reload the API tab and a contextual card, open the icon browser, call the release tool, and inspect outbound

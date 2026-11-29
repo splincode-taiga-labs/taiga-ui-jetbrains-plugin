@@ -319,6 +319,18 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
             assertEquals("valueChange", output?.get("name")?.jsonPrimitive?.content)
             assertEquals("string", input?.get("type")?.jsonPrimitive?.content)
 
+            val examples =
+                tool("taiga_ui_get_examples")
+                    .callInProject(
+                        buildJsonObject {
+                            put("source", ".")
+                            put("names", listOf(section).jsonStrings())
+                        },
+                    ).successData()
+            val example = requireNotNull(examples["results"]).jsonArray.single().jsonObject
+            val verification = requireNotNull(example["exportVerification"]).jsonObject
+            assertEquals("no_candidates", verification["status"]?.jsonPrimitive?.content)
+
             val missing =
                 read.callInProject(
                     buildJsonObject {

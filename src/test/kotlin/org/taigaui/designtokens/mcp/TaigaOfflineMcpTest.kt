@@ -1,35 +1,29 @@
 package org.taigaui.designtokens.mcp
 
 import com.intellij.openapi.components.service
+import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.PsiTestUtil
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.junit.Assume.assumeTrue
 import org.taigaui.designtokens.documentation.TaigaDocsCache
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocsSources
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.settings.TaigaNetworkMode
 import java.nio.file.Files
+import java.nio.file.Path
 
 class TaigaOfflineMcpTest : TaigaMcpTestCase() {
-    fun testOfflineApiSearchUsesMatchingBundleOnColdAndWarmStarts() {
-        val root = getOrCreateProjectBaseDir()
-        PsiTestUtil.addContentRoot(module, root)
-        val docs = project.service<TaigaDocsService>()
-        val settings = service<TaigaDesignTokensSettings>()
-        val previousMode = settings.networkMode
-        val cache = TaigaDocsCache()
-        val sources = listOf(4, 5).map { major -> requireNotNull(TaigaDocsSources.forMajor(major)) }
-        val originals = sources.associateWith(cache::read)
-
-        try {
-            settings.networkMode = TaigaNetworkMode.OFFLINE_ONLY
-            docs.clearMemory()
-            sources.forEach(cache::invalidate)
+    fun testOfflineApiSearchUsesMatchingBundleOnColdAndWarmStarts() =
+        withOfflineBundles {
+            val root = getOrCreateProjectBaseDir()
+            PsiTestUtil.addContentRoot(module, root)
             writeApp(root.toNioPath().resolve("legacy"), "4.110.0", "legacy")
             writeApp(root.toNioPath().resolve("modern"), "5.34.1", "modern")
             for ((app, version) in listOf("legacy" to "4.110.0", "modern" to "5.34.1")) {
@@ -50,7 +44,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             )
             Files.writeString(
                 root.toNioPath().resolve("modern/node_modules/@taiga-ui/core/index.d.ts"),
-                "export declare class TuiButton {}",
+                "export declare class TuiButton {}\nexport declare class TuiLink {}",
             )
             root.refresh(false, true)
             val search = tool("taiga_ui_search_api")
@@ -74,6 +68,18 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                     assertOfflineExamplesAndContext(app, version)
                 }
             }
+
+            val directoryExample =
+                tool("taiga_ui_get_examples")
+                    .callInProject(
+                        buildJsonObject {
+                            put("source", "modern")
+                            put("names", listOf("components/button").jsonStrings())
+                        },
+                    ).successData()
+            val button = requireNotNull(directoryExample["results"]).jsonArray.single().jsonObject
+            assertEquals("source_file_required", button.verificationStatus())
+            assertTrue(requireNotNull(button["verifiedExports"]).jsonArray.isEmpty())
 
             val doctor = tool("taiga_ui_inspect_project").callInProject(buildJsonObject { put("source", "legacy") })
             assertEquals("OFFLINE_ONLY", doctor.successData()["networkPolicy"]?.jsonPrimitive?.content)
@@ -100,6 +106,98 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             )
             assertEquals("available", guide["status"]?.jsonPrimitive?.content)
             assertTrue(requireNotNull(guide["markdown"]).jsonPrimitive.content.contains("Troubleshooting"))
+        }
+
+    fun testOfflineGenerationResolvesExportsFromBothInstalledTaigaVersions() {
+        val fixtures = Path.of("test-fixtures").toAbsolutePath().normalize()
+        val apps = listOf("taiga-ui-v4" to "4.93.0", "taiga-ui-v5" to "5.18.0")
+        assumeTrue(
+            "Run npm run install:fixtures --prefix test-fixtures to verify the installed Taiga UI APIs.",
+            apps.all { (app, _) ->
+                Files.isRegularFile(fixtures.resolve("$app/node_modules/@taiga-ui/core/package.json"))
+            },
+        )
+        VfsRootAccess.allowRootAccess(testRootDisposable, fixtures.toString())
+
+        withOfflineBundles {
+            val root = getOrCreateProjectBaseDir()
+            PsiTestUtil.addContentRoot(module, root)
+            for ((app, _) in apps) {
+                val appPath = Files.createDirectories(root.toNioPath().resolve(app))
+                val fixture = fixtures.resolve(app)
+                Files.copy(fixture.resolve("package.json"), appPath.resolve("package.json"))
+                Files.createSymbolicLink(appPath.resolve("node_modules"), fixture.resolve("node_modules"))
+                Files.writeString(appPath.resolve("app.ts"), "export {};")
+                Files.writeString(
+                    appPath.resolve("tsconfig.json"),
+                    """{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler"}}""",
+                )
+            }
+            root.refresh(false, true)
+
+            for ((app, version) in apps) {
+                assertOfflineGeneration("$app/app.ts", version)
+            }
+        }
+    }
+
+    private fun assertOfflineGeneration(
+        source: String,
+        version: String,
+    ) {
+        val context =
+            tool("taiga_ui_get_generation_context")
+                .callInProject(buildJsonObject { put("source", source) })
+                .successData()
+        assertEquals(version, context["installedVersion"]?.jsonPrimitive?.content)
+        val documentation = requireNotNull(context["documentation"]).jsonObject
+        assertEquals("BUNDLED", documentation["origin"]?.jsonPrimitive?.content)
+        assertEquals(version.substringBefore('.'), documentation["major"]?.jsonPrimitive?.content)
+        val api =
+            tool("taiga_ui_get_examples")
+                .callInProject(
+                    buildJsonObject {
+                        put("source", source)
+                        put("names", listOf("components/button", "components/button-x").jsonStrings())
+                    },
+                ).successData()
+        assertEquals(version, api["installedVersion"]?.jsonPrimitive?.content)
+        assertEquals(documentation, api["documentation"])
+        val (button, buttonX) = requireNotNull(api["results"]).jsonArray.map { it.jsonObject }
+        assertVerifiedCoreExport(button, "TuiButton")
+        if (version.startsWith("5.")) {
+            assertVerifiedCoreExport(buttonX, "TuiButtonX")
+            assertTrue(requireNotNull(buttonX["example"]).jsonPrimitive.content.contains("tuiButtonX"))
+        } else {
+            assertEquals("not_found", buttonX["status"]?.jsonPrimitive?.content)
+        }
+    }
+
+    private fun assertVerifiedCoreExport(
+        result: JsonObject,
+        symbol: String,
+    ) {
+        val expected =
+            buildJsonObject {
+                put("symbol", symbol)
+                put("package", "@taiga-ui/core")
+            }
+        assertTrue(result.toString(), expected in requireNotNull(result["verifiedExports"]).jsonArray)
+    }
+
+    private fun withOfflineBundles(action: () -> Unit) {
+        val docs = project.service<TaigaDocsService>()
+        val settings = service<TaigaDesignTokensSettings>()
+        val previousMode = settings.networkMode
+        val cache = TaigaDocsCache()
+        val sources = listOf(4, 5).map { major -> requireNotNull(TaigaDocsSources.forMajor(major)) }
+        val originals = sources.associateWith(cache::read)
+
+        try {
+            settings.networkMode = TaigaNetworkMode.OFFLINE_ONLY
+            docs.clearMemory()
+            sources.forEach(cache::invalidate)
+            action()
         } finally {
             settings.networkMode = previousMode
             docs.clearMemory()
@@ -153,12 +251,18 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
         assertEquals("components/link", link["sectionId"]?.jsonPrimitive?.content)
         assertTrue(requireNotNull(button["example"]).jsonPrimitive.content.contains("tuiButton"))
         val exports = requireNotNull(button["verifiedExports"]).jsonArray
+        val unconfirmed = requireNotNull(button["exportVerification"]?.jsonObject?.get("unconfirmedSymbols")).jsonArray
         if (app == "modern") {
             val verified = exports.single().jsonObject
             assertEquals("TuiButton", verified["symbol"]?.jsonPrimitive?.content)
             assertEquals("@taiga-ui/core", verified["package"]?.jsonPrimitive?.content)
+            assertEquals("partial", button.verificationStatus())
+            assertEquals(listOf(JsonPrimitive("TuiButtonOptions")), unconfirmed)
+            assertEquals("verified", link.verificationStatus())
         } else {
             assertTrue(exports.isEmpty())
+            assertEquals("unconfirmed", button.verificationStatus())
+            assertEquals(listOf(JsonPrimitive("TuiButton"), JsonPrimitive("TuiButtonOptions")), unconfirmed)
         }
     }
 
@@ -192,3 +296,10 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
         assertEquals("1", finding["line"]?.jsonPrimitive?.content)
     }
 }
+
+private fun JsonObject.verificationStatus(): String? =
+    this["exportVerification"]
+        ?.jsonObject
+        ?.get("status")
+        ?.jsonPrimitive
+        ?.content

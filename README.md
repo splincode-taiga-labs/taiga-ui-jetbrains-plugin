@@ -126,9 +126,17 @@ relative to the project root to select the right Angular or Nx app when a monore
 To make a change, preview it and pass the returned `revision` to the Run or Apply tool with the same directory.
 WebStorm shows a confirmation before either action changes the workspace.
 
-For code generation, pass a file from the target app to get the generation checklist and examples for its installed
-Taiga UI version. The example response identifies which documented symbols WebStorm verified against the installed
-packages. The v4-to-v5 migration guide is also available from the built-in v5 snapshot in **Offline only** mode.
+For code generation in an Angular app:
+
+1. Call `taiga_ui_get_generation_context` with a TypeScript file from that app to get its version and checklist.
+2. Call `taiga_ui_get_examples` with the same `source` and the API names, for example `["tuiButton", "tuiLink"]`.
+   Use an exact `sectionId` if the tool offers several matches.
+3. Use `verifiedExports` to choose imports. If `exportVerification.status` is `source_file_required`, retry with a
+   TypeScript file. If a required symbol appears in `unconfirmedSymbols`, check its installed declaration or choose
+   another API.
+4. Run the target app's Angular build or template type check after editing.
+
+The v4-to-v5 migration guide is also available from the built-in v5 snapshot in **Offline only** mode.
 
 WebStorm's built-in `get_file_problems` tool also reports enabled Taiga UI inspections, including incorrect imports,
 unknown or deprecated design tokens, and invalid event modifiers. See the [MCP sandbox guide](docs/local-debugging.md#mcp-tools)

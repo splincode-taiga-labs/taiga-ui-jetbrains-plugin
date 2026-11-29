@@ -24,6 +24,7 @@ class TaigaExampleToolset : McpToolset {
     @McpDescription(
         "Read documented Taiga UI examples for up to ten API names in the selected app. " +
             "Use a source file to check documented exports against installed packages. " +
+            "Read exportVerification for the result of that check. " +
             "Pass an exact section ID to select an ambiguous match. Does not modify project files.",
     )
     suspend fun taiga_ui_get_examples(
@@ -54,7 +55,7 @@ class TaigaExampleToolset : McpToolset {
                 put("installedVersion", version)
                 putDocumentation(snapshot?.index)
                 put("matched", matches.count { it.entry != null })
-                put("results", matches.jsonArray { it.toJson(snapshot != null, verified) })
+                put("results", matches.jsonArray { it.toJson(snapshot != null, verified, !file.isDirectory) })
             }
         }
 }
@@ -67,6 +68,7 @@ private data class ExampleMatch(
     fun toJson(
         hasDocumentation: Boolean,
         verified: Set<TaigaImportTarget>,
+        hasSourceFile: Boolean,
     ) = buildJsonObject {
         put("query", query)
         put(
@@ -85,15 +87,17 @@ private data class ExampleMatch(
             put("example", section.example?.code?.take(6_000))
             put("exampleLanguage", section.example?.language)
             put("exampleTruncated", (section.example?.code?.length ?: 0) > 6_000)
+            val confirmed = section.importCandidates(section.packageNames).filter(verified::contains)
             put(
                 "verifiedExports",
-                section.importCandidates(section.packageNames).filter(verified::contains).jsonArray { target ->
+                confirmed.jsonArray { target ->
                     buildJsonObject {
                         put("symbol", target.symbol)
                         put("package", target.packageName)
                     }
                 },
             )
+            put("exportVerification", exportVerification(section, confirmed, hasSourceFile))
         }
         if (suggestions.isNotEmpty()) {
             put(
@@ -108,6 +112,25 @@ private data class ExampleMatch(
             )
         }
     }
+}
+
+private fun exportVerification(
+    section: TaigaEntityDoc,
+    confirmed: List<TaigaImportTarget>,
+    hasSourceFile: Boolean,
+) = buildJsonObject {
+    val unconfirmed = section.publicSymbols - confirmed.map { it.symbol }.toSet()
+    put(
+        "status",
+        when {
+            section.publicSymbols.isEmpty() || section.packageNames.isEmpty() -> "no_candidates"
+            !hasSourceFile -> "source_file_required"
+            confirmed.isEmpty() -> "unconfirmed"
+            unconfirmed.isNotEmpty() -> "partial"
+            else -> "verified"
+        },
+    )
+    put("unconfirmedSymbols", unconfirmed.sorted().jsonStrings())
 }
 
 private fun findExample(

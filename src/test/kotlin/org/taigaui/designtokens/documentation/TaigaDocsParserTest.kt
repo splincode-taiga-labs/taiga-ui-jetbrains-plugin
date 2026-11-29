@@ -66,6 +66,39 @@ class TaigaDocsParserTest {
     }
 
     @Test
+    fun readsDirectiveImportsAndUsageExamplesFromAComponentPage() {
+        val docs =
+            """
+            # Import Map - Package Exports Reference
+            ## @taiga-ui/core
+            **Directives:**
+            ### button-x
+            ```text
+            TuiButtonX
+            ```
+            ## @taiga-ui/kit
+            **Directives:**
+            ### button-x
+            ```text
+            TuiOtherButtonX
+            ```
+            # components/ButtonX
+            - **Package**: CORE
+            - **Type**: components
+            ### Usage Examples
+            #### Basic
+            ```html
+            <button tuiButtonX>Close</button>
+            ```
+            """.trimIndent()
+        val index = requireNotNull(parser.parse(requireNotNull(TaigaDocsSources.forMajor(5)), docs))
+        val entry = requireNotNull(index.findBySectionId("components/button-x"))
+
+        assertEquals(setOf("TuiButtonX"), entry.publicSymbols)
+        assertEquals(TaigaExample("html", "<button tuiButtonX>Close</button>"), entry.example)
+    }
+
+    @Test
     fun discoveryRanksExactIdentifiersAndFindsFuzzyTitlesFromTheSameCatalog() {
         val catalog =
             discoveryCatalog(

@@ -128,11 +128,19 @@ internal class TaigaDocsParser {
     ): TaigaEntityDoc {
         val metadata = parseMetadata(section.body)
         val slug = section.title.canonicalSlug()
-        val matchingImports =
+        val importsByName =
             imports.filter { entry ->
-                entry.route == section.route &&
-                    entry.slug == slug &&
+                entry.slug == slug &&
                     (metadata.packageNames.isEmpty() || entry.packageName in metadata.packageNames)
+            }
+        val matchingImports =
+            importsByName.filter { it.route == section.route }.ifEmpty {
+                // Component pages can document a directive from the same package, such as ButtonX.
+                listOfNotNull(
+                    importsByName.singleOrNull()?.takeIf {
+                        section.route == "components" && it.route == "directives" && metadata.packageNames.size == 1
+                    },
+                )
             }
         val packageNames =
             metadata.packageNames.ifEmpty {
@@ -184,7 +192,9 @@ internal class TaigaDocsParser {
             .takeIf(String::isNotBlank)
 
     private fun parseExample(body: List<String>): TaigaExample? {
-        val heading = body.indexOfFirst { it.trim() == EXAMPLE_HEADING }
+        val heading =
+            body.indexOfFirst { it.trim() == EXAMPLE_HEADING }.takeIf { it >= 0 }
+                ?: body.indexOfFirst { it.trim() == USAGE_EXAMPLES_HEADING }
         val fence =
             heading
                 .takeIf { it >= 0 }
@@ -353,6 +363,7 @@ internal class TaigaDocsParser {
     private companion object {
         const val IMPORT_MAP_HEADING = "# Import Map - Package Exports Reference"
         const val EXAMPLE_HEADING = "### Example"
+        const val USAGE_EXAMPLES_HEADING = "### Usage Examples"
         const val API_INPUTS_HEADING = "### API - Inputs"
         const val API_OUTPUTS_HEADING = "### API - Outputs"
         const val BACKTICK = '\u0060'
