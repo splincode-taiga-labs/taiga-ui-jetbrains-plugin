@@ -3,13 +3,19 @@ package org.taigaui.designtokens.mcp
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
+import com.intellij.util.concurrency.AppExecutorUtil
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.nio.file.Files
+import java.util.concurrent.Callable
 
 class TaigaDeprecatedTokenToolsetTest : TaigaMcpTestCase() {
     override fun isCreateDirectoryBasedProject(): Boolean = true
@@ -59,5 +65,31 @@ class TaigaDeprecatedTokenToolsetTest : TaigaMcpTestCase() {
         WriteCommandAction.runWriteCommandAction(project) { document.setText("$original\n") }
         assertTrue(apply.callInProject(applyArgs).isError)
         assertEquals("$original\n", document.text)
+
+        val cancelled = confirm(file, false)
+        assertEquals("cancelled", cancelled["status"]?.jsonPrimitive?.content)
+        assertEquals("$original\n", document.text)
+
+        val approved = confirm(file, true)
+        assertEquals("applied", approved["status"]?.jsonPrimitive?.content)
+        assertEquals(".card { color: var(--tui-text-primary); }\n", document.text)
+        assertEquals(
+            "0",
+            tool("taiga_ui_preview_deprecated_tokens")
+                .callInProject(args)
+                .successData()["total"]
+                ?.jsonPrimitive
+                ?.content,
+        )
     }
+
+    private fun confirm(
+        file: VirtualFile,
+        approved: Boolean,
+    ): JsonObject =
+        PlatformTestUtil.waitForFuture(
+            AppExecutorUtil.getAppExecutorService().submit(
+                Callable { runBlocking { confirmDeprecatedTokens(project, deprecatedTokenPlan(project, file)) { approved } } },
+            ),
+        )
 }

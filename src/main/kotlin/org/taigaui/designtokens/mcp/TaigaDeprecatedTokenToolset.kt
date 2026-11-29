@@ -123,8 +123,10 @@ internal suspend fun deprecatedTokenPlan(
                 if (replacement == reference.name || !TOKEN_NAME.matches(replacement)) return@mapNotNull null
 
                 while (offset < reference.startOffset) {
-                    if (source.text[offset++] == '\n') line++
+                    if (source.text[offset] == '\n') line++
+                    offset++
                 }
+
                 DeprecatedTokenEdit(
                     reference.startOffset,
                     reference.endOffset,
@@ -176,7 +178,9 @@ internal class DeprecatedTokenPlan(
                         project.service<DesignTokenIndexService>().modificationCount == tokenRevision &&
                         ProjectRootManager.getInstance(project).modificationCount == rootsRevision,
                 ) { "The stylesheet or token index changed. Preview again." }
-                source.document.setText(preview.proposed)
+                edits.asReversed().forEach { edit ->
+                    source.document.replaceString(edit.start, edit.end, edit.replacement)
+                }
             }
     }
 }
