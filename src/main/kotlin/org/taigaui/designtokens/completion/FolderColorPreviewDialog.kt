@@ -15,6 +15,7 @@ import javax.swing.ListSelectionModel
 internal class FolderColorPreviewDialog(
     private val project: Project,
     private val previews: List<FolderColorPreview>,
+    dialogTitle: String = FOLDER_COLOR_REPLACEMENT_TITLE,
 ) : DialogWrapper(project, true) {
     private val files =
         JBList(previews.map(FolderColorPreview::relativePath)).apply {
@@ -24,7 +25,7 @@ internal class FolderColorPreviewDialog(
     private val diff = DiffManager.getInstance().createRequestPanel(project, disposable, null)
 
     init {
-        title = FOLDER_COLOR_REPLACEMENT_TITLE
+        title = dialogTitle
         setOKButtonText("Apply Changes")
 
         files.addListSelectionListener { event ->

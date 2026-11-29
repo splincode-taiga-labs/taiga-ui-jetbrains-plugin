@@ -28,6 +28,7 @@ For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_reso
 
 - Call `taiga_ui_inspect_app` with the target app's `source` and `mode: "app"`. If the report is partial, do not claim the entire app is clean.
 - Inspect relevant files and use the project's existing checks to confirm findings.
+- For deprecated tokens in a stylesheet, use `taiga_ui_preview_deprecated_tokens` with `source`. Review the replacements before calling `taiga_ui_apply_deprecated_tokens` with the same source and returned revision. Respect IDE approval.
 - For bulk color replacement, call `taiga_ui_preview_folder_colors` with `directory`. Show the proposed changes before calling `taiga_ui_apply_folder_colors` with the same directory and returned revision. The IDE requires approval. Do not bypass it or apply a stale preview.
 
 ## Migrate from v4 to v5

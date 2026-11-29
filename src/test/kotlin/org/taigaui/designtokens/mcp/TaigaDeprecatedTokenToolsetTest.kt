@@ -1,0 +1,63 @@
+package org.taigaui.designtokens.mcp
+
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.testFramework.PsiTestUtil
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.nio.file.Files
+
+class TaigaDeprecatedTokenToolsetTest : TaigaMcpTestCase() {
+    override fun isCreateDirectoryBasedProject(): Boolean = true
+
+    fun testPreviewRequiresConfirmationAndRejectsStaleRevision() {
+        val root = getOrCreateProjectBaseDir()
+        PsiTestUtil.addContentRoot(module, root)
+        val path = root.toNioPath()
+        val tokens = Files.createDirectories(path.resolve("node_modules/@taiga-ui/design-tokens"))
+        Files.writeString(tokens.resolve("package.json"), """{"name":"@taiga-ui/design-tokens","version":"0.310.0"}""")
+        Files.writeString(
+            tokens.resolve("tokens.css"),
+            """
+            :root {
+                /** @deprecated use --tui-text-primary instead */
+                --tui-legacy: #000;
+                --tui-text-primary: #222;
+            }
+            """.trimIndent(),
+        )
+        val css = path.resolve("card.css")
+        val original = ".card { color: var(--tui-legacy); }"
+        Files.writeString(css, original)
+        root.refresh(false, true)
+
+        val args = buildJsonObject { put("source", "card.css") }
+        val preview = tool("taiga_ui_preview_deprecated_tokens").callInProject(args).successData()
+        val edit = requireNotNull(preview["replacements"]).jsonArray.single().jsonObject
+        assertEquals("--tui-legacy", edit["from"]?.jsonPrimitive?.content)
+        assertEquals("--tui-text-primary", edit["to"]?.jsonPrimitive?.content)
+        assertEquals("1", edit["line"]?.jsonPrimitive?.content)
+
+        val applyArgs =
+            buildJsonObject {
+                put("source", "card.css")
+                put("revision", requireNotNull(preview["revision"]))
+            }
+        val apply = tool("taiga_ui_apply_deprecated_tokens")
+        assertEquals(
+            "confirmation_required",
+            apply.callInProject(applyArgs).successData()["status"]?.jsonPrimitive?.content,
+        )
+        val file = requireNotNull(LocalFileSystem.getInstance().findFileByNioFile(css))
+        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
+        assertEquals(original, document.text)
+
+        WriteCommandAction.runWriteCommandAction(project) { document.setText("$original\n") }
+        assertTrue(apply.callInProject(applyArgs).isError)
+        assertEquals("$original\n", document.text)
+    }
+}
