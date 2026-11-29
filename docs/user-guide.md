@@ -2,7 +2,70 @@
 
 ## MCP tools for coding agents
 
-See the [README](../README.md#mcp-tools-for-coding-agents) for setup, a prompt, and reusable agent instructions.
+### Connect Codex or Claude Code
+
+1. Open your Angular or Nx workspace in WebStorm with the plugin installed.
+2. Enable **MCP Server** in WebStorm and use **Auto-Configure** for your client. For manual setup, use **Copy Config**. [JetBrains setup guide](https://www.jetbrains.com/help/webstorm/mcp-server.html)
+3. Under **Settings → Tools → Taiga UI**, enable **Expose Taiga UI tools via MCP**. Restart your client from the workspace root.
+
+### Try it in your terminal
+
+Start `codex` or `claude` and paste this prompt. Replace the path with a file in your app.
+
+```text
+Add a Taiga UI Save button with a loading state to apps/payroll/src/app/settings.component.ts.
+Use Taiga UI tools via WebStorm MCP to check examples and imports, then run the Angular template check.
+```
+
+```mermaid
+sequenceDiagram
+    participant Agent as Codex or Claude Code
+    participant IDE as WebStorm MCP
+    participant Plugin as Taiga xUI
+
+    Agent->>IDE: Ask for examples for the target file
+    IDE->>Plugin: Look up the installed Taiga UI version
+    Plugin-->>IDE: Examples and verified exports
+    IDE-->>Agent: Return the app-specific results
+    Note over Agent: Edit the component and check the template
+```
+
+### Save the workflow in your project
+
+Add this rule to your app repository's root `AGENTS.md` for Codex or `CLAUDE.md` for Claude Code.
+
+```markdown
+## Taiga UI
+
+Before editing Taiga UI code, use WebStorm MCP. Pass a project-relative TypeScript
+file from the target app as `source` to `taiga_ui_get_generation_context` and
+`taiga_ui_get_examples`. Check `verifiedExports` before adding imports.
+After editing, run the target app's Angular template check or build.
+If the Taiga UI tools are unavailable, say so.
+```
+
+For both clients, keep the rule in `AGENTS.md` and add `@AGENTS.md` on its own line in `CLAUDE.md`.
+Then a prompt as short as **“Add a Taiga UI Save button with a loading state”** can use the same workflow.
+[Codex project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) ·
+[Claude Code project instructions](https://code.claude.com/docs/en/memory)
+
+### Why the file matters
+
+One WebStorm connection can resolve examples for both versions in the same monorepo.
+
+```mermaid
+flowchart TD
+    Query["Request Button and ButtonX examples"]
+    Query --> Legacy["Source in apps/legacy"]
+    Query --> Modern["Source in apps/modern"]
+    Legacy --> V4["Taiga UI 4 · TuiButton"]
+    Modern --> V5["Taiga UI 5 · TuiButton and TuiButtonX"]
+```
+
+In **Offline only** mode, the plugin uses local packages and cached or bundled docs. The AI client manages its own
+model connection. [MCP tools and example calls](#mcp-tool-reference)
+
+### MCP tool reference
 
 | Area                                  | MCP tools                                                                              |
 | ------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -253,3 +316,7 @@ CI runs JetBrains Plugin Verifier against:
 - **WebStorm 2026.3** — the latest supported major version, including build `WS-263.7307.202`.
 
 The plugin is built against WebStorm 2025.3.6 and targets Java 21 bytecode. Compatibility with new IDE major versions is checked by the JetBrains Plugin Verifier before publication.
+
+## Development
+
+[Architecture](ARCHITECTURE.md) · [Roadmap](roadmap.md) · [Local debugging](local-debugging.md) · [Releasing](releasing.md)
