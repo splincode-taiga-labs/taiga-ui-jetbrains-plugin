@@ -56,7 +56,11 @@ class TaigaDeprecatedTokenToolsetTest : TaigaMcpTestCase() {
         val apply = tool("taiga_ui_apply_deprecated_tokens")
         assertEquals(
             "confirmation_required",
-            apply.callInProject(applyArgs).successData()["status"]?.jsonPrimitive?.content,
+            apply
+                .callInProject(applyArgs)
+                .successData()["status"]
+                ?.jsonPrimitive
+                ?.content,
         )
         val file = requireNotNull(LocalFileSystem.getInstance().findFileByNioFile(css))
         val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
@@ -89,7 +93,12 @@ class TaigaDeprecatedTokenToolsetTest : TaigaMcpTestCase() {
     ): JsonObject =
         PlatformTestUtil.waitForFuture(
             AppExecutorUtil.getAppExecutorService().submit(
-                Callable { runBlocking { confirmDeprecatedTokens(project, deprecatedTokenPlan(project, file)) { approved } } },
+                Callable {
+                    runBlocking {
+                        val plan = deprecatedTokenPlan(project, file)
+                        confirmDeprecatedTokens(project, plan) { approved }
+                    }
+                },
             ),
         )
 }

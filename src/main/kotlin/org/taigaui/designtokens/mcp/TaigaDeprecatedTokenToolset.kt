@@ -62,7 +62,7 @@ class TaigaDeprecatedTokenToolset : McpToolset {
     )
     suspend fun taiga_ui_apply_deprecated_tokens(
         @McpDescription(STYLESHEET_SOURCE) source: String,
-        @McpDescription("Revision returned by taiga_ui_preview_deprecated_tokens for the same stylesheet.") revision: String,
+        @McpDescription("Revision returned by taiga_ui_preview_deprecated_tokens.") revision: String,
     ): McpToolCallResult =
         taigaSourceResult(source) { project, file ->
             val plan = deprecatedTokenPlan(project, file)
@@ -102,14 +102,14 @@ internal suspend fun deprecatedTokenPlan(
     val index = project.service<DesignTokenIndexService>()
     val tokenRevision = index.modificationCount
     val rootsRevision = ProjectRootManager.getInstance(project).modificationCount
-    val path = file.path
     val source =
         readAction {
-            val document = checkNotNull(FileDocumentManager.getInstance().getDocument(file)) {
-                "The stylesheet is unavailable."
-            }
+            val document =
+                checkNotNull(FileDocumentManager.getInstance().getDocument(file)) {
+                    "The stylesheet is unavailable."
+                }
             check(document.textLength <= MAX_STYLESHEET_LENGTH) { "Select a stylesheet of at most 1 MiB of text." }
-            StylesheetSnapshot(document, document.modificationStamp, document.text)
+            StylesheetSnapshot(file.path, document, document.modificationStamp, document.text)
         }
     val catalog = index.completionTokenCatalog(file.toNioPath())
     val replacements = catalog.associate { entry -> entry.name to entry.deprecation?.replacement }
@@ -140,12 +140,11 @@ internal suspend fun deprecatedTokenPlan(
     edits.asReversed().forEach { edit -> proposed.replace(edit.start, edit.end, edit.replacement) }
     val preview = FolderColorPreview(file.name, file.fileType, source.text, proposed.toString())
 
-    return DeprecatedTokenPlan(file, path, source, tokenRevision, rootsRevision, preview, edits)
+    return DeprecatedTokenPlan(file, source, tokenRevision, rootsRevision, preview, edits)
 }
 
 internal class DeprecatedTokenPlan(
     private val file: VirtualFile,
-    private val path: String,
     private val source: StylesheetSnapshot,
     private val tokenRevision: Long,
     private val rootsRevision: Long,
@@ -156,7 +155,7 @@ internal class DeprecatedTokenPlan(
         MessageDigest
             .getInstance("SHA-256")
             .apply {
-                for (value in listOf(path, preview.original, preview.proposed)) {
+                for (value in listOf(source.path, preview.original, preview.proposed)) {
                     val bytes = value.toByteArray()
                     update("${bytes.size}:".toByteArray())
                     update(bytes)
@@ -172,7 +171,7 @@ internal class DeprecatedTokenPlan(
                 check(
                     file.isValid &&
                         file.isWritable &&
-                        file.path == path &&
+                        file.path == source.path &&
                         source.document.isWritable &&
                         source.document.modificationStamp == source.stamp &&
                         project.service<DesignTokenIndexService>().modificationCount == tokenRevision &&
@@ -186,6 +185,7 @@ internal class DeprecatedTokenPlan(
 }
 
 internal data class StylesheetSnapshot(
+    val path: String,
     val document: Document,
     val stamp: Long,
     val text: String,
