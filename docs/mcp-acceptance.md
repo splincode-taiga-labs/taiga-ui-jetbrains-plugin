@@ -8,15 +8,15 @@ Record the plugin commit and exact IDE/client versions with each acceptance run.
 
 The Build workflow runs Kotlin style, Gradle tests, packaging, Plugin Verifier and Python runner tests.
 
-| Area                                                    | Automated evidence                                                                       |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Offline network modes and mode changes                  | `TaigaNetworkAccessTest`, `TaigaDocsRepositoryTest`                                      |
-| Documentation provenance and mixed installed versions   | `TaigaOfflineMcpTest`, `TaigaDiscoveryToolsetTest`                                       |
-| Installed exports, local icons, tokens, release cache   | `TaigaOfflineMcpTest`, `TaigaDiscoveryToolsetTest`, `TaigaReleaseFeedTest`               |
-| Hidden tools and cached invocation permissions          | `TaigaMcpAccessTest`                                                                     |
-| Preview, approval, Undo/Redo and stale multi-file plans | `TaigaDiscoveryToolsetTest`, `TaigaDeprecatedTokenToolsetTest`, `TaigaImportToolsetTest` |
-| Migration revisions and execution results               | `TaigaDiscoveryToolsetTest`, `TaigaNxMigrationToolsetTest`                               |
-| Client protocol, router adapter and offline runner      | `python3 -m unittest discover -s scripts -p 'test_mcp_*.py'`                             |
+| Area                                                    | Automated evidence                                                                                                    |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Offline network modes and mode changes                  | `TaigaNetworkAccessTest`, `TaigaDocsRepositoryTest`                                                                   |
+| Documentation provenance and mixed installed versions   | `TaigaOfflineMcpTest`, `TaigaDiscoveryToolsetTest`                                                                    |
+| Installed exports, local icons, tokens, release cache   | `TaigaOfflineMcpTest`, `TaigaDiscoveryToolsetTest`, `TaigaReleaseFeedTest`                                            |
+| Hidden tools and cached invocation permissions          | `TaigaMcpAccessTest`                                                                                                  |
+| Preview, approval, Undo/Redo and stale multi-file plans | `TaigaDiscoveryToolsetTest`, `TaigaDeprecatedTokenToolsetTest`, `TaigaImportToolsetTest`, `TaigaFolderColorBatchTest` |
+| Migration revisions and execution results               | `TaigaDiscoveryToolsetTest`, `TaigaNxMigrationToolsetTest`                                                            |
+| Client protocol, router adapter and offline runner      | `python3 -m unittest discover -s scripts -p 'test_mcp_*.py'`                                                          |
 
 Run the Build workflow on the actual release candidate. Do not substitute a previous green build.
 
