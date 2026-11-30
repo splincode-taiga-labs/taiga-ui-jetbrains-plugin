@@ -7,6 +7,10 @@ import com.intellij.mcpserver.McpTool
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolsProvider
 import com.intellij.mcpserver.impl.McpServerService
+import com.intellij.openapi.command.undo.UndoManager
+import com.intellij.openapi.editor.Document
+import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.fileEditor.impl.text.TextEditorProvider
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.concurrency.AppExecutorUtil
@@ -29,6 +33,29 @@ abstract class TaigaMcpTestCase : HeavyPlatformTestCase() {
         Files.writeString(core.resolve("package.json"), """{"name":"@taiga-ui/core","version":"$version"}""")
         Files.writeString(icons.parent.resolve("package.json"), """{"name":"@taiga-ui/icons","version":"$version"}""")
         Files.writeString(icons.resolve("$icon.svg"), """<svg xmlns="http://www.w3.org/2000/svg"/>""")
+    }
+
+    protected fun assertUndoRedo(
+        document: Document,
+        before: String,
+        after: String,
+    ) {
+        assertEquals(after, document.text)
+        val factory = EditorFactory.getInstance()
+        val editor = factory.createEditor(document, project)
+
+        try {
+            val textEditor = TextEditorProvider.getInstance().getTextEditor(editor)
+            val undoManager = UndoManager.getInstance(project)
+            assertTrue("Expected an undoable IDE command", undoManager.isUndoAvailable(textEditor))
+            undoManager.undo(textEditor)
+            assertEquals(before, document.text)
+            assertTrue("Expected a redoable IDE command", undoManager.isRedoAvailable(textEditor))
+            undoManager.redo(textEditor)
+            assertEquals(after, document.text)
+        } finally {
+            factory.releaseEditor(editor)
+        }
     }
 
     protected fun McpToolCallResult.successData(): JsonObject {

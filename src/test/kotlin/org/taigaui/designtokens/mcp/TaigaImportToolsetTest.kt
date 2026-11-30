@@ -49,7 +49,7 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         assertEquals("$ORIGINAL\n", document.text)
 
         assertEquals("applied", confirm(file, true).status())
-        assertEquals("$CORRECTED\n", document.text)
+        assertUndoRedo(document, "$ORIGINAL\n", "$CORRECTED\n")
         val remaining = tool("taiga_ui_preview_import_fixes").callInProject(sourceArgs()).successData()
         assertEquals("0", remaining["total"]?.jsonPrimitive?.content)
         assertEquals(

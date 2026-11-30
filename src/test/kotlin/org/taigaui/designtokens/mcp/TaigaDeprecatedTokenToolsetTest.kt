@@ -76,7 +76,7 @@ class TaigaDeprecatedTokenToolsetTest : TaigaMcpTestCase() {
 
         val approved = confirm(file, true)
         assertEquals("applied", approved["status"]?.jsonPrimitive?.content)
-        assertEquals(".card { color: var(--tui-text-primary); }\n", document.text)
+        assertUndoRedo(document, "$original\n", ".card { color: var(--tui-text-primary); }\n")
         assertEquals(
             "0",
             tool("taiga_ui_preview_deprecated_tokens")

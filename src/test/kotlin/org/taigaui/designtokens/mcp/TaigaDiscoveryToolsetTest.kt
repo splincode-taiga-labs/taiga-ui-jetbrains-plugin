@@ -586,7 +586,7 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
 
         val applied = approveFolderColors(replacement, true)
         assertEquals("applied", applied["status"]?.jsonPrimitive?.content)
-        assertEquals(".card { color: var(--tui-white); }", document.text)
+        assertUndoRedo(document, ".card { color: #fff; }", ".card { color: var(--tui-white); }")
     }
 
     fun testReleaseLookupUsesCachedFeedForInstalledMajor() {
