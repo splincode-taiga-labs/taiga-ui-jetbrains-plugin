@@ -84,20 +84,24 @@ internal class CdnIconCatalogRepository(
     @Synchronized
     fun load(explicit: Boolean = false): IconCatalogLoadResult {
         val cached = cache.read()
-        if (!explicit && cached?.isFresh(now()) == true) return cached.freshResult()
-        if (network.allowsRequest(explicit)) {
-            val selectedFetcher = if (explicit) explicitFetcher else fetcher
-            val content = runCatching(selectedFetcher::fetch).getOrNull()
-            val updated = content?.let { cache.write(it, now()) }
-            if (updated != null) return updated.freshResult()
+        val shouldRefresh = explicit || cached?.isFresh(now()) != true
+        val updated =
+            if (shouldRefresh && network.allowsRequest(explicit)) {
+                val selectedFetcher = if (explicit) explicitFetcher else fetcher
+                runCatching(selectedFetcher::fetch).getOrNull()?.let { cache.write(it, now()) }
+            } else {
+                null
+            }
+        val snapshot = updated ?: cached
+
+        return if (snapshot?.isFresh(now()) == true) {
+            snapshot.freshResult()
+        } else {
+            IconCatalogLoadResult(
+                catalog = snapshot?.catalog ?: IconCatalog(emptyList()),
+                cachePolicy = IconCatalogCachePolicy.REMOTE_RETRY,
+            )
         }
-
-        if (cached?.isFresh(now()) == true) return cached.freshResult()
-
-        return IconCatalogLoadResult(
-            catalog = cached?.catalog ?: IconCatalog(emptyList()),
-            cachePolicy = IconCatalogCachePolicy.REMOTE_RETRY,
-        )
     }
 
     private fun CdnIconSnapshot.freshResult() =

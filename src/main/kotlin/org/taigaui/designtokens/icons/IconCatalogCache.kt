@@ -68,8 +68,10 @@ internal class IconCatalogCache(
                                     ?.let { maxAgeMillis -> clock.nowMillis() + maxAgeMillis },
                         hasSuccessfulRemoteCatalog =
                             result.cachePolicy == IconCatalogCachePolicy.REMOTE_SUCCESS ||
-                                (result.cachePolicy == IconCatalogCachePolicy.REMOTE_RETRY &&
-                                    result.catalog.names.isNotEmpty()) ||
+                                (
+                                    result.cachePolicy == IconCatalogCachePolicy.REMOTE_RETRY &&
+                                        result.catalog.names.isNotEmpty()
+                                ) ||
                                 retainedCatalog != null,
                     )
                 true

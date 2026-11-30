@@ -22,10 +22,11 @@ class CdnIconCatalogCacheTest {
         var calls = 0
         var now = Instant.parse("2026-01-01T00:00:00Z")
         val network = TaigaNetworkAccess { mode }
-        val fetcher = IconCatalogFetcher {
-            calls++
-            CONTENT
-        }
+        val fetcher =
+            IconCatalogFetcher {
+                calls++
+                CONTENT
+            }
         val online = CdnIconCatalogRepository(network, fetcher, CdnIconCatalogCache(root)) { now }
         assertEquals(NAMES, online.load().catalog.names)
         assertEquals(1, calls)
@@ -82,7 +83,8 @@ class CdnIconCatalogCacheTest {
                 IconCatalogFetcher { error("Offline fetch") },
                 cache,
             )
-        assertTrue(offline.load().catalog.names.isEmpty())
+        val names = offline.load().catalog.names
+        assertTrue(names.isEmpty())
     }
 
     @Test
@@ -101,7 +103,8 @@ class CdnIconCatalogCacheTest {
                     },
             )
 
-        assertTrue(repository.load().catalog.names.isEmpty())
+        val names = repository.load().catalog.names
+        assertTrue(names.isEmpty())
         assertEquals(NAMES, repository.load(explicit = true).catalog.names)
         assertEquals(1, calls)
         mode = TaigaNetworkMode.OFFLINE_ONLY

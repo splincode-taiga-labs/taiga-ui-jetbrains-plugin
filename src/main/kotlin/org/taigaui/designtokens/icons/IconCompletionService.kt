@@ -83,26 +83,29 @@ internal class IconCompletionService(
         return lookup?.catalog?.svgSource(iconName)
     }
 
-    internal fun loadNow(sourceFile: Path): List<String> =
-        loader
-            .resolveScopeRoot(sourceFile)
-            ?.toAbsolutePath()
-            ?.normalize()
-            ?.let(::loadScopeNow)
-            .orEmpty()
+    internal fun loadNow(sourceFile: Path): List<String> = loadCatalogNow(sourceFile).names
 
-    internal fun refreshNow(sourceFile: Path): IconCatalog {
+    internal fun loadCatalogNow(
+        sourceFile: Path,
+        explicit: Boolean = false,
+    ): IconCatalog {
         val scopeRoot =
             loader
                 .resolveScopeRoot(sourceFile)
                 ?.toAbsolutePath()
                 ?.normalize()
                 ?: return IconCatalog(emptyList())
-        val generation = cache.generation(scopeRoot)
-        val result = loader.loadCatalogWithPolicy(scopeRoot, explicit = true)
-        cache.publish(scopeRoot, generation, result)
+        val lookup = cache.lookup(scopeRoot)
 
-        return cache.lookup(scopeRoot)?.catalog ?: result.catalog
+        return if (!explicit && lookup != null && !lookup.needsLoad()) {
+            lookup.catalog
+        } else {
+            val generation = cache.generation(scopeRoot)
+            val result = loadCatalog(scopeRoot, explicit)
+            cache.publish(scopeRoot, generation, result)
+
+            cache.lookup(scopeRoot)?.catalog ?: result.catalog
+        }
     }
 
     internal fun invalidate(changedPaths: Collection<Path>): Int {
@@ -135,21 +138,6 @@ internal class IconCompletionService(
     }
 
     private fun IconCatalogCacheLookup?.needsLoad(): Boolean = this == null || (!isFresh && network.allowsRequest())
-
-    private fun loadScopeNow(scopeRoot: Path): List<String> {
-        val lookup = cache.lookup(scopeRoot)
-
-        if (lookup != null && !lookup.needsLoad()) {
-            return lookup.catalog.names
-        }
-
-        val generation = cache.generation(scopeRoot)
-        val result = loadCatalog(scopeRoot)
-
-        cache.publish(scopeRoot, generation, result)
-
-        return cache.lookup(scopeRoot)?.catalog?.names ?: result.catalog.names
-    }
 
     private fun scheduleWarmup(
         scopeRoot: Path,
@@ -222,9 +210,12 @@ internal class IconCompletionService(
         }
     }
 
-    private fun loadCatalog(scopeRoot: Path): IconCatalogLoadResult =
+    private fun loadCatalog(
+        scopeRoot: Path,
+        explicit: Boolean = false,
+    ): IconCatalogLoadResult =
         PerformanceDiagnostics.measure(PerformanceMetric.ICON_CATALOG_LOAD) {
-            loader.loadCatalogWithPolicy(scopeRoot)
+            loader.loadCatalogWithPolicy(scopeRoot, explicit)
         }
 
     private data class PendingWarmup(

@@ -136,9 +136,7 @@ internal class IconBrowserDialog(
         super.dispose()
     }
 
-    private fun loadCatalog() = loadCatalog(explicit = false)
-
-    private fun loadCatalog(explicit: Boolean) {
+    private fun loadCatalog(explicit: Boolean = false) {
         loadingJob?.cancel()
         refreshButton.isEnabled = false
         loadingJob =
@@ -147,7 +145,7 @@ internal class IconBrowserDialog(
                     withContext(Dispatchers.IO) {
                         val service = project.service<IconCompletionService>()
                         if (explicit) {
-                            service.refreshNow(sourceFile)
+                            service.loadCatalogNow(sourceFile, explicit = true)
                         } else {
                             service.catalogFor(
                                 sourceFile,

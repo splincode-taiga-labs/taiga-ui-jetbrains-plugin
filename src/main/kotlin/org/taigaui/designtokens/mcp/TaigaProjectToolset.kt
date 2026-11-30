@@ -58,7 +58,12 @@ class TaigaProjectToolset : McpToolset {
                                     "cdnIconCache",
                                     buildJsonObject {
                                         put("freshness", cache.freshness)
-                                        put("count", cache.snapshot?.catalog?.names?.size ?: 0)
+                                        val count =
+                                            cache.snapshot
+                                                ?.catalog
+                                                ?.names
+                                                ?.size ?: 0
+                                        put("count", count)
                                         put("fetchedAt", cache.snapshot?.fetchedAt?.toString())
                                     },
                                 )

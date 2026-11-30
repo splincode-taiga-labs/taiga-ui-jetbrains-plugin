@@ -200,9 +200,9 @@ class IconBrowserDialogTest : BasePlatformTestCase() {
             assertEquals(1, service.invalidate(listOf(deleted)))
             assertEquals(listOf("@tui.actions.check"), service.loadNow(source))
 
-            val reload = dialog.javaClass.getDeclaredMethod("loadCatalog")
+            val reload = dialog.javaClass.getDeclaredMethod("loadCatalog", Boolean::class.javaPrimitiveType)
             reload.isAccessible = true
-            reload.invoke(dialog)
+            reload.invoke(dialog, false)
 
             awaitUi { list.model.size == 1 && list.model.getElementAt(0) == "@tui.actions.check" }
             assertFalse(previews.containsKey(name))
