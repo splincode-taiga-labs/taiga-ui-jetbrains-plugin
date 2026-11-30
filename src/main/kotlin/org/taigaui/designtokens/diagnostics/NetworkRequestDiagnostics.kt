@@ -22,4 +22,10 @@ internal class NetworkRequestCounters {
         NetworkRequestKind.entries.associateWith { kind -> counts.get(kind.ordinal) }
 }
 
-internal val NetworkRequestDiagnostics = NetworkRequestCounters()
+internal object NetworkRequestDiagnostics {
+    private val counters = NetworkRequestCounters()
+
+    fun record(kind: NetworkRequestKind) = counters.record(kind)
+
+    fun snapshot(): Map<NetworkRequestKind, Long> = counters.snapshot()
+}

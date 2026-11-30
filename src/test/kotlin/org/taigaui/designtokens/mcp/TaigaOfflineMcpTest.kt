@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assume.assumeTrue
+import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.documentation.TaigaDocsCache
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocsSources
@@ -197,7 +198,9 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             settings.networkMode = TaigaNetworkMode.OFFLINE_ONLY
             docs.clearMemory()
             sources.forEach(cache::invalidate)
+            val before = NetworkRequestDiagnostics.snapshot()
             action()
+            assertEquals(before, NetworkRequestDiagnostics.snapshot())
         } finally {
             settings.networkMode = previousMode
             docs.clearMemory()
