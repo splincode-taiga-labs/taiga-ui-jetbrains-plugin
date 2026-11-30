@@ -54,8 +54,7 @@ at the four instrumented HTTP call sites. Neither is an unrestricted audit of fu
 - [ ] Approve each cleanup, check the exact diff and undo it using the IDE.
 - [ ] Change source or installed exports after preview and verify stale revisions are rejected.
 - [ ] Inspect official Angular/Nx migrations and a saved Nx plan. Decline once; approve only in a disposable pre-provisioned workspace.
-- [ ] In a CDN-only proprietary app, explicitly refresh the icon catalog in Cache first, switch to Offline only,
-  restart the IDE, and verify cached names through MCP and Project Doctor without increasing request counters.
+- [ ] In a CDN-only proprietary app, explicitly refresh the icon catalog in Cache first, switch to Offline only, restart the IDE, and verify cached names through MCP and Project Doctor without increasing request counters.
 - [ ] Check manual documentation refresh, icon previews and background release checks in Offline only.
 - [ ] Change network policy during a refresh; verify no subsequent requests start and local sources remain available.
 
