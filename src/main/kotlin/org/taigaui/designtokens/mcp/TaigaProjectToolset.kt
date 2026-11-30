@@ -8,6 +8,7 @@ import com.intellij.openapi.components.service
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.TaigaDoctorMode
 import org.taigaui.designtokens.diagnostics.TaigaDoctorPackage
 import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
@@ -37,6 +38,12 @@ class TaigaProjectToolset : McpToolset {
 
             buildJsonObject {
                 put("networkPolicy", service<TaigaDesignTokensSettings>().networkMode.name)
+                put(
+                    "networkRequests",
+                    buildJsonObject {
+                        NetworkRequestDiagnostics.snapshot().forEach { (kind, count) -> put(kind.key, count) }
+                    },
+                )
                 put("version", report.reference?.version)
                 put("versionSource", report.reference?.name)
                 put("packages", report.packages.jsonArray(::packageInfo))

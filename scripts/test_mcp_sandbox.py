@@ -28,6 +28,7 @@ class SandboxRunnerTest(unittest.TestCase):
             self.assertIn(source, smoke)
         self.assertIn("DISK_CACHE", smoke)
         self.assertIn("--read-only", smoke)
+        self.assertIn("--assert-no-plugin-requests", sandbox.smoke_command("http://localhost:64321/sse", "BUNDLED", False, True))
 
     def test_refuses_occupied_port_before_launch(self):
         args = argparse.Namespace(endpoint="http://localhost:64321/sse")
@@ -48,6 +49,7 @@ class SandboxRunnerTest(unittest.TestCase):
             endpoint="http://localhost:64321/sse",
             local_ide_path=None,
             gradle_offline=False,
+            assert_no_plugin_requests=False,
             origin="BUNDLED",
             read_only=False,
             startup_timeout=10,
@@ -74,6 +76,7 @@ class SandboxRunnerTest(unittest.TestCase):
             endpoint="http://localhost:64321/sse",
             local_ide_path=None,
             gradle_offline=False,
+            assert_no_plugin_requests=False,
             origin="BUNDLED",
             read_only=False,
             startup_timeout=10,

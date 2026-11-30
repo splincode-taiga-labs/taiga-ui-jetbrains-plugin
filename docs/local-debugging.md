@@ -178,6 +178,13 @@ Gradle, WebStorm and their child processes, not only Taiga UI. A nonzero count i
 plugin attempted a network request. The trace does not cover connectionless UDP traffic or attribute calls to
 individual plugins. Keep raw traces local because they can include local socket paths.
 
+The offline runner also requires zero plugin HTTP dispatch attempts since IDE startup. Project Doctor's MCP result
+contains process-wide `networkRequests` counters for documentation, icon catalog, SVG preview and release HTTP
+entry points. They count attempted dispatches, including failures, not individual redirects or successful responses.
+They contain no URLs, project paths or payloads and are not transmitted as telemetry. A fresh IDE process is
+required for the zero-counter check; use `--assert-no-plugin-requests` with the ordinary sandbox runner to opt in.
+The counters cover the instrumented plugin HTTP entry points, not all third-party or IDE networking.
+
 CI tests the isolation checks and trace parser, not a real isolated WebStorm launch.
 
 ### Verify code generation with a connected MCP client
