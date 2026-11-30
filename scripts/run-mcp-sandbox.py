@@ -101,11 +101,15 @@ def stop_process_group(process):
     except ProcessLookupError:
         process.wait()
         return
-    try:
-        process.wait(timeout=15)
-    except subprocess.TimeoutExpired:
-        pass
-    # Gradle may exit before its IDE child. Clean up any remaining members of this group.
+    # Gradle may exit before the IDE child. Give the entire group time to stop.
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        process.poll()
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.2)
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
@@ -128,13 +132,18 @@ def run(args, report_dir):
         )
         try:
             wait_for_server(process, args.endpoint, time.monotonic() + args.startup_timeout)
-            result = subprocess.run(
-                smoke_command(args.endpoint, args.origin, args.read_only),
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                timeout=args.smoke_timeout,
-            )
+            try:
+                result = subprocess.run(
+                    smoke_command(args.endpoint, args.origin, args.read_only),
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    timeout=args.smoke_timeout,
+                )
+            except subprocess.TimeoutExpired as error:
+                for name, output in (("smoke.stdout", error.stdout), ("smoke.stderr", error.stderr)):
+                    (report_dir / name).write_bytes(output or b"")
+                raise
             (report_dir / "smoke.stdout").write_text(result.stdout, encoding="utf-8")
             (report_dir / "smoke.stderr").write_text(result.stderr, encoding="utf-8")
             if result.returncode:
