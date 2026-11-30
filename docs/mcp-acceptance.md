@@ -60,7 +60,8 @@ python3 scripts/audit-mcp-workspace.py '<local MCP URL>' \
     --line 10 --column 20 --expected-version 4.69.0
 ```
 
-Use `--transport http` for Streamable HTTP. The audit checks all 19 read-only tool types, records unexposed tools,
+Use `--transport http` for Streamable HTTP and `--migration-directory .` when the Nx workspace root differs from
+the app directory. The audit checks all 19 read-only tool types, records unexposed tools,
 and never invokes the five mutation tools. The report contains statuses rather than returned source or migration data.
 Exit 0 means all read-only probes passed; exit 1 means a failed check or protocol error; exit 2 means incomplete.
 A missing saved Nx plan or uncached icon/release data can prevent a complete pass.

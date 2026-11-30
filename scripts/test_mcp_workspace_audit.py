@@ -52,6 +52,7 @@ class WorkspaceAuditTest(unittest.TestCase):
         session = Session({"convert_rem": {"css": "20px"}}, mode="CACHE_FIRST")
         result = audit.audit(session, self.cases, "4.69.0")
         self.assertEqual(result["reason"], "offline_only_required")
+        self.assertEqual(result["status"], "failed")
         self.assertEqual(session.calls, ["inspect_project"])
 
     def test_counter_increase_fails_even_if_lookup_passes(self):
@@ -79,6 +80,18 @@ class WorkspaceAuditTest(unittest.TestCase):
     def test_missing_counters_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "Missing plugin request counters"):
             audit.read_counters({})
+
+    def test_entity_api_requires_binding_comparison(self):
+        result = {"installedVersion": "4.69.0", "apiOrigin": "INSTALLED_DECLARATIONS",
+                  "name": "TuiButton", "installedBindings": True}
+        self.assertEqual(audit.verdict("api_at", result, "4.69.0")[0], "FAIL")
+        result["bindingComparison"] = {"status": "compared"}
+        self.assertEqual(audit.verdict("api_at", result, "4.69.0")[0], "PASS")
+
+    def test_migration_directory_can_differ_from_app_directory(self):
+        cases = audit.probes("app.ts", "style.less", "apps/demo", 1, 1, ".")
+        self.assertEqual(cases["preview_folder_colors"]["directory"], "apps/demo")
+        self.assertEqual(cases["inspect_migration"]["directory"], ".")
 
     def test_probe_set_matches_read_only_contract(self):
         self.assertEqual(len(self.cases), 19)

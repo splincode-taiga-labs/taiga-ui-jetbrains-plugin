@@ -14,7 +14,8 @@ MUTATIONS = {"apply_folder_colors", "apply_deprecated_tokens", "apply_import_fix
              "run_migration", "run_nx_migration_plan"}
 
 
-def probes(source, stylesheet, directory, line, column):
+def probes(source, stylesheet, directory, line, column, migration_directory=None):
+    migration_directory = migration_directory or directory
     return {
         "inspect_project": {"source": source},
         "get_generation_context": {"source": source},
@@ -33,8 +34,8 @@ def probes(source, stylesheet, directory, line, column):
         "preview_import_fixes": {"source": source},
         "preview_deprecated_tokens": {"source": stylesheet},
         "get_migration_guide": {"source": source},
-        "inspect_migration": {"directory": directory},
-        "inspect_nx_migration_plan": {"directory": directory},
+        "inspect_migration": {"directory": migration_directory},
+        "inspect_nx_migration_plan": {"directory": migration_directory},
     }
 
 
@@ -69,7 +70,11 @@ def verdict(name, result, version):
             {"symbol": "TuiButton", "package": "@taiga-ui/core"} in item.get("verifiedExports", [])
             for item in result.get("results", [])
         ),
-        "api_at": lambda: result.get("apiOrigin") == "INSTALLED_DECLARATIONS" and bool(result.get("name")),
+        "api_at": lambda: (
+            result.get("apiOrigin") == "INSTALLED_DECLARATIONS" and bool(result.get("name")) and
+            (result.get("installedBindings") is not True or
+             (result.get("bindingComparison") or {}).get("status") in {"compared", "documentation_unavailable"})
+        ),
         "search_tokens": lambda: bool(result.get("matches")),
         "resolve_token": lambda: bool(result.get("token")),
         "match_color": lambda: isinstance(result.get("matches"), list) and type(result.get("ambiguous")) is bool,
@@ -108,14 +113,17 @@ def audit(session, cases, expected_version):
     try:
         doctor = session.call(PREFIX + "inspect_project", {"source": source})
         if doctor.get("networkPolicy") != "OFFLINE_ONLY":
+            report["status"] = "failed"
             report["reason"] = "offline_only_required"
             return report
         version = doctor.get("version")
         if version != expected_version:
+            report["status"] = "failed"
             report["reason"] = "installed_version_mismatch"
             return report
         before = read_counters(doctor)
     except (ValueError, KeyError, TypeError):
+        report["status"] = "failed"
         report["reason"] = "doctor_or_counters_unavailable"
         return report
 
@@ -171,7 +179,8 @@ def main():
     parser.add_argument("--transport", choices=["sse", "http"], default="sse")
     parser.add_argument("--source", required=True, type=relative_path, help="TypeScript source with a Taiga binding")
     parser.add_argument("--stylesheet", required=True, type=relative_path)
-    parser.add_argument("--directory", required=True, type=relative_path, help="App or migration workspace directory")
+    parser.add_argument("--directory", required=True, type=relative_path, help="App directory for folder preview")
+    parser.add_argument("--migration-directory", type=relative_path, help="Workspace root, defaults to --directory")
     parser.add_argument("--line", required=True, type=int)
     parser.add_argument("--column", required=True, type=int)
     parser.add_argument("--expected-version", required=True)
@@ -180,8 +189,8 @@ def main():
         parser.error("Use 1-based line and UTF-16 column.")
     try:
         with connect(args.endpoint, transport=args.transport) as session:
-            result = audit(session, probes(args.source, args.stylesheet, args.directory, args.line, args.column),
-                           args.expected_version)
+            cases = probes(args.source, args.stylesheet, args.directory, args.line, args.column, args.migration_directory)
+            result = audit(session, cases, args.expected_version)
         result["transport"] = args.transport
         print(json.dumps(result, indent=2))
         return {"passed": 0, "failed": 1, "incomplete": 2}[result["status"]]
