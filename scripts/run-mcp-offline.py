@@ -86,13 +86,14 @@ def main():
         return inside(Path(sys.argv[2]), sys.argv[3:])
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("endpoint", help="SSE URL from the configured sandbox")
+    parser.add_argument("endpoint", help="MCP URL from the configured sandbox")
     parser.add_argument("--local-ide-path", type=Path)
     parser.add_argument("--origin", choices=["BUNDLED", "DISK_CACHE"], default="BUNDLED")
     parser.add_argument("--read-only", action="store_true")
     parser.add_argument("--startup-timeout", type=int, default=600)
     parser.add_argument("--smoke-timeout", type=int, default=300)
     parser.add_argument("--strict-connects", action="store_true", help="Fail on any non-loopback IP connect attempt")
+    parser.add_argument("--transport", choices=["sse", "http"], default="sse")
     args = parser.parse_args()
 
     if sys.platform != "linux":
@@ -108,7 +109,7 @@ def main():
     report_dir = Path(tempfile.mkdtemp(prefix="run-", dir=reports))
     print(f"Network report: {report_dir}", file=sys.stderr, flush=True)
     sandbox_args = [
-        args.endpoint, "--gradle-offline", "--assert-no-plugin-requests", "--origin", args.origin,
+        args.endpoint, "--transport", args.transport, "--gradle-offline", "--assert-no-plugin-requests", "--origin", args.origin,
         "--startup-timeout", str(args.startup_timeout), "--smoke-timeout", str(args.smoke_timeout),
     ]
     if args.local_ide_path:

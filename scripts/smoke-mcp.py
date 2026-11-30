@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run read-only smoke checks against a running JetBrains MCP SSE server."""
+"""Run read-only smoke checks against a running JetBrains MCP server."""
 
 import argparse
 import http.client
@@ -134,16 +134,18 @@ def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plug
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("endpoint", help="Local SSE URL copied from WebStorm")
+    parser.add_argument("endpoint", help="Local MCP URL copied from WebStorm")
     parser.add_argument("--v4-source", required=True, help="Project-relative TypeScript file in the v4 app")
     parser.add_argument("--v5-source", required=True, help="Project-relative TypeScript file in the v5 app")
     parser.add_argument("--origin", choices=["BUNDLED", "DISK_CACHE"], default="BUNDLED")
     parser.add_argument("--read-only", action="store_true", help="Expect project-changing tools to be hidden")
     parser.add_argument("--assert-no-plugin-requests", action="store_true", help="Require zero plugin HTTP dispatches since IDE startup")
+    parser.add_argument("--transport", choices=["sse", "http"], default="sse")
     args = parser.parse_args()
     try:
-        with connect(args.endpoint) as session:
+        with connect(args.endpoint, transport=args.transport) as session:
             result = smoke(session, args.v4_source, args.v5_source, args.origin, args.read_only, args.assert_no_plugin_requests)
+        result["transport"] = args.transport
         print(json.dumps(result, indent=2))
     except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:
         parser.exit(1, f"MCP smoke failed: {error}\n")

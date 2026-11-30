@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small synchronous MCP client for a local JetBrains SSE server."""
+"""Small synchronous MCP client for local JetBrains SSE and Streamable HTTP servers."""
 
 import http.client
 import json
@@ -108,8 +108,80 @@ class McpSession:
         return structured
 
 
+class StreamableHttpSession(McpSession):
+    """Synchronous request/response subset of the 2025 MCP HTTP transport."""
+
+    def __init__(self, address, timeout=60):
+        super().__init__(None, address, timeout)
+        self.session_id = None
+        self.protocol_version = None
+
+    def headers(self):
+        headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+        if self.session_id is not None:
+            headers["Mcp-Session-Id"] = self.session_id
+        if self.protocol_version is not None:
+            headers["MCP-Protocol-Version"] = self.protocol_version
+        return headers
+
+    def send(self, method, params=None, notification=False):
+        request = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            request["params"] = params
+        if not notification:
+            self.request_id += 1
+            request["id"] = self.request_id
+
+        address = self.post_address
+        with closing(http.client.HTTPConnection(address.hostname, address.port, timeout=self.timeout)) as conn:
+            conn.request("POST", request_path(address), json.dumps(request), self.headers())
+            with conn.getresponse() as response:
+                if notification and response.status == 202:
+                    return None
+                if response.status != 200 or notification:
+                    raise ValueError(f"{method} returned unexpected HTTP {response.status}.")
+                if method == "initialize":
+                    self.session_id = response.getheader("Mcp-Session-Id")
+
+                content_type = response.headers.get_content_type()
+                if content_type == "application/json":
+                    message = json.load(response)
+                elif content_type == "text/event-stream":
+                    message = self.read_response(sse_events(response))
+                else:
+                    raise ValueError(f"{method} returned an unsupported content type.")
+
+                if not isinstance(message, dict) or message.get("id") != self.request_id or "result" not in message:
+                    raise ValueError(f"{method} returned an invalid JSON-RPC response or error.")
+                result = message["result"]
+                if method == "initialize":
+                    version = result.get("protocolVersion")
+                    if version not in {"2025-03-26", "2025-06-18", "2025-11-25"}:
+                        raise ValueError(f"Unsupported negotiated MCP protocol version: {version!r}.")
+                    self.protocol_version = version
+                return result
+
+    def read_response(self, events):
+        for event, data in events:
+            if event == "message" and data:
+                message = json.loads(data)
+                if isinstance(message, dict) and message.get("id") == self.request_id and "method" not in message:
+                    return message
+        raise ValueError("The HTTP event stream closed before the JSON-RPC response.")
+
+    def close(self):
+        if self.session_id is None:
+            return
+        address = self.post_address
+        with closing(http.client.HTTPConnection(address.hostname, address.port, timeout=self.timeout)) as conn:
+            conn.request("DELETE", request_path(address), headers=self.headers())
+            with conn.getresponse() as response:
+                if response.status not in {200, 202, 204, 404, 405}:
+                    raise ValueError(f"Session termination returned HTTP {response.status}.")
+
+
 @contextmanager
-def connect(endpoint, timeout=60):
+def connect(endpoint, timeout=60, transport="sse"):
     address = urlsplit(endpoint)
     if (
         address.scheme != "http"
@@ -117,7 +189,24 @@ def connect(endpoint, timeout=60):
         or address.username is not None
         or address.fragment
     ):
-        raise ValueError("Use the local SSE URL from WebStorm's MCP settings.")
+        raise ValueError("Use the local MCP URL from WebStorm's MCP settings.")
+
+    if transport == "http":
+        session = StreamableHttpSession(address, timeout)
+        try:
+            yield session
+        except BaseException:
+            # Preserve the original protocol or transport error if cleanup also fails.
+            try:
+                session.close()
+            except (OSError, ValueError, http.client.HTTPException):
+                pass
+            raise
+        else:
+            session.close()
+        return
+    if transport != "sse":
+        raise ValueError("Unsupported MCP transport.")
 
     with closing(http.client.HTTPConnection(address.hostname, address.port, timeout=timeout)) as connection:
         connection.request("GET", request_path(address), headers={"Accept": "text/event-stream"})

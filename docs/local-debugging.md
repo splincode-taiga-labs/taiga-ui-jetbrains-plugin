@@ -131,6 +131,21 @@ The script does not call any mutation tool. It does not start the IDE, prove zer
 router-only exposure or other transports. Record the IDE build and the printed server information with the result.
 CI tests the Python client logic without starting an IDE; run this connected check separately.
 
+### Streamable HTTP transport
+
+For IDE builds offering **Copy HTTP Stream Config**, use its local URL and explicitly select `--transport http`.
+For example, after configuring the sandbox:
+
+```bash
+python3 scripts/run-mcp-sandbox.py '<HTTP Stream URL>' --transport http
+```
+
+The same flag is supported by the descriptor exporter, standalone smoke runner and Linux offline runner.
+SSE remains the default. The small test client supports the negotiated 2025 request/response protocol,
+JSON and per-request SSE responses, and optional HTTP session IDs. It does not implement unsolicited server
+requests, asynchronous GET streams, resume, newer stateless protocol revisions, or router-only tool invocation.
+The Python tests exercise a local protocol fixture; verify actual IDE compatibility separately.
+
 ### Start and stop the sandbox automatically
 
 For repeatable local E2E runs on macOS or Linux, install the pinned v4/v5 fixtures once:
