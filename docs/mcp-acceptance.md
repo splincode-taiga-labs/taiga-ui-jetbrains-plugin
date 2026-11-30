@@ -14,7 +14,7 @@ The Build workflow runs Kotlin style, Gradle tests, packaging, Plugin Verifier a
 | Documentation provenance and mixed installed versions | `TaigaOfflineMcpTest`, `TaigaDiscoveryToolsetTest`                                       |
 | Installed exports, local icons, tokens, release cache | `TaigaOfflineMcpTest`, `TaigaDiscoveryToolsetTest`, `TaigaReleaseFeedTest`               |
 | Hidden tools and cached invocation permissions        | `TaigaMcpAccessTest`                                                                     |
-| Preview and approval of edits                         | `TaigaDiscoveryToolsetTest`, `TaigaDeprecatedTokenToolsetTest`, `TaigaImportToolsetTest` |
+| Preview, approval and single-file Undo/Redo           | `TaigaDiscoveryToolsetTest`, `TaigaDeprecatedTokenToolsetTest`, `TaigaImportToolsetTest` |
 | Migration revisions and execution results             | `TaigaDiscoveryToolsetTest`, `TaigaNxMigrationToolsetTest`                               |
 | Client protocol, router adapter and offline runner    | `python3 -m unittest discover -s scripts -p 'test_mcp_*.py'`                             |
 
