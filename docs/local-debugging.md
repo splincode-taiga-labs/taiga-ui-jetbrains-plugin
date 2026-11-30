@@ -167,7 +167,7 @@ python3 scripts/run-mcp-offline.py '<sandbox SSE URL>'
 ```
 
 The wrapper creates a private network namespace with only the loopback interface enabled, checks that there is no
-default route, and runs the same sandbox smoke check. Local MCP and local GUI sockets remain usable; external IP
+default route, and runs the same sandbox smoke check with Gradle's `--offline` flag. Local MCP and local GUI sockets remain usable; external IP
 networking is unavailable. Use a local display (for example Xvfb); a remote display or license service may not work.
 No host firewall rules are changed. The wrapper fails if the namespace cannot be created rather than silently
 running with networking enabled.

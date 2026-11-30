@@ -21,6 +21,8 @@ class SandboxRunnerTest(unittest.TestCase):
         command = sandbox.ide_command(Path("/ide"))
         self.assertIn(f"-PdebugProjectPath={sandbox.FIXTURES}", command)
         self.assertIn("-PlocalIdePath=/ide", command)
+        self.assertNotIn("--offline", command)
+        self.assertIn("--offline", sandbox.ide_command(None, offline=True))
         smoke = sandbox.smoke_command("http://localhost:64321/sse", "DISK_CACHE", True)
         for source in sandbox.SOURCES:
             self.assertIn(source, smoke)
@@ -45,6 +47,7 @@ class SandboxRunnerTest(unittest.TestCase):
         args = argparse.Namespace(
             endpoint="http://localhost:64321/sse",
             local_ide_path=None,
+            gradle_offline=False,
             origin="BUNDLED",
             read_only=False,
             startup_timeout=10,
@@ -70,6 +73,7 @@ class SandboxRunnerTest(unittest.TestCase):
         args = argparse.Namespace(
             endpoint="http://localhost:64321/sse",
             local_ide_path=None,
+            gradle_offline=False,
             origin="BUNDLED",
             read_only=False,
             startup_timeout=10,

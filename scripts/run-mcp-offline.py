@@ -108,7 +108,7 @@ def main():
     report_dir = Path(tempfile.mkdtemp(prefix="run-", dir=reports))
     print(f"Network report: {report_dir}", file=sys.stderr, flush=True)
     sandbox_args = [
-        args.endpoint, "--origin", args.origin,
+        args.endpoint, "--gradle-offline", "--origin", args.origin,
         "--startup-timeout", str(args.startup_timeout), "--smoke-timeout", str(args.smoke_timeout),
     ]
     if args.local_ide_path:

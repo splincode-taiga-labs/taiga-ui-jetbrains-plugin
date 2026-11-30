@@ -51,8 +51,10 @@ def ensure_fixture_packages():
             raise ValueError(f"Missing smoke fixture: {source}")
 
 
-def ide_command(local_ide_path):
+def ide_command(local_ide_path, offline=False):
     command = [str(ROOT / "gradlew"), "--no-daemon", "runIde", f"-PdebugProjectPath={FIXTURES}"]
+    if offline:
+        command.append("--offline")
     if local_ide_path:
         command.append(f"-PlocalIdePath={local_ide_path}")
     return command
@@ -124,7 +126,7 @@ def run(args, report_dir):
     ensure_fixture_packages()
     with (report_dir / "sandbox.log").open("w", encoding="utf-8") as log:
         process = subprocess.Popen(
-            ide_command(args.local_ide_path),
+            ide_command(args.local_ide_path, args.gradle_offline),
             cwd=ROOT,
             stdout=log,
             stderr=subprocess.STDOUT,
@@ -170,6 +172,7 @@ def main():
     parser.add_argument("--local-ide-path", type=Path, help="Optional local WebStorm installation")
     parser.add_argument("--origin", choices=["BUNDLED", "DISK_CACHE"], default="BUNDLED")
     parser.add_argument("--read-only", action="store_true")
+    parser.add_argument("--gradle-offline", action="store_true", help="Use only cached Gradle dependencies")
     parser.add_argument("--startup-timeout", type=positive_seconds, default=600)
     parser.add_argument("--smoke-timeout", type=positive_seconds, default=300)
     args = parser.parse_args()
