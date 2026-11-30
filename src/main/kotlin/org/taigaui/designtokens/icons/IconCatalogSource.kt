@@ -120,6 +120,8 @@ internal class CachedCdnIconCatalogSource(
     override fun supports(context: IconCatalogContext): Boolean = context.isProprietary
 
     override fun load(context: IconCatalogContext): IconCatalogLoadResult = repository.load()
+
+    fun refresh(): IconCatalogLoadResult = repository.load(explicit = true)
 }
 
 internal class PublicIconCatalogSource(

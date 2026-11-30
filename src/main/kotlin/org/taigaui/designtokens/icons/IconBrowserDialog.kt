@@ -57,6 +57,7 @@ internal class IconBrowserDialog(
     private val status = JBLabel("Loading Taiga UI icons...")
     private val sourceInfo = JBLabel("Select an icon to see its source")
     private val format = JComboBox(IconBrowserSnippet.entries.toTypedArray())
+    private val refreshButton = JButton("Refresh catalog")
     private val copyButton = JButton("Copy")
     private val insertButton = JButton("Insert")
     private val list =
@@ -92,6 +93,7 @@ internal class IconBrowserDialog(
         list.addListSelectionListener { updateActions() }
         scrollPane.viewport.addChangeListener { requestVisiblePreviews() }
         format.addActionListener { updateActions() }
+        refreshButton.addActionListener { loadCatalog(explicit = true) }
         copyButton.addActionListener { copySelected() }
         insertButton.addActionListener { insertSelected() }
         updateActions()
@@ -115,6 +117,7 @@ internal class IconBrowserDialog(
                     )
                     add(
                         JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply {
+                            add(refreshButton)
                             add(format)
                             add(copyButton)
                             add(insertButton)
@@ -133,23 +136,30 @@ internal class IconBrowserDialog(
         super.dispose()
     }
 
-    private fun loadCatalog() {
+    private fun loadCatalog(explicit: Boolean = false) {
         loadingJob?.cancel()
+        refreshButton.isEnabled = false
         loadingJob =
             scope.launch {
                 val next =
                     withContext(Dispatchers.IO) {
-                        project.service<IconCompletionService>().catalogFor(
-                            sourceFile,
-                            RefreshCallback(
-                                owner = this@IconBrowserDialog,
-                                kind = "icon-browser",
-                                notifyWhenUnchanged = true,
-                                callback = { dialog -> dialog.loadCatalog() },
-                            ),
-                        )
+                        val service = project.service<IconCompletionService>()
+                        if (explicit) {
+                            service.refreshNow(sourceFile)
+                        } else {
+                            service.catalogFor(
+                                sourceFile,
+                                RefreshCallback(
+                                    owner = this@IconBrowserDialog,
+                                    kind = "icon-browser",
+                                    notifyWhenUnchanged = true,
+                                    callback = { dialog -> dialog.loadCatalog() },
+                                ),
+                            )
+                        }
                     }
 
+                refreshButton.isEnabled = taigaNetworkAccess().allowsRequest(explicit = true)
                 if (next == null) {
                     status.text = "Loading Taiga UI icons..."
                     return@launch

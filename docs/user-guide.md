@@ -327,6 +327,8 @@ When `@taiga-ui/proprietary` is installed, the plugin uses proprietary icons ins
 Successful CDN catalogs are cached on disk in the IDE system directory, outside the project.
 In **Online**, icon lookup refreshes an expired catalog after 15 minutes; a failed refresh retains the last valid snapshot.
 **Cache first** and **Offline only** can search a previously cached catalog without fetching it.
+Use **Refresh catalog** in the icon browser to populate or update the cache explicitly in Cache first or Online.
+Offline only blocks remote refresh.
 Project Doctor reports the CDN disk cache's freshness, icon count and retrieval timestamp without probing the network.
 The cache contains catalog metadata, not downloaded SVG previews.
 

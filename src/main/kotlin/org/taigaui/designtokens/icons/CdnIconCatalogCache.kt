@@ -6,6 +6,7 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.FileTime
 import java.time.Instant
 
 internal data class CdnIconSnapshot(
@@ -45,7 +46,7 @@ internal class CdnIconCatalogCache(
             val temporary = Files.createTempFile(root, "cdn-", ".tmp")
             try {
                 Files.writeString(temporary, content)
-                Files.setLastModifiedTime(temporary, java.nio.file.attribute.FileTime.from(fetchedAt))
+                Files.setLastModifiedTime(temporary, FileTime.from(fetchedAt))
                 try {
                     Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 } catch (_: AtomicMoveNotSupportedException) {
@@ -67,17 +68,21 @@ internal class CdnIconCatalogRepository(
     private val network: TaigaNetworkAccess,
     private val fetcher: IconCatalogFetcher,
     private val cache: CdnIconCatalogCache = CdnIconCatalogCache(),
+    private val explicitFetcher: IconCatalogFetcher = fetcher,
     private val now: () -> Instant = Instant::now,
 ) {
     @Synchronized
-    fun load(): IconCatalogLoadResult {
+    fun load(explicit: Boolean = false): IconCatalogLoadResult {
         val cached = cache.read()
-        if (cached?.isFresh(now()) == true) return cached.freshResult()
-        if (network.allowsRequest()) {
-            val content = runCatching(fetcher::fetch).getOrNull()
+        if (!explicit && cached?.isFresh(now()) == true) return cached.freshResult()
+        if (network.allowsRequest(explicit)) {
+            val selectedFetcher = if (explicit) explicitFetcher else fetcher
+            val content = runCatching(selectedFetcher::fetch).getOrNull()
             val updated = content?.let { cache.write(it, now()) }
             if (updated != null) return updated.freshResult()
         }
+
+        if (cached?.isFresh(now()) == true) return cached.freshResult()
 
         return IconCatalogLoadResult(
             catalog = cached?.catalog ?: IconCatalog(emptyList()),

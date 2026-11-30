@@ -91,6 +91,20 @@ internal class IconCompletionService(
             ?.let(::loadScopeNow)
             .orEmpty()
 
+    internal fun refreshNow(sourceFile: Path): IconCatalog {
+        val scopeRoot =
+            loader
+                .resolveScopeRoot(sourceFile)
+                ?.toAbsolutePath()
+                ?.normalize()
+                ?: return IconCatalog(emptyList())
+        val generation = cache.generation(scopeRoot)
+        val result = loader.loadCatalogWithPolicy(scopeRoot, explicit = true)
+        cache.publish(scopeRoot, generation, result)
+
+        return cache.lookup(scopeRoot)?.catalog ?: result.catalog
+    }
+
     internal fun invalidate(changedPaths: Collection<Path>): Int {
         val normalizedPaths =
             changedPaths

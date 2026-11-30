@@ -85,6 +85,30 @@ class CdnIconCatalogCacheTest {
         assertTrue(offline.load().catalog.names.isEmpty())
     }
 
+    @Test
+    fun `explicit refresh is allowed in cache first but not offline only`() {
+        var mode = TaigaNetworkMode.CACHE_FIRST
+        var calls = 0
+        val repository =
+            CdnIconCatalogRepository(
+                TaigaNetworkAccess { mode },
+                IconCatalogFetcher { error("Unexpected automatic fetch") },
+                CdnIconCatalogCache(temporaryFolder.newFolder().toPath()),
+                explicitFetcher =
+                    IconCatalogFetcher {
+                        calls++
+                        CONTENT
+                    },
+            )
+
+        assertTrue(repository.load().catalog.names.isEmpty())
+        assertEquals(NAMES, repository.load(explicit = true).catalog.names)
+        assertEquals(1, calls)
+        mode = TaigaNetworkMode.OFFLINE_ONLY
+        assertEquals(NAMES, repository.load(explicit = true).catalog.names)
+        assertEquals(1, calls)
+    }
+
     private companion object {
         const val CONTENT = """{"icons":{"fancy/medium":["info-circle"]}}"""
         val NAMES = listOf("@tui.fancy.medium.info-circle")
