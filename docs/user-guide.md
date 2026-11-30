@@ -69,6 +69,41 @@ flowchart TD
 In **Offline only** mode, the plugin uses local packages and cached or bundled docs. The AI client manages its own
 model connection. [MCP tools and example calls](#mcp-tool-reference)
 
+### Corporate gateway rejects MCP tools with HTTP 403
+
+If your corporate MCP client connects and WebStorm returns the tools in `tools/list`, but the model gateway reports
+`Security Guardrail Triggered: Malicious MCP detected` before any invocation, ask the gateway owner to review the
+tools. Discovery confirms the local IDE connection. The gateway makes a separate admission decision.
+
+For a read-only pilot, keep **Expose Taiga UI tools via MCP** enabled, turn off **Allow project changes via MCP**,
+and set **Network access** to **Offline only** in **Settings → Tools → Taiga UI**. This mode blocks outbound
+requests owned by the plugin. The local WebStorm MCP transport and the client's model connection have their own
+settings. Migration commands, when enabled and confirmed, use the Angular or Nx CLI's network configuration.
+
+#### Export descriptors for review
+
+From a checkout of the plugin repository, run the following with Python 3.9 or newer.
+Use the local URL from WebStorm's **Copy SSE Config** and the same IDE build, plugin version, and tool
+exposure settings intended for the corporate client.
+
+```bash
+python3 scripts/export-mcp-descriptors.py 'http://127.0.0.1:<port>/sse' --output taiga-mcp-tools.json
+```
+
+The export reads all pages of WebStorm's live `tools/list` and includes `name`, `description`, `inputSchema`,
+and `annotations` when supplied. It does not call tools. Share the JSON privately with the gateway owner along
+with the IDE and plugin versions and the gateway error reference, if available.
+
+#### Gateway owner actions
+
+1. Confirm the supported admission process and any network restrictions for local read-only tools.
+2. Review the descriptors and approve the pilot tools through the official allowlist or attestation process.
+   If attestation is required, agree on the contract before changing the plugin.
+3. After approval, test with your corporate MCP client in an Angular project. Use the same project-relative app
+   file as `source` to call `taiga_ui_inspect_project`, then `taiga_ui_search_api` with `query: "Button"`. Pass the returned
+   `sectionId` to `taiga_ui_read_api`. Record the three actual `tool_result` responses, the installed Taiga UI
+   version, and the returned API entry.
+
 ### MCP tool reference
 
 | Area                                  | MCP tools                                                                              |
