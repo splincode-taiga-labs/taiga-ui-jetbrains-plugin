@@ -121,6 +121,10 @@ For a CSS, Less, or SCSS file, `taiga_ui_preview_deprecated_tokens` lists explic
 Call `taiga_ui_apply_deprecated_tokens` with the same `source` and returned `revision` to review the exact diff in WebStorm.
 Tokens without an explicit replacement are left unchanged.
 
+For a TypeScript file, `taiga_ui_preview_import_fixes` finds single named imports with one verified target package.
+`taiga_ui_apply_import_fixes` accepts the same `source` and `revision` and requires IDE diff approval.
+Imports that require splitting or merging are left to the existing IDE quick fix.
+
 To make a change, preview it and pass the returned `revision` to the Run or Apply tool with the same directory.
 WebStorm shows a confirmation before either action changes the workspace.
 

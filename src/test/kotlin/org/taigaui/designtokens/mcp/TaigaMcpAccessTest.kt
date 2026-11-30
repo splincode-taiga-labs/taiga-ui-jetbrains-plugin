@@ -56,6 +56,7 @@ class TaigaMcpAccessTest : TaigaMcpTestCase() {
                 listOf(
                     "taiga_ui_apply_folder_colors",
                     "taiga_ui_apply_deprecated_tokens",
+                    "taiga_ui_apply_import_fixes",
                     "taiga_ui_run_migration",
                     "taiga_ui_run_nx_migration_plan",
                 ).map(::tool)
@@ -75,11 +76,14 @@ class TaigaMcpAccessTest : TaigaMcpTestCase() {
             assertTrue("taiga_ui_inspect_migration" in available)
             assertTrue("taiga_ui_search_api" in available)
             assertTrue("taiga_ui_preview_deprecated_tokens" in available)
+            assertTrue("taiga_ui_preview_import_fixes" in available)
+
+            val sourceMutationTools = setOf("taiga_ui_apply_deprecated_tokens", "taiga_ui_apply_import_fixes")
 
             for (mutation in mutations) {
                 assertFalse(mutation.descriptor.name in available)
                 val mutationArgs =
-                    if (mutation.descriptor.name == "taiga_ui_apply_deprecated_tokens") {
+                    if (mutation.descriptor.name in sourceMutationTools) {
                         buildJsonObject {
                             put("source", "styles.css")
                             put("revision", "cached")

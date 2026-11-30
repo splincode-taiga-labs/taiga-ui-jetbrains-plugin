@@ -26,59 +26,59 @@ class TaigaImportInspection : LocalInspectionTool() {
     ): PsiElementVisitor =
         object : PsiElementVisitor() {
             override fun visitFile(file: PsiFile) {
-                val declarations = (file as? JSFile)?.taigaImports().orEmpty()
-
-                if (declarations.isNotEmpty()) {
-                    inspectImports(file, declarations, holder)
+                findTaigaImportMoves(file).forEach { move ->
+                    holder.registerProblem(
+                        move.specifier,
+                        "'${move.symbol}' is exported by '${move.targetPackage}' instead of '${move.currentPackage}'",
+                        MoveTaigaImportQuickFix(move.specifier, move.targetPackage),
+                    )
                 }
             }
         }
+}
 
-    private fun inspectImports(
-        file: PsiFile,
-        declarations: List<ES6ImportDeclaration>,
-        holder: ProblemsHolder,
-    ) {
-        val packages =
-            file.originalFile.virtualFile
-                ?.installedTaigaPackages()
-                .orEmpty()
+internal data class TaigaImportMove(
+    val specifier: ES6ImportSpecifier,
+    val symbol: String,
+    val currentPackage: String,
+    val targetPackage: String,
+)
 
-        if (packages.size < 2) {
-            return
-        }
+internal fun findTaigaImportMoves(file: PsiFile): List<TaigaImportMove> {
+    val declarations = (file as? JSFile)?.taigaImports().orEmpty()
+    if (declarations.isEmpty()) return emptyList()
 
-        declarations.forEach { declaration ->
-            val packageName = declaration.taigaPackageName ?: return@forEach
-            val root = packages[packageName] ?: return@forEach
+    val packages =
+        file.originalFile.virtualFile
+            ?.installedTaigaPackages()
+            .orEmpty()
 
-            if (declaration.resolvesWithin(root)) {
-                declaration.importSpecifiers.forEach { specifier ->
-                    inspectSpecifier(specifier, packageName, packages, holder)
-                }
+    return declarations
+        .takeIf { packages.size >= 2 }
+        .orEmpty()
+        .flatMap { declaration ->
+            val packageName = declaration.taigaPackageName
+            val root = packages[packageName]
+
+            if (packageName != null && root != null && declaration.resolvesWithin(root)) {
+                declaration.importSpecifiers.mapNotNull { specifier -> specifier.findMove(packageName, packages) }
+            } else {
+                emptyList()
             }
         }
-    }
+}
 
-    private fun inspectSpecifier(
-        specifier: ES6ImportSpecifier,
-        packageName: String,
-        packages: Map<String, VirtualFile>,
-        holder: ProblemsHolder,
-    ) {
-        ProgressManager.checkCanceled()
-
-        val symbol =
-            specifier.referenceName?.takeIf { name ->
-                IDENTIFIER.matches(name) && !specifier.isDefault && !specifier.hasResolution()
-            } ?: return
-        val target = specifier.uniqueReplacement(symbol, packageName, packages) ?: return
-
-        holder.registerProblem(
-            specifier,
-            "'$symbol' is exported by '$target' instead of '$packageName'",
-            MoveTaigaImportQuickFix(specifier, target),
-        )
+private fun ES6ImportSpecifier.findMove(
+    packageName: String,
+    packages: Map<String, VirtualFile>,
+): TaigaImportMove? {
+    ProgressManager.checkCanceled()
+    val symbol =
+        referenceName?.takeIf { name ->
+            IDENTIFIER.matches(name) && !isDefault && !hasResolution()
+        } ?: return null
+    return uniqueReplacement(symbol, packageName, packages)?.let { target ->
+        TaigaImportMove(this, symbol, packageName, target)
     }
 }
 

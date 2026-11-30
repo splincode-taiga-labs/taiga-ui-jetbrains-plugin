@@ -133,6 +133,8 @@ changes. Apply rescans and compares revisions before showing the diff, then chec
 Deprecated-token cleanup uses the same reference scanner and installed token deprecation metadata as the inspection.
 The single-stylesheet preview is revision-bound and requires IDE diff approval, current document and token-index
 revisions, and an undoable write command. It does not execute arbitrary inspections or intentions.
+Import cleanup shares the WrongTaigaUIImport inspection's installed-export resolution. MCP only edits simple import
+package clauses, preserving aliases and type-only syntax; imports requiring a split or merge remain IDE quick fixes.
 
 ## Network policy
 
