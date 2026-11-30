@@ -131,6 +131,32 @@ The script does not call any mutation tool. It does not start the IDE, prove zer
 router-only exposure or other transports. Record the IDE build and the printed server information with the result.
 CI tests the Python client logic without starting an IDE; run this connected check separately.
 
+### Start and stop the sandbox automatically
+
+For repeatable local E2E runs on macOS or Linux, install the pinned v4/v5 fixtures once:
+
+```bash
+npm run install:fixtures --prefix test-fixtures
+./gradlew runIde -PdebugProjectPath="$PWD/test-fixtures"
+```
+
+In this sandbox (not your normal IDE), trust the fixture workspace, finish the initial setup, enable MCP
+with a dedicated local port, enable direct Taiga tool exposure, select **Offline only**, copy the SSE URL,
+and close the sandbox. The runner reuses these settings; it does not modify JetBrains configuration files.
+
+```bash
+python3 scripts/run-mcp-sandbox.py '<sandbox SSE URL>'
+```
+
+The runner opens the same fixture workspace, waits for MCP discovery, runs the smoke check against the
+checked-in TypeScript source files, saves logs and the JSON result under `build/reports/mcp-smoke/run-*`,
+and stops the launched process group even if the smoke check fails. The endpoint must be unused before launch.
+Use `--local-ide-path` to select a compatible installed IDE, `--read-only` for a configured read-only sandbox,
+or `--origin DISK_CACHE` for provisioned docs. Use a fresh sandbox cache for the bundled check.
+Startup and smoke timeouts can be set independently. Gradle and IDE dependencies must already be cached
+for a fully disconnected run; network isolation must be configured separately.
+CI covers the runner logic without launching a graphical IDE. The actual connected run is a separate local check.
+
 ### Verify code generation with a connected MCP client
 
 1. Open a disposable workspace with Taiga UI 4 and 5 installed in separate apps. Set **Network access** to

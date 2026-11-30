@@ -39,7 +39,7 @@ jobs:
               run: npm run format:check
 
             - name: Verify MCP smoke client
-              run: python3 -m unittest discover -s scripts -p 'test_mcp_client.py'
+              run: python3 -m unittest discover -s scripts -p 'test_mcp_*.py'
 
             - name: Install Taiga UI version workspaces
               run: npm run install:fixtures --prefix test-fixtures

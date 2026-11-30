@@ -29,10 +29,11 @@ def request_path(address):
 
 
 class McpSession:
-    def __init__(self, events, post_address):
+    def __init__(self, events, post_address, timeout=60):
         self.events = events
         self.post_address = post_address
         self.request_id = 0
+        self.timeout = timeout
 
     def send(self, method, params=None, notification=False):
         request = {"jsonrpc": "2.0", "method": method}
@@ -42,7 +43,7 @@ class McpSession:
             self.request_id += 1
             request["id"] = self.request_id
 
-        with closing(http.client.HTTPConnection(self.post_address.hostname, self.post_address.port, timeout=60)) as conn:
+        with closing(http.client.HTTPConnection(self.post_address.hostname, self.post_address.port, timeout=self.timeout)) as conn:
             conn.request("POST", request_path(self.post_address), json.dumps(request), {"Content-Type": "application/json"})
             with conn.getresponse() as response:
                 if not 200 <= response.status < 300:
@@ -108,7 +109,7 @@ class McpSession:
 
 
 @contextmanager
-def connect(endpoint):
+def connect(endpoint, timeout=60):
     address = urlsplit(endpoint)
     if (
         address.scheme != "http"
@@ -118,7 +119,7 @@ def connect(endpoint):
     ):
         raise ValueError("Use the local SSE URL from WebStorm's MCP settings.")
 
-    with closing(http.client.HTTPConnection(address.hostname, address.port, timeout=60)) as connection:
+    with closing(http.client.HTTPConnection(address.hostname, address.port, timeout=timeout)) as connection:
         connection.request("GET", request_path(address), headers={"Accept": "text/event-stream"})
         with connection.getresponse() as response:
             if response.status != 200 or response.headers.get_content_type() != "text/event-stream":
@@ -130,4 +131,4 @@ def connect(endpoint):
             post_address = urlsplit(urljoin(endpoint, target))
             if (post_address.scheme, post_address.netloc) != (address.scheme, address.netloc):
                 raise ValueError("The MCP message endpoint must use the same origin as the event stream.")
-            yield McpSession(events, post_address)
+            yield McpSession(events, post_address, timeout)
