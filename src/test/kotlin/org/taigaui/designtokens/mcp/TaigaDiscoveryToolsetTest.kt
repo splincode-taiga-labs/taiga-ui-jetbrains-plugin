@@ -3,9 +3,12 @@ package org.taigaui.designtokens.mcp
 import com.intellij.execution.ExecutionException
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
+import com.intellij.openapi.ui.TestDialog
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
@@ -587,6 +590,85 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         val applied = approveFolderColors(replacement, true)
         assertEquals("applied", applied["status"]?.jsonPrimitive?.content)
         assertUndoRedo(document, ".card { color: #fff; }", ".card { color: var(--tui-white); }")
+    }
+
+    fun testFolderColorApprovalAndGlobalUndoAffectAllFilesTogether() {
+        val root = getOrCreateProjectBaseDir()
+        PsiTestUtil.addContentRoot(module, root)
+        val path = root.toNioPath()
+        val tokens = Files.createDirectories(path.resolve("node_modules/@taiga-ui/design-tokens"))
+        Files.writeString(tokens.resolve("package.json"), """{"name":"@taiga-ui/design-tokens","version":"0.310.0"}""")
+        Files.writeString(tokens.resolve("tokens.css"), ":root { --tui-white: #fff; }")
+
+        val before = listOf(".card { color: #fff; }", ".button { background: #fff; }")
+        val after = before.map { it.replace("#fff", "var(--tui-white)") }
+        val files = listOf("a.css", "b.css").mapIndexed { index, name -> Files.writeString(path.resolve(name), before[index]) }
+        root.refresh(false, true)
+        val documents =
+            files.map { file ->
+                val virtualFile = requireNotNull(LocalFileSystem.getInstance().findFileByNioFile(file))
+                requireNotNull(FileDocumentManager.getInstance().getDocument(virtualFile))
+            }
+
+        val replacement =
+            PlatformTestUtil.waitForFuture(
+                AppExecutorUtil.getAppExecutorService().submit(
+                    Callable { FolderColorReplacement.scan(project, root, EmptyProgressIndicator()) },
+                ),
+            )
+        assertEquals(listOf("a.css", "b.css"), replacement.previews.map { it.relativePath })
+        assertEquals(before, replacement.previews.map { it.original })
+        assertEquals(after, replacement.previews.map { it.proposed })
+
+        assertEquals("cancelled", approveFolderColors(replacement, false)["status"]?.jsonPrimitive?.content)
+        assertEquals(before, documents.map { it.text })
+        assertEquals("applied", approveFolderColors(replacement, true)["status"]?.jsonPrimitive?.content)
+        assertEquals(after, documents.map { it.text })
+
+        val undoManager = UndoManager.getInstance(project)
+        val previousDialog = TestDialogManager.setTestDialog(TestDialog.OK)
+        try {
+            assertTrue(undoManager.isUndoAvailable(null))
+            undoManager.undo(null)
+            assertEquals(before, documents.map { it.text })
+            assertTrue(undoManager.isRedoAvailable(null))
+            undoManager.redo(null)
+            assertEquals(after, documents.map { it.text })
+        } finally {
+            TestDialogManager.setTestDialog(previousDialog)
+        }
+    }
+
+    fun testFolderColorPlanRejectsAllEditsWhenOneFileChangesAfterScan() {
+        val root = getOrCreateProjectBaseDir()
+        PsiTestUtil.addContentRoot(module, root)
+        val path = root.toNioPath()
+        val tokens = Files.createDirectories(path.resolve("node_modules/@taiga-ui/design-tokens"))
+        Files.writeString(tokens.resolve("package.json"), """{"name":"@taiga-ui/design-tokens","version":"0.310.0"}""")
+        Files.writeString(tokens.resolve("tokens.css"), ":root { --tui-white: #fff; }")
+        val first = Files.writeString(path.resolve("a.css"), ".card { color: #fff; }")
+        val second = Files.writeString(path.resolve("b.css"), ".button { background: #fff; }")
+        root.refresh(false, true)
+        val documents =
+            listOf(first, second).map { file ->
+                val virtualFile = requireNotNull(LocalFileSystem.getInstance().findFileByNioFile(file))
+                requireNotNull(FileDocumentManager.getInstance().getDocument(virtualFile))
+            }
+        val replacement =
+            PlatformTestUtil.waitForFuture(
+                AppExecutorUtil.getAppExecutorService().submit(
+                    Callable { FolderColorReplacement.scan(project, root, EmptyProgressIndicator()) },
+                ),
+            )
+        assertEquals(2, replacement.previews.size)
+
+        WriteCommandAction.runWriteCommandAction(project) { documents[1].setText(".button { background: #000; }") }
+        val before = documents.map { it.text }
+        val result = replacement.apply(project)
+
+        assertFalse(result.applied)
+        assertTrue(result.message.contains("changed since the scan"))
+        assertEquals(before, documents.map { it.text })
     }
 
     fun testReleaseLookupUsesCachedFeedForInstalledMajor() {
