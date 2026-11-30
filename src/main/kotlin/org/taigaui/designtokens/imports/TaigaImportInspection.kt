@@ -53,16 +53,19 @@ internal fun findTaigaImportMoves(file: PsiFile): List<TaigaImportMove> {
             ?.installedTaigaPackages()
             .orEmpty()
 
-    return declarations.flatMap { declaration ->
-        val packageName = declaration.taigaPackageName
-        val root = packages[packageName]
+    return declarations
+        .takeIf { packages.size >= 2 }
+        .orEmpty()
+        .flatMap { declaration ->
+            val packageName = declaration.taigaPackageName
+            val root = packages[packageName]
 
-        if (packages.size >= 2 && packageName != null && root != null && declaration.resolvesWithin(root)) {
-            declaration.importSpecifiers.mapNotNull { specifier -> specifier.findMove(packageName, packages) }
-        } else {
-            emptyList()
+            if (packageName != null && root != null && declaration.resolvesWithin(root)) {
+                declaration.importSpecifiers.mapNotNull { specifier -> specifier.findMove(packageName, packages) }
+            } else {
+                emptyList()
+            }
         }
-    }
 }
 
 private fun ES6ImportSpecifier.findMove(
