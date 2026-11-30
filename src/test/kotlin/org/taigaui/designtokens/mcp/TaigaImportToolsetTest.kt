@@ -1,0 +1,128 @@
+package org.taigaui.designtokens.mcp
+
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.PsiTestUtil
+import com.intellij.util.concurrency.AppExecutorUtil
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.Callable
+
+class TaigaImportToolsetTest : TaigaMcpTestCase() {
+    override fun isCreateDirectoryBasedProject(): Boolean = true
+
+    fun testRegisteredPreviewAndApplyRequireConfirmationAndRejectStaleRevision() {
+        val file = createImportFixture()
+        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
+        val preview = tool("taiga_ui_preview_import_fixes").callInProject(sourceArgs()).successData()
+        val replacement = requireNotNull(preview["replacements"]).jsonArray.single().jsonObject
+        assertEquals("TuiCheckbox", replacement["symbol"]?.jsonPrimitive?.content)
+        assertEquals("@taiga-ui/kit", replacement["from"]?.jsonPrimitive?.content)
+        assertEquals("@taiga-ui/core", replacement["to"]?.jsonPrimitive?.content)
+        assertEquals(ORIGINAL, document.text)
+
+        val applyArgs =
+            buildJsonObject {
+                put("source", "app.ts")
+                put("revision", requireNotNull(preview["revision"]))
+            }
+        val apply = tool("taiga_ui_apply_import_fixes")
+        assertEquals("confirmation_required", apply.callInProject(applyArgs).successData().status())
+        assertEquals(ORIGINAL, document.text)
+
+        WriteCommandAction.runWriteCommandAction(project) { document.setText("$ORIGINAL\n") }
+        val stale = apply.callInProject(applyArgs)
+        assertTrue(stale.isError)
+        assertTrue(stale.toString().contains("Preview again"))
+        assertEquals("$ORIGINAL\n", document.text)
+
+        assertEquals("cancelled", confirm(file, false).status())
+        assertEquals("$ORIGINAL\n", document.text)
+
+        assertEquals("applied", confirm(file, true).status())
+        assertEquals("$CORRECTED\n", document.text)
+        val remaining = tool("taiga_ui_preview_import_fixes").callInProject(sourceArgs()).successData()
+        assertEquals("0", remaining["total"]?.jsonPrimitive?.content)
+        assertEquals(
+            "no_changes",
+            apply
+                .callInProject(
+                    buildJsonObject {
+                        put("source", "app.ts")
+                        put("revision", requireNotNull(remaining["revision"]))
+                    },
+                ).successData()
+                .status(),
+        )
+    }
+
+    private fun createImportFixture(): VirtualFile {
+        val root = getOrCreateProjectBaseDir()
+        PsiTestUtil.addContentRoot(module, root)
+        val path = root.toNioPath()
+        Files.writeString(
+            path.resolve("package.json"),
+            """{"name":"fixture","dependencies":{"@taiga-ui/core":"5.18.0","@taiga-ui/kit":"5.18.0"}}""",
+        )
+        Files.writeString(
+            path.resolve("tsconfig.json"),
+            """{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler"}}""",
+        )
+        installPackage(path, "core", "export declare class TuiCheckbox {}")
+        installPackage(path, "kit", "export declare class TuiBadge {}")
+        Files.writeString(path.resolve("app.ts"), ORIGINAL)
+        root.refresh(false, true)
+
+        return requireNotNull(root.findChild("app.ts"))
+    }
+
+    private fun installPackage(
+        root: Path,
+        name: String,
+        declarations: String,
+    ) {
+        val directory = Files.createDirectories(root.resolve("node_modules/@taiga-ui/$name"))
+        Files.writeString(
+            directory.resolve("package.json"),
+            """
+            {"name":"@taiga-ui/$name","version":"5.18.0","types":"./index.d.ts","type":"module",
+            "exports":{".":{"types":"./index.d.ts","default":"./index.mjs"}}}
+            """.trimIndent(),
+        )
+        Files.writeString(directory.resolve("index.d.ts"), declarations)
+        Files.writeString(directory.resolve("index.mjs"), declarations.replace("declare ", ""))
+    }
+
+    private fun sourceArgs(): JsonObject = buildJsonObject { put("source", "app.ts") }
+
+    private fun confirm(
+        file: VirtualFile,
+        approved: Boolean,
+    ): JsonObject =
+        PlatformTestUtil.waitForFuture(
+            AppExecutorUtil.getAppExecutorService().submit(
+                Callable {
+                    runBlocking {
+                        val plan = taigaImportPlan(project, file)
+                        confirmImports(project, plan) { approved }
+                    }
+                },
+            ),
+        )
+
+    private fun JsonObject.status(): String? = this["status"]?.jsonPrimitive?.content
+
+    private companion object {
+        const val ORIGINAL = "import {TuiCheckbox as Checkbox} from '@taiga-ui/kit';"
+        const val CORRECTED = "import {TuiCheckbox as Checkbox} from '@taiga-ui/core';"
+    }
+}
