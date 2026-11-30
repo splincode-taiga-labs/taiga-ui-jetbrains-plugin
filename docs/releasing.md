@@ -11,6 +11,11 @@ Pull requests and ordinary pushes never publish. GitHub Releases created using t
 
 The automatic publish workflow builds the exact tagged commit, requires that commit to be reachable from `main`, and does not change `main`, tags, or `CHANGELOG.md`.
 
+## MCP acceptance
+
+Before a release claiming the offline MCP integration, review [MCP release acceptance](mcp-acceptance.md).
+Record the results against the release candidate and disclose any unverified IDE/client combinations.
+
 ## Marketplace description
 
 The **README.md is the single source of truth** for the Marketplace overview. Keep the
