@@ -30,7 +30,7 @@ def endpoint_address(endpoint):
         or address.fragment
         or address.port is None
     ):
-        raise ValueError("Use the explicit local SSE URL from the configured sandbox IDE.")
+        raise ValueError("Use the explicit local MCP URL from the configured sandbox IDE.")
     return address.hostname, address.port
 
 
@@ -60,11 +60,13 @@ def ide_command(local_ide_path, offline=False):
     return command
 
 
-def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False):
+def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False, transport="sse"):
     command = [
         sys.executable,
         str(ROOT / "scripts/smoke-mcp.py"),
         endpoint,
+        "--transport",
+        transport,
         "--v4-source",
         SOURCES[0],
         "--v5-source",
@@ -79,7 +81,7 @@ def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False):
     return command
 
 
-def wait_for_server(process, endpoint, deadline):
+def wait_for_server(process, endpoint, deadline, transport="sse"):
     host, port = endpoint_address(endpoint)
     last_error = "MCP port is not listening"
     while time.monotonic() < deadline:
@@ -87,7 +89,7 @@ def wait_for_server(process, endpoint, deadline):
             raise ValueError(f"Sandbox exited before MCP became ready (exit {process.returncode}).")
         if port_open(host, port):
             try:
-                with connect(endpoint, timeout=min(5, max(0.1, deadline - time.monotonic()))) as session:
+                with connect(endpoint, timeout=min(5, max(0.1, deadline - time.monotonic())), transport=transport) as session:
                     session.initialize()
                     if "taiga_ui_inspect_project" in session.list_tools():
                         return
@@ -135,10 +137,10 @@ def run(args, report_dir):
             start_new_session=True,
         )
         try:
-            wait_for_server(process, args.endpoint, time.monotonic() + args.startup_timeout)
+            wait_for_server(process, args.endpoint, time.monotonic() + args.startup_timeout, args.transport)
             try:
                 result = subprocess.run(
-                    smoke_command(args.endpoint, args.origin, args.read_only, args.assert_no_plugin_requests),
+                    smoke_command(args.endpoint, args.origin, args.read_only, args.assert_no_plugin_requests, args.transport),
                     cwd=ROOT,
                     capture_output=True,
                     text=True,
@@ -170,7 +172,7 @@ def positive_seconds(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("endpoint", help="SSE URL from the previously configured sandbox (not the regular IDE)")
+    parser.add_argument("endpoint", help="MCP URL from the previously configured sandbox (not the regular IDE)")
     parser.add_argument("--local-ide-path", type=Path, help="Optional local WebStorm installation")
     parser.add_argument("--origin", choices=["BUNDLED", "DISK_CACHE"], default="BUNDLED")
     parser.add_argument("--read-only", action="store_true")
@@ -178,6 +180,7 @@ def main():
     parser.add_argument("--gradle-offline", action="store_true", help="Use only cached Gradle dependencies")
     parser.add_argument("--startup-timeout", type=positive_seconds, default=600)
     parser.add_argument("--smoke-timeout", type=positive_seconds, default=300)
+    parser.add_argument("--transport", choices=["sse", "http"], default="sse")
     args = parser.parse_args()
     if os.name != "posix":
         parser.exit(1, "The sandbox runner requires macOS or Linux. Use smoke-mcp.py directly on Windows.\n")
