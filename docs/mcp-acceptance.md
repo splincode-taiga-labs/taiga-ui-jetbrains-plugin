@@ -18,6 +18,9 @@ The Build workflow runs Kotlin style, Gradle tests, packaging, Plugin Verifier a
 | Migration revisions and execution results               | `TaigaDiscoveryToolsetTest`, `TaigaNxMigrationToolsetTest`                                                            |
 | Client protocol, router adapter and offline runner      | `python3 -m unittest discover -s scripts -p 'test_mcp_*.py'`                                                          |
 
+The CDN-only icon workflow is covered by `CdnIconCatalogCacheTest` and `CdnIconOfflineAcceptanceTest`.
+These tests use isolated temporary caches and a fake fetcher; they do not verify reachability of the real CDN.
+
 Run the Build workflow on the actual release candidate. Do not substitute a previous green build.
 
 ## Connected IDE checks
@@ -51,6 +54,8 @@ at the four instrumented HTTP call sites. Neither is an unrestricted audit of fu
 - [ ] Approve each cleanup, check the exact diff and undo it using the IDE.
 - [ ] Change source or installed exports after preview and verify stale revisions are rejected.
 - [ ] Inspect official Angular/Nx migrations and a saved Nx plan. Decline once; approve only in a disposable pre-provisioned workspace.
+- [ ] In a CDN-only proprietary app, explicitly refresh the icon catalog in Cache first, switch to Offline only,
+  restart the IDE, and verify cached names through MCP and Project Doctor without increasing request counters.
 - [ ] Check manual documentation refresh, icon previews and background release checks in Offline only.
 - [ ] Change network policy during a refresh; verify no subsequent requests start and local sources remain available.
 
