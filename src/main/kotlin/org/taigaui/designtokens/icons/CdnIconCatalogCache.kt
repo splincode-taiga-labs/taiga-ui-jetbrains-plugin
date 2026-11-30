@@ -1,6 +1,7 @@
 package org.taigaui.designtokens.icons
 
 import com.intellij.openapi.application.PathManager
+import kotlinx.serialization.json.Json
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -28,7 +29,7 @@ internal class CdnIconCatalogCache(
         runCatching {
             if (!Files.isRegularFile(file) || Files.size(file) !in 1..MAX_BYTES) return null
             val modified = Files.getLastModifiedTime(file).toInstant()
-            val entries = TbankIconCatalogParser.parseEntries(Files.readString(file))
+            val entries = parse(Files.readString(file))
             entries.takeIf { it.isNotEmpty() }?.let { CdnIconSnapshot(IconCatalog(it), modified) }
         }.getOrNull()
 
@@ -36,8 +37,7 @@ internal class CdnIconCatalogCache(
         content: String,
         fetchedAt: Instant,
     ): CdnIconSnapshot? {
-        if (content.toByteArray().size.toLong() > MAX_BYTES) return null
-        val entries = TbankIconCatalogParser.parseEntries(content)
+        val entries = parse(content)
         if (entries.isEmpty()) return null
         val snapshot = CdnIconSnapshot(IconCatalog(entries), fetchedAt)
 
@@ -58,6 +58,16 @@ internal class CdnIconCatalogCache(
             snapshot
         }.getOrElse { snapshot }
     }
+
+    private fun parse(content: String): List<IconCatalogEntry> =
+        if (content.toByteArray().size.toLong() > MAX_BYTES) {
+            emptyList()
+        } else {
+            runCatching {
+                Json.parseToJsonElement(content)
+                TbankIconCatalogParser.parseEntries(content)
+            }.getOrDefault(emptyList())
+        }
 
     private companion object {
         const val MAX_BYTES = 8L * 1024 * 1024

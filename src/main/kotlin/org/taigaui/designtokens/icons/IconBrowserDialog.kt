@@ -136,7 +136,9 @@ internal class IconBrowserDialog(
         super.dispose()
     }
 
-    private fun loadCatalog(explicit: Boolean = false) {
+    private fun loadCatalog() = loadCatalog(explicit = false)
+
+    private fun loadCatalog(explicit: Boolean) {
         loadingJob?.cancel()
         refreshButton.isEnabled = false
         loadingJob =

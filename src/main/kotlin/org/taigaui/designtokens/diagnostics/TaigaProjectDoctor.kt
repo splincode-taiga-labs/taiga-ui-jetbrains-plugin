@@ -56,8 +56,9 @@ internal data class TaigaDoctorCdnIconCache(
         get() = snapshot?.let { if (it.isFresh(Instant.now())) "fresh" else "stale" } ?: "unavailable"
 
     val summary: String
-        get() = snapshot?.let { "CDN disk cache: $freshness (${it.catalog.names.size} icons, ${it.fetchedAt})" }
-            ?: "CDN disk cache unavailable"
+        get() =
+            snapshot?.let { "CDN disk cache: $freshness (${it.catalog.names.size} icons, ${it.fetchedAt})" }
+                ?: "CDN disk cache unavailable"
 }
 
 internal data class TaigaDoctorDocumentation(
