@@ -5,6 +5,8 @@ import org.taigaui.designtokens.documentation.TaigaDocsCacheStatus
 import org.taigaui.designtokens.documentation.TaigaDocsSource
 import org.taigaui.designtokens.documentation.TaigaDocsSources
 import org.taigaui.designtokens.documentation.TaigaUiVersionDetector
+import org.taigaui.designtokens.icons.CdnIconCatalogCache
+import org.taigaui.designtokens.icons.CdnIconSnapshot
 import org.taigaui.designtokens.icons.IconCatalogContext
 import org.taigaui.designtokens.packageinfo.DesignTokenSourcePackage
 import org.taigaui.designtokens.packageinfo.DesignTokensPackageResolver
@@ -13,6 +15,7 @@ import org.taigaui.designtokens.packageinfo.TaigaUiPackageLocator
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageScope
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 
 internal data class TaigaDoctorPackage(
     val name: String,
@@ -34,12 +37,28 @@ internal data class TaigaDoctorSources(
     val designTokens: List<String>,
     val icons: String,
     val documentation: TaigaDoctorDocumentation?,
+    val cdnIconCache: TaigaDoctorCdnIconCache? = null,
 ) {
+    val iconSummary: String
+        get() = cdnIconCache?.let { "$icons · ${it.summary}" } ?: icons
+
     val designTokenSummary: String
         get() = designTokens.joinToString().ifEmpty { "No installed source found" }
 
     val documentationSummary: String
         get() = documentation?.summary ?: "No versioned source available"
+}
+
+internal data class TaigaDoctorCdnIconCache(
+    val snapshot: CdnIconSnapshot?,
+) {
+    val freshness: String
+        get() = snapshot?.let { if (it.isFresh(Instant.now())) "fresh" else "stale" } ?: "unavailable"
+
+    val summary: String
+        get() =
+            snapshot?.let { "CDN disk cache: $freshness (${it.catalog.names.size} icons, ${it.fetchedAt})" }
+                ?: "CDN disk cache unavailable"
 }
 
 internal data class TaigaDoctorDocumentation(
@@ -86,7 +105,7 @@ internal fun TaigaDoctorReport.toMarkdown(): String =
             appendLine("## Sources")
             appendLine()
             appendLine("- Design tokens: " + status.designTokenSummary)
-            appendLine("- Icons: " + status.icons)
+            appendLine("- Icons: " + status.iconSummary)
             appendLine("- Documentation: " + status.documentationSummary)
         }
     }
@@ -96,6 +115,7 @@ private fun String.asReportCell(): String = replace("|", "&#124;").lines().joinT
 internal class TaigaProjectDoctor(
     private val locator: TaigaUiPackageLocator = TaigaUiPackageLocator(),
     private val reader: PackageJsonReader = PackageJsonReader(),
+    private val cdnIconCache: CdnIconCatalogCache = CdnIconCatalogCache(),
 ) {
     private val tokenPackages = DesignTokensPackageResolver(reader)
     private val versionDetector = TaigaUiVersionDetector(locator, reader)
@@ -121,12 +141,20 @@ internal class TaigaProjectDoctor(
                     .orEmpty()
                     .map(DesignTokenSourcePackage::name)
 
+            val iconContext = IconCatalogContext.from(scope)
+
             report.copy(
                 sources =
                     TaigaDoctorSources(
                         designTokens = designTokens,
-                        icons = IconCatalogContext.from(scope).doctorIconSource(),
+                        icons = iconContext.doctorIconSource(),
                         documentation = docSource?.let { TaigaDoctorDocumentation(it, cacheStatus(it)) },
+                        cdnIconCache =
+                            if (iconContext.isProprietary && !iconContext.hasLocalTdsIcons()) {
+                                TaigaDoctorCdnIconCache(cdnIconCache.read())
+                            } else {
+                                null
+                            },
                     ),
             )
         }

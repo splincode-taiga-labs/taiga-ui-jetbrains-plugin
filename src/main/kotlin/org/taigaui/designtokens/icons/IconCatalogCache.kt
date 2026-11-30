@@ -54,6 +54,7 @@ internal class IconCatalogCache(
                     entries[normalizedScope]
                         ?.takeIf { entry ->
                             result.cachePolicy == IconCatalogCachePolicy.REMOTE_RETRY &&
+                                result.catalog.names.isEmpty() &&
                                 entry.hasSuccessfulRemoteCatalog
                         }?.catalog
 
@@ -61,11 +62,16 @@ internal class IconCatalogCache(
                     Entry(
                         catalog = retainedCatalog ?: result.catalog,
                         expiresAtMillis =
-                            result.cachePolicy.maxAge
-                                ?.toMillis()
-                                ?.let { maxAgeMillis -> clock.nowMillis() + maxAgeMillis },
+                            result.expiresAtMillis
+                                ?: result.cachePolicy.maxAge
+                                    ?.toMillis()
+                                    ?.let { maxAgeMillis -> clock.nowMillis() + maxAgeMillis },
                         hasSuccessfulRemoteCatalog =
                             result.cachePolicy == IconCatalogCachePolicy.REMOTE_SUCCESS ||
+                                (
+                                    result.cachePolicy == IconCatalogCachePolicy.REMOTE_RETRY &&
+                                        result.catalog.names.isNotEmpty()
+                                ) ||
                                 retainedCatalog != null,
                     )
                 true

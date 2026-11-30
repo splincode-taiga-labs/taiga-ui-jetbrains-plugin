@@ -213,7 +213,7 @@ internal class TaigaProjectDoctorPanel(
         if (status != null) {
             networkPolicy.text = "Network policy: ${service<TaigaDesignTokensSettings>().networkMode}"
             tokenSources.text = "Design tokens: ${status.designTokenSummary}"
-            iconSource.text = "Icons: ${status.icons}"
+            iconSource.text = "Icons: ${status.iconSummary}"
             docsSource.text = "Documentation: ${status.documentationSummary}"
             openDocs.isVisible = status.documentation != null
         }

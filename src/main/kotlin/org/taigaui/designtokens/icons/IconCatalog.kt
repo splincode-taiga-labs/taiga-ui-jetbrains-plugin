@@ -57,6 +57,7 @@ internal enum class IconCatalogCachePolicy(
 internal data class IconCatalogLoadResult(
     val catalog: IconCatalog,
     val cachePolicy: IconCatalogCachePolicy,
+    val expiresAtMillis: Long? = null,
 )
 
 internal class IconCatalogLoader(
@@ -69,7 +70,20 @@ internal class IconCatalogLoader(
     constructor(remoteFetcher: IconCatalogFetcher = TbankIconCatalogFetcher()) :
         this(defaultIconCatalogSources(remoteFetcher))
 
-    constructor(network: TaigaNetworkAccess) : this(TbankIconCatalogFetcher(network))
+    constructor(network: TaigaNetworkAccess) :
+        this(
+            listOf(
+                TdsIconCatalogSource(),
+                CachedCdnIconCatalogSource(
+                    CdnIconCatalogRepository(
+                        network,
+                        TbankIconCatalogFetcher(network),
+                        explicitFetcher = TbankIconCatalogFetcher(network, explicit = true),
+                    ),
+                ),
+                PublicIconCatalogSource(),
+            ),
+        )
 
     fun resolveScopeRoot(sourceFile: Path): Path? =
         packageLocator
@@ -83,16 +97,22 @@ internal class IconCatalogLoader(
 
     fun loadCatalog(scopeRoot: Path): IconCatalog = loadCatalogWithPolicy(scopeRoot).catalog
 
-    fun loadCatalogWithPolicy(scopeRoot: Path): IconCatalogLoadResult {
+    fun loadCatalogWithPolicy(
+        scopeRoot: Path,
+        explicit: Boolean = false,
+    ): IconCatalogLoadResult {
         val normalizedScope = scopeRoot.toAbsolutePath().normalize()
         val context =
             resolvedContexts[normalizedScope]
                 ?: IconCatalogContext.from(normalizedScope)
 
-        return sources
-            .firstOrNull { source -> source.supports(context) }
-            ?.load(context)
-            ?: EMPTY_CATALOG
+        val source = sources.firstOrNull { it.supports(context) }
+
+        return if (explicit && source is CachedCdnIconCatalogSource) {
+            source.refresh()
+        } else {
+            source?.load(context) ?: EMPTY_CATALOG
+        }
     }
 
     fun isAffected(
@@ -189,6 +209,7 @@ internal object TbankIconCatalogParser {
 
 private class TbankIconCatalogFetcher(
     private val network: TaigaNetworkAccess? = null,
+    private val explicit: Boolean = false,
 ) : IconCatalogFetcher {
     private val client =
         HttpClient
@@ -210,7 +231,7 @@ private class TbankIconCatalogFetcher(
                     if (network == null) {
                         send(request)
                     } else {
-                        network.request { send(request) }
+                        network.request(explicit) { send(request) }
                     }
 
                 response?.body()?.takeIf {

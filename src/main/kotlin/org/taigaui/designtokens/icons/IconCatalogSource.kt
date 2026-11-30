@@ -114,6 +114,16 @@ internal class TbankCdnIconCatalogSource(
     }
 }
 
+internal class CachedCdnIconCatalogSource(
+    private val repository: CdnIconCatalogRepository,
+) : IconCatalogSource {
+    override fun supports(context: IconCatalogContext): Boolean = context.isProprietary
+
+    override fun load(context: IconCatalogContext): IconCatalogLoadResult = repository.load()
+
+    fun refresh(): IconCatalogLoadResult = repository.load(explicit = true)
+}
+
 internal class PublicIconCatalogSource(
     private val scanner: LocalIconCatalogScanner = LocalIconCatalogScanner(),
 ) : IconCatalogSource {
