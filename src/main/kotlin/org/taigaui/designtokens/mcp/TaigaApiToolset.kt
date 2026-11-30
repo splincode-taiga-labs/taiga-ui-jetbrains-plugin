@@ -140,6 +140,9 @@ class TaigaApiToolset : McpToolset {
 
             buildJsonObject {
                 resolvedApi(resolved).forEach { (key, value) -> put(key, value) }
+                if (resolved is TaigaResolvedDocumentation.Entity) {
+                    put("bindingComparison", bindingComparison(resolved, snapshot))
+                }
                 put("installedVersion", installedVersion)
                 val origin =
                     if (resolved.subject.localDocumentation.source ==

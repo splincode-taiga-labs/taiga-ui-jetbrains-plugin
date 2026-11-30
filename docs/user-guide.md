@@ -129,6 +129,11 @@ To make a change, preview it and pass the returned `revision` to the Run or Appl
 WebStorm shows a confirmation before either action changes the workspace.
 
 The v4-to-v5 migration guide is also available from the built-in v5 snapshot in **Offline only** mode.
+
+For an entity returned by `taiga_ui_api_at`, `bindingComparison` compares published binding names with the selected
+installed declaration. `documentedOnly` is not proof that a binding is unavailable on the entire element; `otherReceivers`
+lists known matching directives that receive it. If installed metadata or documentation is missing, the result explicitly
+reports the comparison as unavailable. Installed declarations remain authoritative for supported bindings and types.
 Release lookup reports `freshness` as `fresh`, `stale`, or `unavailable`. A cached version older than six hours
 remains usable but cannot confirm the current latest release. Failed refreshes do not reset its freshness.
 
