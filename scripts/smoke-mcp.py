@@ -64,6 +64,18 @@ def check_export(entry, symbol):
     )
 
 
+NETWORK_REQUEST_KEYS = {"documentation", "iconCatalog", "iconPreview", "releases"}
+
+
+def check_network_requests(session, source):
+    doctor = session.call("taiga_ui_inspect_project", {"source": source})
+    requests = doctor.get("networkRequests")
+    require(isinstance(requests, dict) and set(requests) == NETWORK_REQUEST_KEYS, "Missing plugin request counters")
+    require(all(type(value) is int and value >= 0 for value in requests.values()), "Invalid plugin request counters")
+    require(not any(requests.values()), f"Plugin HTTP dispatch attempts detected: {requests}")
+    return requests
+
+
 def check_app(session, source, major, origin):
     def call(name, **arguments):
         return session.call("taiga_ui_" + name, {"source": source, **arguments})
@@ -89,6 +101,10 @@ def check_app(session, source, major, origin):
     else:
         require(button_x["status"] == "not_found", "v5-only button example leaked into v4")
 
+    icons = call("search_icons", query="search")
+    require(icons["networkPolicy"] == "OFFLINE_ONLY", "Icon lookup policy mismatch")
+    require(icons["status"] == "available", "Installed icon catalog unavailable")
+
     release = call("check_release")
     require(release["networkPolicy"] == "OFFLINE_ONLY", "Release lookup policy mismatch")
     require(release["freshness"] in {"fresh", "stale", "unavailable"}, "Missing release freshness")
@@ -99,16 +115,21 @@ def check_app(session, source, major, origin):
     return version
 
 
-def smoke(session, v4_source, v5_source, origin, read_only=False):
+def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plugin_requests=False):
     info = session.initialize()
     check_discovery(session.list_tools(), read_only)
     require(session.call("taiga_ui_convert_rem", {"rem": "1.25"})["css"] == "20px", "rem conversion failed")
+    if assert_no_plugin_requests:
+        check_network_requests(session, v4_source)
     versions = {}
     for _ in range(2):
         versions["v4"] = check_app(session, v4_source, 4, origin)
         versions["v5"] = check_app(session, v5_source, 5, origin)
-    return {"status": "passed", "serverInfo": info.get("serverInfo"), "versions": versions, "origin": origin,
-            "readOnly": read_only, "passes": 2}
+    result = {"status": "passed", "serverInfo": info.get("serverInfo"), "versions": versions, "origin": origin,
+              "readOnly": read_only, "passes": 2}
+    if assert_no_plugin_requests:
+        result["networkRequests"] = check_network_requests(session, v5_source)
+    return result
 
 
 def main():
@@ -118,10 +139,11 @@ def main():
     parser.add_argument("--v5-source", required=True, help="Project-relative TypeScript file in the v5 app")
     parser.add_argument("--origin", choices=["BUNDLED", "DISK_CACHE"], default="BUNDLED")
     parser.add_argument("--read-only", action="store_true", help="Expect project-changing tools to be hidden")
+    parser.add_argument("--assert-no-plugin-requests", action="store_true", help="Require zero plugin HTTP dispatches since IDE startup")
     args = parser.parse_args()
     try:
         with connect(args.endpoint) as session:
-            result = smoke(session, args.v4_source, args.v5_source, args.origin, args.read_only)
+            result = smoke(session, args.v4_source, args.v5_source, args.origin, args.read_only, args.assert_no_plugin_requests)
         print(json.dumps(result, indent=2))
     except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:
         parser.exit(1, f"MCP smoke failed: {error}\n")

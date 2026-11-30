@@ -1,5 +1,7 @@
 package org.taigaui.designtokens.icons
 
+import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
+import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageLocator
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import java.net.URI
@@ -218,8 +220,10 @@ private class TbankIconCatalogFetcher(
             }.getOrNull()
         }
 
-    private fun send(request: HttpRequest): HttpResponse<String> =
-        client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    private fun send(request: HttpRequest): HttpResponse<String> {
+        NetworkRequestDiagnostics.record(NetworkRequestKind.ICON_CATALOG)
+        return client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    }
 
     private companion object {
         val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(3)

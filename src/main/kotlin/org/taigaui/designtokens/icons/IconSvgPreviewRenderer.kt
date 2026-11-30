@@ -2,6 +2,8 @@ package org.taigaui.designtokens.icons
 
 import com.intellij.util.ImageLoader
 import com.intellij.util.ui.JBImageIcon
+import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
+import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import java.net.URI
 import java.net.http.HttpClient
@@ -78,6 +80,7 @@ private fun readSvg(uri: URI): String {
     }
 
     val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(8)).build()
+    NetworkRequestDiagnostics.record(NetworkRequestKind.ICON_PREVIEW)
     val response = svgHttpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
 
     return response.body().takeIf { response.statusCode() in 200..299 }.orEmpty()

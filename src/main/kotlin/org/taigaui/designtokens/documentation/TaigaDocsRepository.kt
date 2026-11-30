@@ -1,5 +1,7 @@
 package org.taigaui.designtokens.documentation
 
+import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
+import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.TaigaNetworkMode
 import java.net.http.HttpClient
@@ -99,6 +101,7 @@ private class HttpTaigaDocsFetcher : TaigaDocsFetcher {
                     .header("Accept", "text/plain")
                     .GET()
                     .build()
+            NetworkRequestDiagnostics.record(NetworkRequestKind.DOCUMENTATION)
             val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
 
             response.body().takeIf { response.statusCode() in HTTP_SUCCESS }

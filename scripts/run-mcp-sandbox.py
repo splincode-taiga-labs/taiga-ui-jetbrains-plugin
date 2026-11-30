@@ -60,7 +60,7 @@ def ide_command(local_ide_path, offline=False):
     return command
 
 
-def smoke_command(endpoint, origin, read_only):
+def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False):
     command = [
         sys.executable,
         str(ROOT / "scripts/smoke-mcp.py"),
@@ -74,6 +74,8 @@ def smoke_command(endpoint, origin, read_only):
     ]
     if read_only:
         command.append("--read-only")
+    if assert_no_plugin_requests:
+        command.append("--assert-no-plugin-requests")
     return command
 
 
@@ -136,7 +138,7 @@ def run(args, report_dir):
             wait_for_server(process, args.endpoint, time.monotonic() + args.startup_timeout)
             try:
                 result = subprocess.run(
-                    smoke_command(args.endpoint, args.origin, args.read_only),
+                    smoke_command(args.endpoint, args.origin, args.read_only, args.assert_no_plugin_requests),
                     cwd=ROOT,
                     capture_output=True,
                     text=True,
@@ -172,6 +174,7 @@ def main():
     parser.add_argument("--local-ide-path", type=Path, help="Optional local WebStorm installation")
     parser.add_argument("--origin", choices=["BUNDLED", "DISK_CACHE"], default="BUNDLED")
     parser.add_argument("--read-only", action="store_true")
+    parser.add_argument("--assert-no-plugin-requests", action="store_true")
     parser.add_argument("--gradle-offline", action="store_true", help="Use only cached Gradle dependencies")
     parser.add_argument("--startup-timeout", type=positive_seconds, default=600)
     parser.add_argument("--smoke-timeout", type=positive_seconds, default=300)

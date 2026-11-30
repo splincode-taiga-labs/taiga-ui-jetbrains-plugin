@@ -10,6 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
+import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.taigaNetworkAccess
 import java.io.IOException
@@ -92,6 +94,7 @@ internal fun fetchStableReleases(
     url: String = "https://api.github.com/repos/taiga-family/taiga-ui/releases?per_page=100",
 ): Map<Int, TaigaReleaseVersion> =
     try {
+        NetworkRequestDiagnostics.record(NetworkRequestKind.RELEASES)
         HttpRequests
             .request(url)
             .productNameAsUserAgent()

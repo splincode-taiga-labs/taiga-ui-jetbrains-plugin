@@ -55,6 +55,19 @@ class McpClientTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Discovery mismatch"):
             smoke.check_discovery(tools, True)
 
+    def test_plugin_request_counters_fail_closed(self):
+        session = McpSession(None, None)
+        counts = {key: 0 for key in smoke.NETWORK_REQUEST_KEYS}
+        with patch.object(session, "call", return_value={"networkRequests": counts}):
+            self.assertEqual(smoke.check_network_requests(session, "app.ts"), counts)
+        counts["iconPreview"] = 1
+        with patch.object(session, "call", return_value={"networkRequests": counts}):
+            with self.assertRaisesRegex(ValueError, "dispatch attempts"):
+                smoke.check_network_requests(session, "app.ts")
+        with patch.object(session, "call", return_value={}):
+            with self.assertRaisesRegex(ValueError, "Missing plugin request counters"):
+                smoke.check_network_requests(session, "app.ts")
+
     def test_wrong_major_and_missing_export_fail(self):
         with self.assertRaisesRegex(ValueError, "Wrong documentation major"):
             smoke.check_docs({"documentation": {"major": 5, "origin": "BUNDLED"}}, 4, "BUNDLED")
