@@ -157,6 +157,29 @@ Startup and smoke timeouts can be set independently. Gradle and IDE dependencies
 for a fully disconnected run; network isolation must be configured separately.
 CI covers the runner logic without launching a graphical IDE. The actual connected run is a separate local check.
 
+### Run with external networking disabled (Linux)
+
+After configuring the sandbox and provisioning Gradle, IDE and npm dependencies as above, close the sandbox.
+On Linux with user/network namespaces enabled and `iproute2` and `strace` installed, run:
+
+```bash
+python3 scripts/run-mcp-offline.py '<sandbox SSE URL>'
+```
+
+The wrapper creates a private network namespace with only the loopback interface enabled, checks that there is no
+default route, and runs the same sandbox smoke check. Local MCP and local GUI sockets remain usable; external IP
+networking is unavailable. Use a local display (for example Xvfb); a remote display or license service may not work.
+No host firewall rules are changed. The wrapper fails if the namespace cannot be created rather than silently
+running with networking enabled.
+
+Inspect `build/reports/mcp-offline/run-*/network.json` and `connect.trace` for attempted non-loopback IPv4/IPv6
+connections (including failed `connect` calls). Add `--strict-connects` to fail on any such attempt. This trace includes
+Gradle, WebStorm and their child processes, not only Taiga UI. A nonzero count is not by itself evidence that the
+plugin attempted a network request. The trace does not cover connectionless UDP traffic or attribute calls to
+individual plugins. Keep raw traces local because they can include local socket paths.
+
+CI tests the isolation checks and trace parser, not a real isolated WebStorm launch.
+
 ### Verify code generation with a connected MCP client
 
 1. Open a disposable workspace with Taiga UI 4 and 5 installed in separate apps. Set **Network access** to
