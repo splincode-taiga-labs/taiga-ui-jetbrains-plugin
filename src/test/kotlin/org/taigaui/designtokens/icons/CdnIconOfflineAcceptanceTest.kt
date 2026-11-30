@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
+import org.taigaui.designtokens.diagnostics.toMarkdown
 import org.taigaui.designtokens.documentation.TaigaDocsCacheStatus
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.TaigaNetworkMode
