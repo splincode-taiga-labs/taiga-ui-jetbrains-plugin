@@ -6,6 +6,7 @@ import http.client
 import json
 
 from mcp_client import connect
+from mcp_router import RouterSmokeSession, check_router_discovery
 
 READ_TOOLS = {
     "inspect_project",
@@ -115,9 +116,16 @@ def check_app(session, source, major, origin):
     return version
 
 
-def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plugin_requests=False):
+def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plugin_requests=False,
+          router_only=False, project_path=None):
+    if router_only and read_only:
+        raise ValueError("Router-only smoke cannot verify mutation visibility; run read-only discovery separately.")
     info = session.initialize()
-    check_discovery(session.list_tools(), read_only)
+    tools = session.list_tools()
+    if router_only:
+        session = RouterSmokeSession(session, check_router_discovery(tools), project_path)
+    else:
+        check_discovery(tools, read_only)
     require(session.call("taiga_ui_convert_rem", {"rem": "1.25"})["css"] == "20px", "rem conversion failed")
     if assert_no_plugin_requests:
         check_network_requests(session, v4_source)
@@ -129,6 +137,9 @@ def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plug
               "readOnly": read_only, "passes": 2}
     if assert_no_plugin_requests:
         result["networkRequests"] = check_network_requests(session, v5_source)
+    result["exposure"] = "router-only" if router_only else "direct"
+    if router_only:
+        result["routedTools"] = sorted(session.called)
     return result
 
 
@@ -141,10 +152,15 @@ def main():
     parser.add_argument("--read-only", action="store_true", help="Expect project-changing tools to be hidden")
     parser.add_argument("--assert-no-plugin-requests", action="store_true", help="Require zero plugin HTTP dispatches since IDE startup")
     parser.add_argument("--transport", choices=["sse", "http"], default="sse")
+    parser.add_argument("--router-only", action="store_true", help="Require hidden direct Taiga tools and use execute_tool")
+    parser.add_argument("--project-path", help="Opened IDE project path for router calls")
     args = parser.parse_args()
+    if args.project_path and not args.router_only:
+        parser.error("--project-path requires --router-only")
     try:
         with connect(args.endpoint, transport=args.transport) as session:
-            result = smoke(session, args.v4_source, args.v5_source, args.origin, args.read_only, args.assert_no_plugin_requests)
+            result = smoke(session, args.v4_source, args.v5_source, args.origin, args.read_only,
+                           args.assert_no_plugin_requests, args.router_only, args.project_path)
         result["transport"] = args.transport
         print(json.dumps(result, indent=2))
     except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:

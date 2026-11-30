@@ -143,8 +143,32 @@ python3 scripts/run-mcp-sandbox.py '<HTTP Stream URL>' --transport http
 The same flag is supported by the descriptor exporter, standalone smoke runner and Linux offline runner.
 SSE remains the default. The small test client supports the negotiated 2025 request/response protocol,
 JSON and per-request SSE responses, and optional HTTP session IDs. It does not implement unsolicited server
-requests, asynchronous GET streams, resume, newer stateless protocol revisions, or router-only tool invocation.
+requests, asynchronous GET streams, resume, or newer stateless protocol revisions.
 The Python tests exercise a local protocol fixture; verify actual IDE compatibility separately.
+
+### Router-only exposure
+
+On IDE builds that offer **Router-only** in **Settings | AI | MCP Server | Exposed Tools**, enable the Taiga tools
+and mark them router-only rather than disabling them. Keep the JetBrains `execute_tool` router exposed.
+The [WebStorm MCP guide](https://www.jetbrains.com/help/webstorm/mcp-server.html#universal-tools) documents
+the router's `command` and `projectPath` arguments.
+
+```bash
+python3 scripts/run-mcp-sandbox.py '<HTTP Stream URL>' --transport http --router-only
+```
+
+The same mode works with the standalone smoke and Linux offline runners. For standalone smoke, pass
+`--project-path` with the opened project root if needed. The sandbox runner supplies its fixture root.
+The check requires `execute_tool` with a compatible advertised schema and no directly listed Taiga tools.
+It routes the same eight read-only tool types and records their names in the JSON report. It never falls back
+to direct calls or runs mutation commands. This verifies invocation of the tested subset, not discovery
+of all hidden descriptors or hidden mutation permissions. Run the direct read-only discovery check separately.
+
+For JetBrains Air, connect the IDE through its MCP settings or use its IDE-provided server when available.
+In the agent session, ask it to read generation context for the v4 and v5 fixtures, then find the button
+examples and report installed versions and verified exports. If only the router is exposed, ask it to
+use the advertised `execute_tool` schema. Record the actual Air version, IDE build, transport and results.
+Do not treat the Python protocol fixture as evidence that Air itself was tested.
 
 ### Start and stop the sandbox automatically
 

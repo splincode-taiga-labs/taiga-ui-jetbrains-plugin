@@ -30,6 +30,9 @@ class SandboxRunnerTest(unittest.TestCase):
         self.assertIn("--read-only", smoke)
         http = sandbox.smoke_command("http://localhost:64321/mcp", "BUNDLED", False, transport="http")
         self.assertEqual(http[http.index("--transport") + 1], "http")
+        routed = sandbox.smoke_command("http://localhost:64321/mcp", "BUNDLED", False, router_only=True)
+        self.assertIn("--router-only", routed)
+        self.assertEqual(routed[routed.index("--project-path") + 1], str(sandbox.FIXTURES))
         self.assertIn("--assert-no-plugin-requests", sandbox.smoke_command("http://localhost:64321/sse", "BUNDLED", False, True))
 
     def test_refuses_occupied_port_before_launch(self):
@@ -52,6 +55,7 @@ class SandboxRunnerTest(unittest.TestCase):
             local_ide_path=None,
             gradle_offline=False,
             transport="sse",
+            router_only=False,
             assert_no_plugin_requests=False,
             origin="BUNDLED",
             read_only=False,
@@ -80,6 +84,7 @@ class SandboxRunnerTest(unittest.TestCase):
             local_ide_path=None,
             gradle_offline=False,
             transport="sse",
+            router_only=False,
             assert_no_plugin_requests=False,
             origin="BUNDLED",
             read_only=False,
