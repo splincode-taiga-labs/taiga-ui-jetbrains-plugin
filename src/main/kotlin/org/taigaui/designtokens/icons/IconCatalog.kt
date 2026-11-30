@@ -57,6 +57,7 @@ internal enum class IconCatalogCachePolicy(
 internal data class IconCatalogLoadResult(
     val catalog: IconCatalog,
     val cachePolicy: IconCatalogCachePolicy,
+    val expiresAtMillis: Long? = null,
 )
 
 internal class IconCatalogLoader(
@@ -69,7 +70,13 @@ internal class IconCatalogLoader(
     constructor(remoteFetcher: IconCatalogFetcher = TbankIconCatalogFetcher()) :
         this(defaultIconCatalogSources(remoteFetcher))
 
-    constructor(network: TaigaNetworkAccess) : this(TbankIconCatalogFetcher(network))
+    constructor(network: TaigaNetworkAccess) : this(
+        listOf(
+            TdsIconCatalogSource(),
+            CachedCdnIconCatalogSource(CdnIconCatalogRepository(network, TbankIconCatalogFetcher(network))),
+            PublicIconCatalogSource(),
+        ),
+    )
 
     fun resolveScopeRoot(sourceFile: Path): Path? =
         packageLocator

@@ -1,0 +1,94 @@
+package org.taigaui.designtokens.icons
+
+import com.intellij.openapi.application.PathManager
+import org.taigaui.designtokens.settings.TaigaNetworkAccess
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.time.Instant
+
+internal data class CdnIconSnapshot(
+    val catalog: IconCatalog,
+    val fetchedAt: Instant,
+) {
+    val expiresAtMillis: Long
+        get() = fetchedAt.toEpochMilli() + requireNotNull(IconCatalogCachePolicy.REMOTE_SUCCESS.maxAge).toMillis()
+
+    fun isFresh(now: Instant): Boolean = !fetchedAt.isAfter(now) && now.toEpochMilli() < expiresAtMillis
+}
+
+internal class CdnIconCatalogCache(
+    private val root: Path = Path.of(PathManager.getSystemPath(), "taiga-ui-companion", "icons"),
+) {
+    private val file = root.resolve("cdn-v1.json")
+
+    fun read(): CdnIconSnapshot? =
+        runCatching {
+            if (!Files.isRegularFile(file) || Files.size(file) !in 1..MAX_BYTES) return null
+            val modified = Files.getLastModifiedTime(file).toInstant()
+            val entries = TbankIconCatalogParser.parseEntries(Files.readString(file))
+            entries.takeIf { it.isNotEmpty() }?.let { CdnIconSnapshot(IconCatalog(it), modified) }
+        }.getOrNull()
+
+    fun write(
+        content: String,
+        fetchedAt: Instant,
+    ): CdnIconSnapshot? {
+        if (content.toByteArray().size.toLong() > MAX_BYTES) return null
+        val entries = TbankIconCatalogParser.parseEntries(content)
+        if (entries.isEmpty()) return null
+        val snapshot = CdnIconSnapshot(IconCatalog(entries), fetchedAt)
+
+        return runCatching {
+            Files.createDirectories(root)
+            val temporary = Files.createTempFile(root, "cdn-", ".tmp")
+            try {
+                Files.writeString(temporary, content)
+                Files.setLastModifiedTime(temporary, java.nio.file.attribute.FileTime.from(fetchedAt))
+                try {
+                    Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(temporary)
+            }
+            snapshot
+        }.getOrElse { snapshot }
+    }
+
+    private companion object {
+        const val MAX_BYTES = 8L * 1024 * 1024
+    }
+}
+
+internal class CdnIconCatalogRepository(
+    private val network: TaigaNetworkAccess,
+    private val fetcher: IconCatalogFetcher,
+    private val cache: CdnIconCatalogCache = CdnIconCatalogCache(),
+    private val now: () -> Instant = Instant::now,
+) {
+    @Synchronized
+    fun load(): IconCatalogLoadResult {
+        val cached = cache.read()
+        if (cached?.isFresh(now()) == true) return cached.freshResult()
+        if (network.allowsRequest()) {
+            val content = runCatching(fetcher::fetch).getOrNull()
+            val updated = content?.let { cache.write(it, now()) }
+            if (updated != null) return updated.freshResult()
+        }
+
+        return IconCatalogLoadResult(
+            catalog = cached?.catalog ?: IconCatalog(emptyList()),
+            cachePolicy = IconCatalogCachePolicy.REMOTE_RETRY,
+        )
+    }
+
+    private fun CdnIconSnapshot.freshResult() =
+        IconCatalogLoadResult(
+            catalog = catalog,
+            cachePolicy = IconCatalogCachePolicy.REMOTE_SUCCESS,
+            expiresAtMillis = expiresAtMillis,
+        )
+}

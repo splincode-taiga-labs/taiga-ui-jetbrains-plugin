@@ -53,6 +53,16 @@ class TaigaProjectToolset : McpToolset {
                         buildJsonObject {
                             put("designTokens", sources.designTokens.jsonStrings())
                             put("icons", sources.icons)
+                            sources.cdnIconCache?.let { cache ->
+                                put(
+                                    "cdnIconCache",
+                                    buildJsonObject {
+                                        put("freshness", cache.freshness)
+                                        put("count", cache.snapshot?.catalog?.names?.size ?: 0)
+                                        put("fetchedAt", cache.snapshot?.fetchedAt?.toString())
+                                    },
+                                )
+                            }
                             put("documentation", sources.documentation?.cacheStatus?.name)
                             put("documentationMajor", sources.documentation?.source?.majorVersion)
                             put("bundledDocumentation", sources.documentation?.bundledAvailable)
