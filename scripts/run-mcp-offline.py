@@ -94,7 +94,10 @@ def main():
     parser.add_argument("--smoke-timeout", type=int, default=300)
     parser.add_argument("--strict-connects", action="store_true", help="Fail on any non-loopback IP connect attempt")
     parser.add_argument("--transport", choices=["sse", "http"], default="sse")
+    parser.add_argument("--router-only", action="store_true")
     args = parser.parse_args()
+    if args.router_only and args.read_only:
+        parser.error("Run read-only discovery separately from router-only smoke.")
 
     if sys.platform != "linux":
         parser.error("Network namespace isolation requires Linux.")
@@ -116,6 +119,8 @@ def main():
         sandbox_args.extend(["--local-ide-path", str(args.local_ide_path.resolve())])
     if args.read_only:
         sandbox_args.append("--read-only")
+    if args.router_only:
+        sandbox_args.append("--router-only")
 
     result = subprocess.run(namespace_command(report_dir, sandbox_args), cwd=ROOT)
     if result.returncode:

@@ -60,7 +60,7 @@ def ide_command(local_ide_path, offline=False):
     return command
 
 
-def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False, transport="sse"):
+def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False, transport="sse", router_only=False):
     command = [
         sys.executable,
         str(ROOT / "scripts/smoke-mcp.py"),
@@ -78,10 +78,12 @@ def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False, 
         command.append("--read-only")
     if assert_no_plugin_requests:
         command.append("--assert-no-plugin-requests")
+    if router_only:
+        command.extend(["--router-only", "--project-path", str(FIXTURES)])
     return command
 
 
-def wait_for_server(process, endpoint, deadline, transport="sse"):
+def wait_for_server(process, endpoint, deadline, transport="sse", router_only=False):
     host, port = endpoint_address(endpoint)
     last_error = "MCP port is not listening"
     while time.monotonic() < deadline:
@@ -91,7 +93,8 @@ def wait_for_server(process, endpoint, deadline, transport="sse"):
             try:
                 with connect(endpoint, timeout=min(5, max(0.1, deadline - time.monotonic())), transport=transport) as session:
                     session.initialize()
-                    if "taiga_ui_inspect_project" in session.list_tools():
+                    expected = "execute_tool" if router_only else "taiga_ui_inspect_project"
+                    if expected in session.list_tools():
                         return
                     last_error = "Taiga tools are not exposed"
             except (OSError, ValueError, KeyError, http.client.HTTPException) as error:
@@ -137,10 +140,10 @@ def run(args, report_dir):
             start_new_session=True,
         )
         try:
-            wait_for_server(process, args.endpoint, time.monotonic() + args.startup_timeout, args.transport)
+            wait_for_server(process, args.endpoint, time.monotonic() + args.startup_timeout, args.transport, args.router_only)
             try:
                 result = subprocess.run(
-                    smoke_command(args.endpoint, args.origin, args.read_only, args.assert_no_plugin_requests, args.transport),
+                    smoke_command(args.endpoint, args.origin, args.read_only, args.assert_no_plugin_requests, args.transport, args.router_only),
                     cwd=ROOT,
                     capture_output=True,
                     text=True,
@@ -181,7 +184,10 @@ def main():
     parser.add_argument("--startup-timeout", type=positive_seconds, default=600)
     parser.add_argument("--smoke-timeout", type=positive_seconds, default=300)
     parser.add_argument("--transport", choices=["sse", "http"], default="sse")
+    parser.add_argument("--router-only", action="store_true")
     args = parser.parse_args()
+    if args.router_only and args.read_only:
+        parser.error("Run read-only discovery separately from router-only smoke.")
     if os.name != "posix":
         parser.exit(1, "The sandbox runner requires macOS or Linux. Use smoke-mcp.py directly on Windows.\n")
     reports = ROOT / "build/reports/mcp-smoke"
