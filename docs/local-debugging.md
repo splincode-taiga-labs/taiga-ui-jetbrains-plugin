@@ -113,6 +113,24 @@ stale revision rejection, and IDE Undo in the disposable workspace. For migratio
 requesting execution and decline the first confirmation. Use a separate disposable workspace with pre-provisioned
 Angular/Nx dependencies for a successful run. The CLI uses its own registry and network configuration.
 
+### Automated connected-client smoke check (SSE)
+
+Start the sandbox with both installed v4 and v5 fixture apps in one opened workspace. Enable direct MCP tool
+exposure and select **Offline only**. Use a fresh documentation cache for the bundled check, and block outbound
+network separately while allowing loopback. With the SSE endpoint copied from the IDE, run:
+
+```bash
+python3 scripts/smoke-mcp.py '<local SSE URL>' \
+  --v4-source path/to/v4/app.ts --v5-source path/to/v5/app.ts
+```
+
+The script lists all 24 Taiga UI tools (19 in read-only mode), checks installed majors, API search, verified button
+exports, the migration guide, release freshness and rem conversion. It repeats the read-only calls in the same
+session. Use `--origin DISK_CACHE` for a pre-populated disk cache or `--read-only` after disabling MCP project changes.
+The script does not call any mutation tool. It does not start the IDE, prove zero outbound attempts, or verify
+router-only exposure or other transports. Record the IDE build and the printed server information with the result.
+CI tests the Python client logic without starting an IDE; run this connected check separately.
+
 ### Verify code generation with a connected MCP client
 
 1. Open a disposable workspace with Taiga UI 4 and 5 installed in separate apps. Set **Network access** to
