@@ -19,7 +19,7 @@ Use the Taiga xUI Community plugin through the connected JetBrains MCP Server. N
 1. Call `taiga_ui_get_examples` with the same TypeScript `source` and up to ten relevant API names in `names`.
 2. Use `taiga_ui_search_api` with `source` and `query` to discover unknown APIs. Use the returned `sectionId` with `taiga_ui_read_api` for inputs and outputs.
 3. Check `verifiedExports` and `exportVerification` before adding imports. If an export is unconfirmed, inspect installed declarations rather than treating documentation as proof of availability.
-4. For an existing binding, call `taiga_ui_api_at` with its file as `source`, 1-based `line` and 1-based UTF-16 `column`. Installed declarations take precedence over documented examples.
+4. For an existing binding, call `taiga_ui_api_at` with its file as `source`, 1-based `line` and 1-based UTF-16 `column`. Installed declarations take precedence over documented examples. Read `bindingComparison` when available: `documentedOnly` does not establish an installed binding, and `otherReceivers` lists known directives on the same element. Check unverified bindings before generating code.
 5. Follow local project conventions, make the smallest relevant edit, and run the target app's Angular template check or build.
 
 For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_resolve_token` (`source`, `name`). Use `taiga_ui_match_color` with an existing stylesheet as `source` and a literal `color` to check exact matches. Do not choose an ambiguous token without checking its semantic purpose. Use `taiga_ui_search_icons` (`source`, `query`) to find available icons.
@@ -41,6 +41,8 @@ For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_reso
 
 ## Offline and permissions
 
-Offline only uses installed packages and cached or bundled documentation. A documentation major is not proof of minor-version compatibility. Missing sources, unconfirmed exports and partial findings must be reported explicitly.
+Offline only uses installed packages, cached CDN icon metadata and cached or bundled documentation. A documentation major is not proof of minor-version compatibility. Missing sources, unconfirmed exports and partial findings must be reported explicitly.
+
+For CDN-only projects, inspect `sources.cdnIconCache` in Project Doctor when icon lookup is unavailable. The user can populate the cache via Refresh catalog in the icon browser under Cache first or Online. Never switch the network mode automatically. For an offline acceptance run, check `networkPolicy` and compare `networkRequests` before and after read-only calls. Missing counters or changed counts do not establish a successful offline run.
 
 The plugin's network policy does not control the AI model or Angular/Nx package installation. Do not bypass IDE permissions, corporate network restrictions, or user confirmation. Do not send workspace content to external documentation services.

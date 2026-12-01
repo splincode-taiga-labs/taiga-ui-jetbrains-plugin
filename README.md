@@ -57,7 +57,7 @@ Alternatively, save this rule in your Angular repo's `AGENTS.md` or `CLAUDE.md` 
 
 ```markdown
 For Taiga UI changes, use WebStorm MCP with a TypeScript file from the target app.
-Get version-matched examples, check verified imports, and run the Angular template check.
+Get version-matched examples, check verified imports and installed bindings, and run the Angular template check.
 ```
 
 For both clients, keep the rule in `AGENTS.md` and add `@AGENTS.md` to `CLAUDE.md`.
@@ -68,5 +68,9 @@ flowchart TD
     MCP --> V4["Taiga UI 4 · TuiButton"]
     MCP --> V5["Taiga UI 5 · TuiButton and TuiButtonX"]
 ```
+
+**Offline:** bundled v4/v5 documentation, installed declarations, local tokens and previously cached CDN icon names.
+Use Offline only in plugin settings to block plugin-owned external requests; the AI client has its own connectivity.
+See the [acceptance guide](docs/mcp-acceptance.md) to verify a connected IDE.
 
 WebStorm **2025.3–2026.3.x** · [Configuration](docs/user-guide.md#settings) · [Development](docs/ARCHITECTURE.md)
