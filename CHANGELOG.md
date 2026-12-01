@@ -4,6 +4,11 @@
 
 ### Added
 
+- Offline-first network modes, bundled Taiga UI 4 and 5 documentation with provenance, and plugin request counters in Project Doctor.
+- Persistent CDN icon catalog cache with explicit refresh and offline lookup after IDE restart.
+- Installed-versus-documented binding comparison, including known other receivers on the same element.
+- Revision-checked import and deprecated-token cleanup previews, IDE confirmation, and undo support through MCP.
+- Portable Agent Skill and read-only MCP acceptance scripts for local SSE and Streamable HTTP endpoints.
 - WebStorm MCP tools for Project Doctor, API documentation and installed bindings, design tokens, exact CSS color matches, icons, release checks, and rem conversion.
 - New Angular and Nx migration runs, saved Nx plans, and folder-wide color replacement through WebStorm MCP, with previews and confirmation in the IDE.
 - Taiga UI release notifications for the installed major, with links to GitHub release notes.
