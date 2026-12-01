@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Audit read-only Taiga UI MCP tools in one open WebStorm workspace."""
+
+import argparse
+import http.client
+import json
+from pathlib import PurePosixPath
+
+from mcp_client import connect
+
+PREFIX = "taiga_ui_"
+COUNTERS = {"documentation", "iconCatalog", "iconPreview", "releases"}
+MUTATIONS = {"apply_folder_colors", "apply_deprecated_tokens", "apply_import_fixes",
+             "run_migration", "run_nx_migration_plan"}
+
+
+def probes(source, stylesheet, directory, line, column, migration_directory=None):
+    migration_directory = migration_directory or directory
+    return {
+        "inspect_project": {"source": source},
+        "get_generation_context": {"source": source},
+        "search_api": {"source": source, "query": "tuiButton"},
+        "read_api": {"source": source, "sectionId": "components/button"},
+        "get_examples": {"source": source, "names": ["components/button"]},
+        "api_at": {"source": source, "line": line, "column": column},
+        "search_tokens": {"source": source, "query": "text-primary"},
+        "resolve_token": {"source": source, "name": "--tui-text-primary"},
+        "match_color": {"source": stylesheet, "color": "#ffffff"},
+        "search_icons": {"source": source, "query": "search"},
+        "convert_rem": {"rem": "1.25"},
+        "inspect_app": {"source": source},
+        "check_release": {"source": source},
+        "preview_folder_colors": {"directory": directory},
+        "preview_import_fixes": {"source": source},
+        "preview_deprecated_tokens": {"source": stylesheet},
+        "get_migration_guide": {"source": source},
+        "inspect_migration": {"directory": migration_directory},
+        "inspect_nx_migration_plan": {"directory": migration_directory},
+    }
+
+
+def read_counters(doctor):
+    counts = doctor.get("networkRequests")
+    if not isinstance(counts, dict) or set(counts) != COUNTERS:
+        raise ValueError("Missing plugin request counters; update the plugin.")
+    if any(type(value) is not int or value < 0 for value in counts.values()):
+        raise ValueError("Invalid plugin request counters.")
+    return counts
+
+
+def verdict(name, result, version):
+    if result.get("status") in {"unavailable", "not_found"}:
+        return "UNAVAILABLE", "data_unavailable"
+    if name in {"get_generation_context", "search_api", "read_api", "get_examples", "api_at", "get_migration_guide"}:
+        if result.get("installedVersion") != version:
+            return "FAIL", "installed_version_mismatch"
+    if name in {"get_generation_context", "search_api", "read_api", "get_examples"}:
+        docs = result.get("documentation") or {}
+        if docs.get("available") is not True:
+            return "UNAVAILABLE", "documentation_unavailable"
+        if str(docs.get("major")) != version.split(".")[0]:
+            return "FAIL", "documentation_major_mismatch"
+
+    checks = {
+        "get_generation_context": lambda: bool(result.get("checklist")) and bool(result.get("commonMistakes")),
+        "search_api": lambda: bool(result.get("matches")),
+        "read_api": lambda: result.get("status") == "available" and isinstance(result.get("documentedInputs"), list),
+        "get_examples": lambda: any(
+            item.get("status") == "available" and
+            {"symbol": "TuiButton", "package": "@taiga-ui/core"} in item.get("verifiedExports", [])
+            for item in result.get("results", [])
+        ),
+        "api_at": lambda: (
+            result.get("apiOrigin") == "INSTALLED_DECLARATIONS" and bool(result.get("name")) and
+            (result.get("installedBindings") is not True or
+             (result.get("bindingComparison") or {}).get("status") in {"compared", "documentation_unavailable"})
+        ),
+        "search_tokens": lambda: bool(result.get("matches")),
+        "resolve_token": lambda: bool(result.get("token")),
+        "match_color": lambda: isinstance(result.get("matches"), list) and type(result.get("ambiguous")) is bool,
+        "search_icons": lambda: result.get("status") == "available" and result.get("networkPolicy") == "OFFLINE_ONLY",
+        "convert_rem": lambda: result.get("css") == "20px",
+        "inspect_app": lambda: isinstance(result.get("findings"), list) and type(result.get("partial")) is bool,
+        "check_release": lambda: result.get("freshness") in {"fresh", "stale"} and result.get("networkPolicy") == "OFFLINE_ONLY",
+        "preview_folder_colors": lambda: bool(result.get("revision")),
+        "preview_import_fixes": lambda: bool(result.get("revision")),
+        "preview_deprecated_tokens": lambda: bool(result.get("revision")),
+        "get_migration_guide": lambda: result.get("status") == "available" and bool(result.get("markdown")),
+        "inspect_migration": lambda: bool(result.get("revision")),
+        "inspect_nx_migration_plan": lambda: bool(result.get("revision")),
+    }
+    return ("PASS", "checked") if checks[name]() else ("FAIL", "unexpected_result")
+
+
+def audit(session, cases, expected_version):
+    info = session.initialize()
+    tools = session.list_tools()
+    exposed = {name[len(PREFIX):] for name in tools if name.startswith(PREFIX)}
+    expected = set(cases) | MUTATIONS
+    report = {
+        "status": "incomplete",
+        "serverInfo": info.get("serverInfo"),
+        "exposed": sorted(exposed),
+        "missing": sorted(expected - exposed),
+        "unexpected": sorted(exposed - expected),
+        "tools": {},
+    }
+    source = cases["inspect_project"]["source"]
+    if "inspect_project" not in exposed:
+        report["reason"] = "inspect_project_missing"
+        return report
+
+    try:
+        doctor = session.call(PREFIX + "inspect_project", {"source": source})
+        if doctor.get("networkPolicy") != "OFFLINE_ONLY":
+            report["status"] = "failed"
+            report["reason"] = "offline_only_required"
+            return report
+        version = doctor.get("version")
+        if version != expected_version:
+            report["status"] = "failed"
+            report["reason"] = "installed_version_mismatch"
+            return report
+        before = read_counters(doctor)
+    except (ValueError, KeyError, TypeError):
+        report["status"] = "failed"
+        report["reason"] = "doctor_or_counters_unavailable"
+        return report
+
+    report["installedVersion"] = version
+    report["networkRequestsBefore"] = before
+    report["tools"]["inspect_project"] = {"status": "PASS", "reason": "offline_policy_and_counters_checked"}
+    for name, args in cases.items():
+        if name == "inspect_project":
+            continue
+        if name not in exposed:
+            status, reason = "UNAVAILABLE", "not_exposed"
+        else:
+            try:
+                result = session.call(PREFIX + name, args)
+                status, reason = verdict(name, result, version)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                status, reason = "FAIL", "tool_error_or_invalid_response"
+        report["tools"][name] = {"status": status, "reason": reason}
+    for name in sorted(MUTATIONS):
+        report["tools"][name] = {"status": "NOT_RUN", "reason": "mutation_excluded" if name in exposed else "not_exposed"}
+
+    try:
+        final = session.call(PREFIX + "inspect_project", {"source": source})
+        after = read_counters(final)
+        report["networkRequestsAfter"] = after
+        report["networkRequestsUnchanged"] = before == after
+        if final.get("networkPolicy") != "OFFLINE_ONLY" or final.get("version") != version or before != after:
+            report["status"] = "failed"
+            report["reason"] = "policy_version_or_counters_changed"
+            return report
+    except (ValueError, KeyError, TypeError):
+        report["status"] = "failed"
+        report["reason"] = "final_doctor_or_counters_unavailable"
+        return report
+
+    read_statuses = {report["tools"][name]["status"] for name in cases}
+    report["status"] = "failed" if "FAIL" in read_statuses else (
+        "passed" if read_statuses == {"PASS"} else "incomplete"
+    )
+    return report
+
+
+def relative_path(value):
+    path = PurePosixPath(value)
+    if not value or path.is_absolute() or ".." in path.parts or "\\" in value or ":" in value:
+        raise argparse.ArgumentTypeError("Use a project-relative POSIX path.")
+    return value
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("endpoint", help="Local MCP URL from WebStorm")
+    parser.add_argument("--transport", choices=["sse", "http"], default="sse")
+    parser.add_argument("--source", required=True, type=relative_path, help="TypeScript source with a Taiga binding")
+    parser.add_argument("--stylesheet", required=True, type=relative_path)
+    parser.add_argument("--directory", required=True, type=relative_path, help="App directory for folder preview")
+    parser.add_argument("--migration-directory", type=relative_path, help="Workspace root, defaults to --directory")
+    parser.add_argument("--line", required=True, type=int)
+    parser.add_argument("--column", required=True, type=int)
+    parser.add_argument("--expected-version", required=True)
+    args = parser.parse_args()
+    if args.line < 1 or args.column < 1:
+        parser.error("Use 1-based line and UTF-16 column.")
+    try:
+        with connect(args.endpoint, transport=args.transport) as session:
+            cases = probes(args.source, args.stylesheet, args.directory, args.line, args.column, args.migration_directory)
+            result = audit(session, cases, args.expected_version)
+        result["transport"] = args.transport
+        print(json.dumps(result, indent=2))
+        return {"passed": 0, "failed": 1, "incomplete": 2}[result["status"]]
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        parser.exit(1, "MCP audit failed: connection or protocol error. Check the local IDE settings.\n")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -46,6 +46,30 @@ with a single aggregate pass. For an isolated run, use a fresh IDE process and c
 The network trace records the entire launched process tree; the Project Doctor counters attribute dispatches
 at the four instrumented HTTP call sites. Neither is an unrestricted audit of future uninstrumented code.
 
+## Single-workspace read-only audit
+
+For an existing application with only one Taiga UI major, use the local WebStorm MCP URL and set the plugin to
+**Offline only** first. Select an existing TypeScript source with a resolvable Taiga binding and an existing stylesheet.
+The line and column point to that binding.
+
+```bash
+python3 scripts/audit-mcp-workspace.py '<local MCP URL>' \
+    --source apps/demo/src/app.ts \
+    --stylesheet apps/demo/src/styles.less \
+    --directory apps/demo \
+    --line 10 --column 20 --expected-version 4.69.0
+```
+
+Use `--transport http` for Streamable HTTP and `--migration-directory .` when the Nx workspace root differs from
+the app directory. The audit checks all 19 read-only tool types, records unexposed tools,
+and never invokes the five mutation tools. The report contains statuses rather than returned source or migration data.
+Exit 0 means all read-only probes passed; exit 1 means a failed check or protocol error; exit 2 means incomplete.
+A missing saved Nx plan or uncached icon/release data can prevent a complete pass.
+
+The audit requires valid request counters and compares them before and after the run. A nonzero unchanged baseline
+is valid for a warm cache. It does not prove cold-start isolation or validate an external client's authorization
+or routing. Use only the IDE's authorized local connection; run gateway-specific checks through that gateway.
+
 ## Interactive checks on a disposable workspace
 
 - [ ] Use actual source bindings to exercise `taiga_ui_api_at` and compare with installed declarations.
