@@ -379,6 +379,37 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         }
     }
 
+    fun testAppDiagnosticsRejectInvalidModesAndLimits() {
+        val root = getOrCreateProjectBaseDir()
+        PsiTestUtil.addContentRoot(module, root)
+        Files.writeString(root.toNioPath().resolve("plain.ts"), "export {};")
+        root.refresh(false, true)
+
+        val inspect = tool("taiga_ui_inspect_app")
+        val invalidMode =
+            inspect.callInProject(
+                buildJsonObject {
+                    put("source", "plain.ts")
+                    put("mode", "invalid")
+                },
+            )
+        assertTrue(invalidMode.isError)
+        assertTrue(invalidMode.toString().contains("Use app or migration for the inspection mode."))
+
+        for (limit in listOf(0, 51)) {
+            val invalidLimit =
+                inspect.callInProject(
+                    buildJsonObject {
+                        put("source", "plain.ts")
+                        put("mode", "app")
+                        put("limit", limit)
+                    },
+                )
+            assertTrue(invalidLimit.isError)
+            assertTrue(invalidLimit.toString().contains("The result limit must be between 1 and 50."))
+        }
+    }
+
     fun testFolderColorPreviewForAnEmptyDirectoryHasNoChanges() {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)

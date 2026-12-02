@@ -1,6 +1,8 @@
 package org.taigaui.designtokens.icons
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.taigaui.designtokens.settings.TaigaNetworkAccess
+import org.taigaui.designtokens.settings.TaigaNetworkMode
 import java.awt.Rectangle
 import java.awt.image.BufferedImage
 import java.net.URI
@@ -139,6 +141,42 @@ class IconSvgPreviewRendererTest : BasePlatformTestCase() {
         render(IconSvgSource.Remote(uri), renderer)
 
         assertEquals(listOf(uri), requested)
+    }
+
+    fun testOfflineModeDoesNotReadRemoteSvgAndOnlineRetryCanRenderIt() {
+        var mode = TaigaNetworkMode.OFFLINE_ONLY
+        val network = TaigaNetworkAccess { mode }
+        val requested = mutableListOf<URI>()
+        val source = IconSvgSource.Remote(URI.create("https://example.test/clock.svg"))
+        val renderer =
+            IconSvgPreviewRenderer(
+                svgReader = { uri ->
+                    requested += uri
+                    """<svg width="16" height="8"><rect width="16" height="8"/></svg>"""
+                },
+                network = network,
+            )
+
+        assertNull(renderer.render(source, ICON_PREVIEW_LOGICAL_SIZE))
+        assertTrue(requested.isEmpty())
+        assertEquals(0, renderer.cachedPreviewCount)
+
+        network.changeMode { mode = TaigaNetworkMode.ONLINE }
+        val icon = render(source, renderer)
+
+        assertEquals(ICON_PREVIEW_LOGICAL_SIZE, icon.iconWidth)
+        assertEquals(ICON_PREVIEW_LOGICAL_SIZE / 2, icon.iconHeight)
+        assertEquals(listOf(source.uri), requested)
+    }
+
+    fun testLocalSvgRemainsAvailableInOfflineMode() {
+        withSvg(16, 8, """<rect width="16" height="8"/>""") { svg ->
+            val renderer = IconSvgPreviewRenderer(network = TaigaNetworkAccess { TaigaNetworkMode.OFFLINE_ONLY })
+            val icon = render(IconSvgSource.Local(svg), renderer)
+
+            assertEquals(ICON_PREVIEW_LOGICAL_SIZE, icon.iconWidth)
+            assertEquals(ICON_PREVIEW_LOGICAL_SIZE / 2, icon.iconHeight)
+        }
     }
 
     fun testLocalPreviewIsRefreshedWhenTheSameFileChanges() {

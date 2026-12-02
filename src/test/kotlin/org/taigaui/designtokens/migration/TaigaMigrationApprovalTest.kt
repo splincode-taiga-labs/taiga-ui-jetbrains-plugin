@@ -134,6 +134,68 @@ class TaigaMigrationApprovalTest : HeavyPlatformTestCase() {
         assertEquals("Retry reached preparation", retry.message)
     }
 
+    fun testApprovedExistingNxPlanRunsOnlyTheSavedMigration() {
+        val root = workspace("")
+        val nx = Files.createDirectories(root.resolve("node_modules/nx/bin"))
+        Files.writeString(root.resolve("nx.json"), "{}")
+        Files.writeString(
+            nx.resolve("nx.js"),
+            """
+            const fs = require('node:fs');
+            fs.writeFileSync('node_modules/@taiga-ui/cdk/package.json',
+                JSON.stringify({name: '@taiga-ui/cdk', version: '5.34.0'}));
+            fs.writeFileSync('migration-ran', JSON.stringify(process.argv.slice(2)));
+            """.trimIndent(),
+        )
+        val saved = """{"migrations":[{"package":"@taiga-ui/cdk","name":"updateToV5","version":"5.0.0"}]}"""
+        Files.writeString(root.resolve("migrations.json"), saved)
+        val existing = prepareExistingNxMigration(root, root)
+        val plan = PreparedMigration(existing.workspace, existing)
+        plan.requireRevision(existing.revision)
+
+        val result =
+            runInBackground {
+                project.service<TaigaMigrationRunner>().confirmAndRunPlan(
+                    plan,
+                    prepare = {
+                        val current = prepareExistingNxMigration(root, root)
+                        PreparedMigration(current.workspace, current)
+                    },
+                    output = MigrationOutput(),
+                    confirmPlan = { true },
+                )
+            }
+
+        assertEquals("success", result.status)
+        assertEquals(0, result.exitCode)
+        assertEquals("""["migrate","--run-migrations=migrations.json"]""", Files.readString(root.resolve("migration-ran")))
+        assertEquals(saved, Files.readString(root.resolve("migrations.json")))
+    }
+
+    fun testPermissionRevokedAfterRepreparingPreventsCliExecution() {
+        val root = workspace("require('node:fs').writeFileSync('migration-ran', 'unexpected');")
+        val plan = prepare(root)
+        var allowed = true
+        val failure =
+            runInBackground {
+                runCatching {
+                    project.service<TaigaMigrationRunner>().confirmAndRunPlan(
+                        plan,
+                        prepare = {
+                            allowed = false
+                            prepare(root)
+                        },
+                        output = MigrationOutput(),
+                        checkPermission = { check(allowed) { "Permission revoked after preparation" } },
+                        confirmPlan = { true },
+                    )
+                }.exceptionOrNull()
+            }
+
+        assertEquals("Permission revoked after preparation", failure?.message)
+        assertFalse(Files.exists(root.resolve("migration-ran")))
+    }
+
     private fun prepare(root: Path): PreparedMigration {
         val plan = prepareNewTaigaMigration(root, root)
 
