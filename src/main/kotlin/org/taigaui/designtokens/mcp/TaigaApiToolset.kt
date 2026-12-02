@@ -9,18 +9,21 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.taigaui.designtokens.documentation.TaigaApiProperty
-import org.taigaui.designtokens.documentation.TaigaDocsIndex
+import org.taigaui.designtokens.core.catalogApiResult
+import org.taigaui.designtokens.core.catalogSearchResult
+import org.taigaui.designtokens.core.jsonArray
+import org.taigaui.designtokens.core.jsonStrings
+import org.taigaui.designtokens.core.propertyInfo
+import org.taigaui.designtokens.core.putDocumentation
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocumentationRequest
 import org.taigaui.designtokens.documentation.TaigaDocumentationResolver
 import org.taigaui.designtokens.documentation.TaigaResolvedDocumentation
 import org.taigaui.designtokens.documentation.canonicalImport
 import org.taigaui.designtokens.documentation.description
-import org.taigaui.designtokens.documentation.discovery.TaigaApiCatalog
+import org.taigaui.designtokens.documentation.discovery.loadTaigaApiCatalog
 import org.taigaui.designtokens.documentation.documentationUri
 import org.taigaui.designtokens.documentation.packageName
 import org.taigaui.designtokens.documentation.presentationName
@@ -38,42 +41,16 @@ class TaigaApiToolset : McpToolset {
         @McpDescription("Display name, public symbol, or Angular selector. Use an empty string to browse.") query:
             String,
         @McpDescription(TAIGA_SEARCH_LIMIT) limit: Int = 20,
+        @McpDescription("Omit symbols, selectors and summaries.") compact: Boolean = false,
     ): McpToolCallResult =
         taigaSourceResult(source) { project, file ->
             val sourcePath = file.toNioPath()
-            val catalog = TaigaApiCatalog.load(project, sourcePath)
+            val catalog = loadTaigaApiCatalog(project, sourcePath)
             val installedVersion =
                 catalog?.version ?: project.service<TaigaDocsService>().detectContext(sourcePath)?.version
             val matches = catalog?.search(query).orEmpty()
 
-            buildJsonObject {
-                put("installedVersion", installedVersion)
-                putDocumentation(catalog?.index)
-                if (catalog == null) {
-                    put(
-                        "message",
-                        "Documentation is unavailable. Use taiga_ui_api_at at a source location for installed API.",
-                    )
-                }
-                put("total", matches.size)
-                put(
-                    "matches",
-                    matches.limitedJson(limit) { match ->
-                        val entry = match.entry
-                        buildJsonObject {
-                            put("sectionId", entry.entity.sectionId)
-                            put("title", entry.entity.title)
-                            put("kind", entry.entity.kind.name)
-                            put("packages", entry.packages.jsonStrings())
-                            put("symbols", entry.entity.publicSymbols.jsonStrings())
-                            put("selectors", entry.entity.selectors.jsonStrings())
-                            put("summary", entry.summary)
-                            put("hasExample", entry.entity.example != null)
-                            put("documentationUrl", entry.entity.documentationUri.toString())
-                        }
-                    },
-                )
-            }
+            catalogSearchResult(catalog, matches, limit, installedVersion, compact)
         }
 
     @McpTool
@@ -91,28 +68,7 @@ class TaigaApiToolset : McpToolset {
             val entry = snapshot?.findBySectionId(sectionId)
             val installedVersion = snapshot?.projectContext?.version ?: docs.detectContext(sourcePath)?.version
 
-            buildJsonObject {
-                put("installedVersion", installedVersion)
-                putDocumentation(snapshot?.index)
-                put("status", if (entry == null) "unavailable" else "available")
-                if (entry == null) {
-                    put("sectionId", sectionId)
-                    put(
-                        "message",
-                        "This entry is unavailable. Use taiga_ui_api_at at a source location for installed API.",
-                    )
-                    return@buildJsonObject
-                }
-                put("sectionId", entry.sectionId)
-                put("title", entry.title)
-                put("kind", entry.kind.name)
-                put("description", entry.description?.take(4_000))
-                put("documentationUrl", entry.documentationUri.toString())
-                put("documentedInputs", entry.inputs.jsonArray(::propertyInfo))
-                put("documentedOutputs", entry.outputs.jsonArray(::propertyInfo))
-                put("example", entry.example?.code?.take(6_000))
-                put("exampleLanguage", entry.example?.language)
-            }
+            catalogApiResult(entry, sectionId, installedVersion, snapshot?.index)
         }
 
     @McpTool
@@ -217,29 +173,4 @@ internal fun resolvedApi(value: TaigaResolvedDocumentation) =
                 )
             }
         }
-    }
-
-internal fun JsonObjectBuilder.putDocumentation(index: TaigaDocsIndex?) {
-    val provenance = index?.provenance
-
-    put(
-        "documentation",
-        buildJsonObject {
-            put("available", index != null)
-            put("major", index?.source?.majorVersion)
-            put("origin", provenance?.origin?.name)
-            put("stale", provenance?.isStale)
-            put("retrievedAt", provenance?.retrievedAt?.toString())
-            put("sourceRevision", provenance?.sourceRevision)
-            put("retrievedDate", provenance?.bundledDate?.toString())
-        },
-    )
-}
-
-private fun propertyInfo(value: TaigaApiProperty) =
-    buildJsonObject {
-        put("name", value.name)
-        put("signature", value.signature.take(2_000))
-        put("type", value.documentedType?.take(2_000))
-        put("description", value.description?.take(500))
     }

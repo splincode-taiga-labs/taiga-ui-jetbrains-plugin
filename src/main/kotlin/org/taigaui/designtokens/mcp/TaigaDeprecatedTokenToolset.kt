@@ -23,6 +23,7 @@ import kotlinx.serialization.json.put
 import org.taigaui.designtokens.completion.FolderColorPreview
 import org.taigaui.designtokens.completion.FolderColorPreviewDialog
 import org.taigaui.designtokens.completion.isLocalStylesheet
+import org.taigaui.designtokens.core.jsonArray
 import org.taigaui.designtokens.documentation.DesignTokenReferenceAtOffsetFinder
 import org.taigaui.designtokens.project.DesignTokenIndexService
 import java.security.MessageDigest

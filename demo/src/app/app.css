@@ -538,6 +538,13 @@ h3 {
   color: #9081b4;
 }
 
+.cli-example {
+  margin: 0;
+  padding: 1.25rem;
+  overflow-x: auto;
+  line-height: 1.85;
+}
+
 .install-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

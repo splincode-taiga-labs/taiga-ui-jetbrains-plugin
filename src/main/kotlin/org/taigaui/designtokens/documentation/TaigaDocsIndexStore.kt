@@ -8,7 +8,7 @@ import kotlinx.coroutines.async
 
 internal class TaigaDocsIndexStore(
     private val coroutineScope: CoroutineScope,
-    private val repository: TaigaDocsRepository = TaigaDocsRepository(),
+    private val repository: TaigaDocsRepository,
 ) {
     private val lock = Any()
     private val snapshots = mutableMapOf<TaigaDocsSource, TaigaDocsIndex>()

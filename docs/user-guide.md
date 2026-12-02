@@ -382,3 +382,7 @@ The plugin is built against WebStorm 2025.3.6 and targets Java 21 bytecode. Comp
 ## Development
 
 [Architecture](ARCHITECTURE.md) · [Roadmap](roadmap.md) · [Local debugging](local-debugging.md) · [Releasing](releasing.md)
+
+## CLI and Agent Skills
+
+Open **Settings → Tools → Taiga UI → Documentation cache** to view or reload the active app's API catalog. Use **Export Agent Skills** to save the skill directories. The CLI works independently of WebStorm. See [installation and examples](agent-integration.md).

@@ -19,6 +19,7 @@ interface Feature {
 })
 export class App {
   protected readonly repositoryUrl = 'https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin';
+  protected readonly agentGuideUrl = this.repositoryUrl + '/blob/main/docs/agent-integration.md';
   protected readonly marketplaceUrl = 'https://plugins.jetbrains.com/plugin/34582';
   protected readonly categories: readonly Category[] = [
     'All features',

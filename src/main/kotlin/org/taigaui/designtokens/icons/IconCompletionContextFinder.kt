@@ -117,6 +117,4 @@ internal object IconCompletionContextFinder {
             expected.indices.all { index -> this[start + index] == expected[index] }
 }
 
-internal fun Char.isIconNameCharacter(): Boolean = isLetterOrDigit() || this == '-' || this == '_' || this == '.'
-
 internal val ICON_SUPPORTED_EXTENSIONS = setOf("ts", "tsx", "js", "jsx", "mjs", "cjs", "html")

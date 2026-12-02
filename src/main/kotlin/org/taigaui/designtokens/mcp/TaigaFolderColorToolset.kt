@@ -19,6 +19,7 @@ import kotlinx.serialization.json.put
 import org.taigaui.designtokens.completion.FolderColorPreview
 import org.taigaui.designtokens.completion.FolderColorPreviewDialog
 import org.taigaui.designtokens.completion.FolderColorReplacement
+import org.taigaui.designtokens.core.jsonStrings
 import java.security.MessageDigest
 import java.util.HexFormat
 

@@ -2,6 +2,7 @@ package org.taigaui.designtokens.mcp
 
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.taigaui.designtokens.core.jsonStrings
 import org.taigaui.designtokens.documentation.TaigaApiMemberKind
 import org.taigaui.designtokens.documentation.TaigaApiProperty
 import org.taigaui.designtokens.documentation.TaigaDocsSnapshot

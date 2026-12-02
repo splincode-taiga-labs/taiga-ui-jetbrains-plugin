@@ -17,12 +17,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import java.nio.file.Path
 
 @RunWith(JUnit4::class)
 class TaigaQuickDocumentationIntegrationTest : CodeInsightFixtureTestCase<EmptyModuleFixtureBuilder<*>>() {
     private val docsSource = requireNotNull(TaigaDocsSources.forMajor(5))
-    private val docsCache = TaigaDocsCache()
+    private val docsCache = TaigaDocsCache(taigaIdeCacheRoot().resolve("documentation"))
     private lateinit var workspaceRoot: Path
 
     override fun setUp() {

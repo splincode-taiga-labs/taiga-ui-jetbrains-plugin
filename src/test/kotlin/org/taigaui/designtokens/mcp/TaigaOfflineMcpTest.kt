@@ -3,6 +3,7 @@ package org.taigaui.designtokens.mcp
 import com.intellij.openapi.components.service
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.PsiTestUtil
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -11,12 +12,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assume.assumeTrue
+import org.taigaui.designtokens.cli.runCli
+import org.taigaui.designtokens.core.jsonStrings
 import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.documentation.TaigaDocsCache
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocsSources
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.settings.TaigaNetworkMode
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -70,6 +76,28 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 }
             }
 
+            assertCliContract(root.toNioPath(), "legacy")
+            assertCliContract(root.toNioPath(), "modern")
+
+            val compact =
+                search
+                    .callInProject(
+                        buildJsonObject {
+                            put("source", "modern")
+                            put("query", "tuiButton")
+                            put("limit", 1)
+                            put("compact", true)
+                        },
+                    ).successData()
+            val entry =
+                compact
+                    .getValue("matches")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertEquals("components/button", entry["sectionId"]?.jsonPrimitive?.content)
+            assertFalse(entry.keys.any { it in setOf("symbols", "selectors", "summary") })
+
             val directoryExample =
                 tool("taiga_ui_get_examples")
                     .callInProject(
@@ -108,6 +136,64 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             assertEquals("available", guide["status"]?.jsonPrimitive?.content)
             assertTrue(requireNotNull(guide["markdown"]).jsonPrimitive.content.contains("Troubleshooting"))
         }
+
+    private fun assertCliContract(
+        root: Path,
+        app: String,
+    ) {
+        val section = "components/button"
+        val prefix =
+            listOf(
+                "--offline",
+                "--json",
+                "--project",
+                root.resolve(app).toString(),
+                "--cache-dir",
+                root.resolve("contract-cache").toString(),
+            )
+        val search =
+            buildJsonObject {
+                put("source", app)
+                put("query", "tuiButton")
+            }
+        val api =
+            buildJsonObject {
+                put("source", app)
+                put("sectionId", section)
+            }
+        val examples =
+            buildJsonObject {
+                put("source", app)
+                put("names", listOf(section).jsonStrings())
+            }
+        val source = buildJsonObject { put("source", app) }
+        val cases =
+            listOf(
+                Triple("taiga_ui_search_api", search, listOf("search", "tuiButton")),
+                Triple("taiga_ui_read_api", api, listOf("api", section)),
+                Triple("taiga_ui_get_examples", examples, listOf("examples", section)),
+                Triple("taiga_ui_get_generation_context", source, listOf("context")),
+            )
+        for ((name, args, command) in cases) {
+            val stdout = ByteArrayOutputStream()
+            assertEquals(0, runCli(prefix + command, PrintStream(stdout), System.err, emptyMap()))
+            val cli = Json.parseToJsonElement(stdout.toString(Charsets.UTF_8)).jsonObject
+            val mcp = tool(name).callInProject(args).successData()
+            if (name == "taiga_ui_get_examples") {
+                val result =
+                    mcp
+                        .getValue("results")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                val shared = JsonObject(result - setOf("verifiedExports", "exportVerification"))
+                assertEquals(cli.getValue("results").jsonArray.single(), shared)
+                assertEquals(cli - "results", mcp - "results")
+            } else {
+                assertEquals(cli, mcp)
+            }
+        }
+    }
 
     fun testOfflineGenerationResolvesExportsFromBothInstalledTaigaVersions() {
         val fixtures = Path.of("test-fixtures").toAbsolutePath().normalize()
@@ -190,7 +276,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
         val docs = project.service<TaigaDocsService>()
         val settings = service<TaigaDesignTokensSettings>()
         val previousMode = settings.networkMode
-        val cache = TaigaDocsCache()
+        val cache = TaigaDocsCache(taigaIdeCacheRoot().resolve("documentation"))
         val sources = listOf(4, 5).map { major -> requireNotNull(TaigaDocsSources.forMajor(major)) }
         val originals = sources.associateWith(cache::read)
 

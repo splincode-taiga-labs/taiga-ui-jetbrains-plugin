@@ -3,6 +3,7 @@ package org.taigaui.designtokens.documentation
 internal class TaigaDocsSnapshot(
     val projectContext: TaigaUiProjectContext,
     val index: TaigaDocsIndex,
+    private val filterVersion: Boolean = true,
 ) {
     val entities: List<TaigaEntityDoc> = index.entities.filter(::isAvailableInProject)
 
@@ -16,7 +17,7 @@ internal class TaigaDocsSnapshot(
         index.findBySectionId(sectionId)?.takeIf(::isAvailableInProject)
 
     private fun isAvailableInProject(entity: TaigaEntityDoc): Boolean =
-        hasInstalledPackage(entity) && wasIntroducedByInstalledVersion(entity)
+        hasInstalledPackage(entity) && (!filterVersion || wasIntroducedByInstalledVersion(entity))
 
     private fun hasInstalledPackage(entity: TaigaEntityDoc): Boolean =
         entity.packageNames.isEmpty() || entity.packageNames.any(projectContext.installedPackages::contains)
@@ -41,7 +42,7 @@ private data class NumericVersion(
 private fun String.toNumericVersion(): NumericVersion? =
     VERSION.find(trim())?.let { match ->
         NumericVersion(
-            major = match.groupValues[1].toInt(),
+            major = match.groupValues[1].toIntOrNull() ?: return null,
             minor = match.groupValues[2].toIntOrNull() ?: 0,
             patch = match.groupValues[3].toIntOrNull() ?: 0,
         )

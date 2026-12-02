@@ -7,6 +7,8 @@ import com.intellij.mcpserver.annotations.McpTool
 import com.intellij.openapi.components.service
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.taigaui.designtokens.core.generationContextResult
+import org.taigaui.designtokens.core.putDocumentation
 import org.taigaui.designtokens.documentation.TaigaDocsGuide
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
@@ -26,23 +28,7 @@ class TaigaGuideToolset : McpToolset {
             val path = file.toNioPath()
             val context = docs.detectContext(path)
             val index = context?.let { docs.indexForMajor(it.majorVersion) }
-            val checklist = index?.guides?.get(TaigaDocsGuide.GENERATION_CHECKLIST)
-            val commonMistakes = index?.guides?.get(TaigaDocsGuide.COMMON_MISTAKES)
-
-            buildJsonObject {
-                put("installedVersion", context?.version)
-                put(
-                    "installedPackages",
-                    context
-                        ?.installedPackages
-                        .orEmpty()
-                        .sorted()
-                        .jsonStrings(),
-                )
-                putDocumentation(index)
-                put("checklist", checklist?.take(4_000))
-                put("commonMistakes", commonMistakes?.take(4_000))
-            }
+            generationContextResult(context, index)
         }
 
     @McpTool

@@ -115,7 +115,7 @@ private fun String.asReportCell(): String = replace("|", "&#124;").lines().joinT
 internal class TaigaProjectDoctor(
     private val locator: TaigaUiPackageLocator = TaigaUiPackageLocator(),
     private val reader: PackageJsonReader = PackageJsonReader(),
-    private val cdnIconCache: CdnIconCatalogCache = CdnIconCatalogCache(),
+    private val cdnIconCache: CdnIconCatalogCache? = null,
 ) {
     private val tokenPackages = DesignTokensPackageResolver(reader)
     private val versionDetector = TaigaUiVersionDetector(locator, reader)
@@ -151,7 +151,7 @@ internal class TaigaProjectDoctor(
                         documentation = docSource?.let { TaigaDoctorDocumentation(it, cacheStatus(it)) },
                         cdnIconCache =
                             if (iconContext.isProprietary && !iconContext.hasLocalTdsIcons()) {
-                                TaigaDoctorCdnIconCache(cdnIconCache.read())
+                                TaigaDoctorCdnIconCache(cdnIconCache?.read())
                             } else {
                                 null
                             },

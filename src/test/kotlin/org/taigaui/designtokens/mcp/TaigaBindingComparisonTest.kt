@@ -5,6 +5,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import org.taigaui.designtokens.core.jsonStrings
 import org.taigaui.designtokens.documentation.TaigaApiMemberKind
 import org.taigaui.designtokens.documentation.TaigaApiProperty
 import org.taigaui.designtokens.documentation.TaigaDocKind

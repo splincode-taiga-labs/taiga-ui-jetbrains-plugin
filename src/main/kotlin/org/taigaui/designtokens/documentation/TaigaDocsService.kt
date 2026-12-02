@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import org.taigaui.designtokens.settings.taigaNetworkAccess
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -18,7 +19,7 @@ internal class TaigaDocsService(
     private val coroutineScope: CoroutineScope,
 ) {
     private val versionDetector = TaigaUiVersionDetector()
-    private val diskCache = TaigaDocsCache()
+    private val diskCache = TaigaDocsCache(taigaIdeCacheRoot().resolve("documentation"))
     private val indexStore =
         TaigaDocsIndexStore(
             coroutineScope,

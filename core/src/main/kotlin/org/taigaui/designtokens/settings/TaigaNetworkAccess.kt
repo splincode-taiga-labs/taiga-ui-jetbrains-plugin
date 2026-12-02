@@ -1,6 +1,5 @@
 package org.taigaui.designtokens.settings
 
-import com.intellij.openapi.components.service
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.CancellationException
@@ -66,5 +65,3 @@ internal class TaigaNetworkAccess(
         }
     }
 }
-
-internal fun taigaNetworkAccess(): TaigaNetworkAccess = service<TaigaDesignTokensSettings>().networkAccess

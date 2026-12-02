@@ -47,6 +47,7 @@ internal class TaigaDesignTokensConfigurable : BoundConfigurable("Taiga UI") {
 
             networkAccess(settings)
             mcpAccess(settings)
+            developerIntelligence()
 
             group("Plugin management") {
                 row {

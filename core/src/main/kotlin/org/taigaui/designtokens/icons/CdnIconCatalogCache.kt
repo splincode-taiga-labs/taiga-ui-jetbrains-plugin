@@ -1,18 +1,17 @@
 package org.taigaui.designtokens.icons
 
-import com.intellij.openapi.application.PathManager
 import kotlinx.serialization.json.Json
+import org.taigaui.designtokens.core.replaceCatalogAtomically
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
 import java.time.Instant
 
 internal data class CdnIconSnapshot(
     val catalog: IconCatalog,
     val fetchedAt: Instant,
+    val persisted: Boolean = true,
 ) {
     val expiresAtMillis: Long
         get() = fetchedAt.toEpochMilli() + requireNotNull(IconCatalogCachePolicy.REMOTE_SUCCESS.maxAge).toMillis()
@@ -21,7 +20,7 @@ internal data class CdnIconSnapshot(
 }
 
 internal class CdnIconCatalogCache(
-    private val root: Path = Path.of(PathManager.getSystemPath(), "taiga-ui-companion", "icons"),
+    private val root: Path,
 ) {
     private val file = root.resolve("cdn-v1.json")
 
@@ -29,7 +28,8 @@ internal class CdnIconCatalogCache(
         runCatching {
             if (!Files.isRegularFile(file) || Files.size(file) !in 1..MAX_BYTES) return null
             val modified = Files.getLastModifiedTime(file).toInstant()
-            val entries = parse(Files.readString(file))
+            val bytes = Files.newInputStream(file).use { it.readNBytes(MAX_BYTES.toInt() + 1) }
+            val entries = parse(bytes.decodeToString())
             entries.takeIf { it.isNotEmpty() }?.let { CdnIconSnapshot(IconCatalog(it), modified) }
         }.getOrNull()
 
@@ -47,16 +47,12 @@ internal class CdnIconCatalogCache(
             try {
                 Files.writeString(temporary, content)
                 Files.setLastModifiedTime(temporary, FileTime.from(fetchedAt))
-                try {
-                    Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                } catch (_: AtomicMoveNotSupportedException) {
-                    Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
-                }
+                replaceCatalogAtomically(temporary, file)
             } finally {
                 Files.deleteIfExists(temporary)
             }
             snapshot
-        }.getOrElse { snapshot }
+        }.getOrElse { snapshot.copy(persisted = false) }
     }
 
     private fun parse(content: String): List<IconCatalogEntry> =
@@ -77,7 +73,7 @@ internal class CdnIconCatalogCache(
 internal class CdnIconCatalogRepository(
     private val network: TaigaNetworkAccess,
     private val fetcher: IconCatalogFetcher,
-    private val cache: CdnIconCatalogCache = CdnIconCatalogCache(),
+    private val cache: CdnIconCatalogCache,
     private val explicitFetcher: IconCatalogFetcher = fetcher,
     private val now: () -> Instant = Instant::now,
 ) {
@@ -85,13 +81,7 @@ internal class CdnIconCatalogRepository(
     fun load(explicit: Boolean = false): IconCatalogLoadResult {
         val cached = cache.read()
         val shouldRefresh = explicit || cached?.isFresh(now()) != true
-        val updated =
-            if (shouldRefresh && network.allowsRequest(explicit)) {
-                val selectedFetcher = if (explicit) explicitFetcher else fetcher
-                runCatching(selectedFetcher::fetch).getOrNull()?.let { cache.write(it, now()) }
-            } else {
-                null
-            }
+        val updated = if (shouldRefresh) update(explicit) else null
         val snapshot = updated ?: cached
 
         return if (snapshot?.isFresh(now()) == true) {
@@ -102,6 +92,13 @@ internal class CdnIconCatalogRepository(
                 cachePolicy = IconCatalogCachePolicy.REMOTE_RETRY,
             )
         }
+    }
+
+    @Synchronized
+    fun update(explicit: Boolean): CdnIconSnapshot? {
+        if (!network.allowsRequest(explicit)) return null
+        val selectedFetcher = if (explicit) explicitFetcher else fetcher
+        return runCatching(selectedFetcher::fetch).getOrNull()?.let { cache.write(it, now()) }
     }
 
     private fun CdnIconSnapshot.freshResult() =

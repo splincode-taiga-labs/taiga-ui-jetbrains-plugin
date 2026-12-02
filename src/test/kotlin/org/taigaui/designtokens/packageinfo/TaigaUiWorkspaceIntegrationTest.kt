@@ -1,5 +1,6 @@
 package org.taigaui.designtokens.packageinfo
 
+import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.junit.Assume.assumeTrue
 import org.taigaui.designtokens.index.DesignTokenIndex
@@ -44,6 +45,7 @@ class TaigaUiWorkspaceIntegrationTest : BasePlatformTestCase() {
             Files.isRegularFile(packageJson),
         )
 
+        VfsRootAccess.allowRootAccess(testRootDisposable, workspace.toString())
         return requireNotNull(DesignTokensPackageResolver().resolve(workspace.resolve("fixture.less")))
     }
 

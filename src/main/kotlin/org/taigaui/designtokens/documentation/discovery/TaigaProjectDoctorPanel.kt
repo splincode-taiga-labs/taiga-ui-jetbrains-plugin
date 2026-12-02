@@ -29,12 +29,19 @@ import org.taigaui.designtokens.diagnostics.TaigaDoctorMode
 import org.taigaui.designtokens.diagnostics.TaigaDoctorPackage
 import org.taigaui.designtokens.diagnostics.TaigaDoctorReport
 import org.taigaui.designtokens.diagnostics.TaigaDoctorSources
+import org.taigaui.designtokens.diagnostics.TaigaIdeDoctorIntegrations
 import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
 import org.taigaui.designtokens.diagnostics.prepareTaigaDoctorAnalysis
+import org.taigaui.designtokens.diagnostics.readTaigaIdeDoctorIntegrations
 import org.taigaui.designtokens.diagnostics.toMarkdown
 import org.taigaui.designtokens.documentation.TaigaDocsService
+import org.taigaui.designtokens.icons.CdnIconCatalogCache
+import org.taigaui.designtokens.icons.TbankIconCatalogFetcher
 import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
+import org.taigaui.designtokens.settings.TaigaNetworkMode
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
+import org.taigaui.designtokens.settings.taigaNetworkAccess
 import java.awt.BorderLayout
 import java.awt.FlowLayout
 import java.awt.GridLayout
@@ -57,13 +64,18 @@ internal class TaigaProjectDoctorPanel(
             getAccessibleContext().accessibleName = "Installed Taiga UI packages"
         }
 
-    private val doctor = TaigaProjectDoctor()
+    private val doctor = TaigaProjectDoctor(cdnIconCache = CdnIconCatalogCache(taigaIdeCacheRoot().resolve("icons")))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.EDT)
     private val summary = JBLabel()
     private val tokenSources = JBLabel()
     private val iconSource = JBLabel()
     private val docsSource = JBLabel()
     private val networkPolicy = JBLabel()
+    private val integrations = JBLabel()
+    private val workspaceInfo = JBLabel()
+    private val cdnStatus = JBLabel()
+    private var cdnJob: Job? = null
+    private val checkCdn = ActionLink("Check CDN") { probeCdn() }
     private val openDocs =
         ActionLink("Open documentation") {
             currentReport?.sources?.documentation?.source?.let {
@@ -79,6 +91,14 @@ internal class TaigaProjectDoctorPanel(
             add(tokenSources)
             add(iconSource)
             add(networkPolicy)
+            add(workspaceInfo)
+            add(integrations)
+            add(
+                JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+                    add(cdnStatus, BorderLayout.CENTER)
+                    add(checkCdn, BorderLayout.EAST)
+                },
+            )
             add(
                 JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
                     add(docsSource, BorderLayout.CENTER)
@@ -173,6 +193,7 @@ internal class TaigaProjectDoctorPanel(
     private fun load(path: Path?) {
         source = path
         loadJob?.cancel()
+        cdnJob?.cancel()
         analysisJob?.cancel()
         analyze.isEnabled = false
         migration.isEnabled = false
@@ -186,9 +207,14 @@ internal class TaigaProjectDoctorPanel(
 
         loadJob =
             scope.launch {
-                val report =
+                val (report, tools) =
                     withContext(Dispatchers.IO) {
-                        path?.let { doctor.inspectWithSources(it, project.service<TaigaDocsService>()::cacheStatusFor) }
+                        val report =
+                            path?.let {
+                                doctor.inspectWithSources(it, project.service<TaigaDocsService>()::cacheStatusFor)
+                            }
+                        val tools = path?.let { readTaigaIdeDoctorIntegrations(it, project.basePath?.let(Path::of)) }
+                        report to tools
                     }
                 val entries = report?.packages.orEmpty()
 
@@ -199,7 +225,8 @@ internal class TaigaProjectDoctorPanel(
                 packages.emptyText.text = "No Taiga UI packages found for this file"
                 packages.setListData(entries.toTypedArray())
                 currentReport = report?.takeIf { entries.isNotEmpty() }
-                showSources(currentReport?.sources)
+                showSources(currentReport?.sources, tools != null)
+                showIntegrations(tools)
                 copyReport.isEnabled = currentReport != null
                 analyze.isEnabled = entries.isNotEmpty()
                 supportsV5Migration = report?.supportsV5Migration == true
@@ -207,16 +234,47 @@ internal class TaigaProjectDoctorPanel(
             }
     }
 
-    private fun showSources(status: TaigaDoctorSources?) {
-        sources.isVisible = status != null
+    private fun showIntegrations(tools: TaigaIdeDoctorIntegrations?) {
+        integrations.text = tools?.summary().orEmpty()
+        val apps = tools?.workspace?.apps.orEmpty()
+        val versions = apps.map { it.version }.distinct().joinToString()
+        workspaceInfo.text =
+            if (tools?.workspace?.mixed == true) "Mixed workspace · $versions" else "Workspace versions: $versions"
+        workspaceInfo.isVisible = versions.isNotEmpty()
+        workspaceInfo.toolTipText = apps.joinToString { "${it.directory}: ${it.version}" }
+        checkCdn.isVisible = service<TaigaDesignTokensSettings>().networkMode == TaigaNetworkMode.ONLINE
+        checkCdn.isEnabled = true
+        cdnStatus.text = if (checkCdn.isVisible) "CDN: unchecked" else "CDN: local cache only"
+    }
 
-        if (status != null) {
-            networkPolicy.text = "Network policy: ${service<TaigaDesignTokensSettings>().networkMode}"
-            tokenSources.text = "Design tokens: ${status.designTokenSummary}"
-            iconSource.text = "Icons: ${status.iconSummary}"
-            docsSource.text = "Documentation: ${status.documentationSummary}"
-            openDocs.isVisible = status.documentation != null
+    private fun showSources(
+        status: TaigaDoctorSources?,
+        hasProject: Boolean,
+    ) {
+        sources.isVisible = hasProject
+        networkPolicy.text = "Network policy: ${service<TaigaDesignTokensSettings>().networkMode}"
+        tokenSources.text = "Design tokens: ${status?.designTokenSummary ?: "Select an app"}"
+        iconSource.text = "Icons: ${status?.iconSummary ?: "Select an app"}"
+        docsSource.text = "Documentation: ${status?.documentationSummary ?: "Select an app"}"
+        openDocs.isVisible = status?.documentation != null
+    }
+
+    private fun probeCdn() {
+        if (service<TaigaDesignTokensSettings>().networkMode != TaigaNetworkMode.ONLINE) {
+            cdnStatus.text = "CDN: Online mode required"
+            return
         }
+        checkCdn.isEnabled = false
+        cdnStatus.text = "CDN: checking…"
+        cdnJob =
+            scope.launch {
+                val available =
+                    withContext(Dispatchers.IO) {
+                        TbankIconCatalogFetcher(taigaNetworkAccess()).fetch() != null
+                    }
+                cdnStatus.text = if (available) "CDN: reachable" else "CDN: unavailable"
+                checkCdn.isEnabled = true
+            }
     }
 
     private fun analyzeApp(mode: TaigaDoctorMode) {

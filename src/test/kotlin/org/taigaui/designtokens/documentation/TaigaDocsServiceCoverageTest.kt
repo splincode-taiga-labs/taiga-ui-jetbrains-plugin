@@ -20,10 +20,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import org.taigaui.designtokens.documentation.discovery.TaigaApiCatalog
 import org.taigaui.designtokens.documentation.discovery.TaigaApiEntry
 import org.taigaui.designtokens.documentation.discovery.TaigaSearchEverywhereContributorFactory
+import org.taigaui.designtokens.documentation.discovery.loadTaigaApiCatalog
 import org.taigaui.designtokens.documentation.discovery.taigaApiSource
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import java.lang.reflect.Proxy
 import java.net.URI
 import java.nio.file.Files
@@ -34,7 +35,7 @@ class TaigaDocsServiceCoverageTest : BasePlatformTestCase() {
     fun testDiscoverySwitchesBetweenV4AndV5UsingTheActiveEditor() =
         runBlocking {
             val workspace = Files.createTempDirectory("taiga-docs-mixed")
-            val cache = TaigaDocsCache()
+            val cache = TaigaDocsCache(taigaIdeCacheRoot().resolve("documentation"))
             val v4Source = requireNotNull(TaigaDocsSources.forMajor(4))
             val v5Source = requireNotNull(TaigaDocsSources.forMajor(5))
             val cachedV4 = cache.read(v4Source)
@@ -186,7 +187,7 @@ class TaigaDocsServiceCoverageTest : BasePlatformTestCase() {
             val source = requireNotNull(taigaApiSource(project))
             assertEquals(Path.of(active.path), source)
 
-            val catalog = requireNotNull(TaigaApiCatalog.load(project, source))
+            val catalog = requireNotNull(loadTaigaApiCatalog(project, source))
             assertEquals(version, catalog.version)
 
             val sidebarResults = catalog.search("Input").map { it.entry.entity.documentationUri }

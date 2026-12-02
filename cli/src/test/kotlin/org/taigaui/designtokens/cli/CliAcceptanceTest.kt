@@ -1,0 +1,320 @@
+package org.taigaui.designtokens.cli
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
+import org.taigaui.designtokens.diagnostics.availableTaigaCli
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.PrintStream
+import java.nio.file.Files
+import java.nio.file.Path
+
+class CliAcceptanceTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private val root by lazy { temporary.root.toPath() }
+    private val cache by lazy { root.resolve("cache") }
+
+    @Test
+    fun `mixed workspace selects versions and diagnoses mismatches`() {
+        val legacy = app("legacy", "4.110.0")
+        val modern = app("modern", "5.34.1")
+        write(root.resolve("nx.json"), "{}")
+        packageVersion(modern, "cdk", "5.33.0")
+        for ((path, version) in listOf(legacy to "4.110.0", modern to "5.34.1")) {
+            val api = call("api", "tui-button", "--project", path.toString())
+            assertEquals(0, api.code)
+            assertEquals(version, api.data.string("installedVersion"))
+            assertEquals("components/button", api.data.string("sectionId"))
+            assertTrue(
+                api.data
+                    .getValue("documentedInputs")
+                    .jsonArray
+                    .isNotEmpty(),
+            )
+            val search = call("search", "tuiButton", "--limit", "1", "--project", path.toString())
+            val match =
+                search.data
+                    .getValue("matches")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertEquals("components/button", match.string("sectionId"))
+        }
+        val doctor = call("doctor", "--project", modern.toString()).data
+        val workspace = doctor.getValue("workspace").jsonObject
+        assertTrue(workspace.getValue("mixed").jsonPrimitive.boolean)
+        assertEquals(
+            listOf(4, 5),
+            workspace.getValue("apps").jsonArray.map {
+                it.jsonObject
+                    .getValue("major")
+                    .jsonPrimitive.int
+            },
+        )
+        val mismatch = doctor.getValue("packages").jsonArray.first { it.jsonObject.string("name") == "@taiga-ui/cdk" }
+        assertEquals("5.34.1", mismatch.jsonObject.string("expectedVersion"))
+    }
+
+    @Test
+    fun `offline catalog reads and blocked refresh dispatch no network requests`() {
+        val app = app("modern", "5.34.1")
+        packageVersion(app, "proprietary", "5.34.1")
+        write(
+            cache.resolve("icons/cdn-v1.json"),
+            """{"icons":{"fancy/medium":["arrow-left","arrow-right"],"..":["ignored"]}}""",
+        )
+        val invalid = cache.resolve("documentation/v5-llms-full.txt")
+        write(invalid, "invalid snapshot")
+        val before = NetworkRequestDiagnostics.snapshot()
+        val context = call("context", "--project", app.toString()).data
+        assertEquals("BUNDLED", context.getValue("documentation").jsonObject.string("origin"))
+        val examples = call("examples", "components/button", "--project", app.toString())
+        assertEquals(0, examples.code)
+        assertTrue(
+            examples.data
+                .getValue("results")
+                .jsonArray
+                .single()
+                .jsonObject
+                .string("example")
+                .isNotBlank(),
+        )
+        val icons = call("icons", "search", "arrow", "--project", app.toString(), "--limit", "1")
+        assertEquals(
+            2,
+            icons.data
+                .getValue("total")
+                .jsonPrimitive.int,
+        )
+        assertEquals(
+            1,
+            icons.data
+                .getValue("matches")
+                .jsonArray.size,
+        )
+        assertEquals(4, call("cache", "update", "all").code)
+        assertEquals(before, NetworkRequestDiagnostics.snapshot())
+        assertEquals("invalid snapshot", Files.readString(invalid))
+    }
+
+    @Test
+    fun `explicit CDN search works without either icon package`() {
+        val app = app("public", "5.34.1")
+        write(cache.resolve("icons/cdn-v1.json"), """{"icons":{"fancy/medium":["arrow-left"]}}""")
+        assertEquals(1, call("icons", "search", "arrow", "--project", app.toString()).code)
+        assertEquals(0, call("icons", "search", "arrow", "--cdn", "--project", app.toString()).code)
+    }
+
+    @Test
+    fun `installed token search ignores comments and returns declaration names`() {
+        val app = app("modern", "5.34.1")
+        packageVersion(app, "design-tokens", "0.310.0")
+        write(
+            app.resolve("node_modules/@taiga-ui/design-tokens/styles.css"),
+            "/* --tui-background-fake: red */ :root { --tui-background-main: #fff; }",
+        )
+        val result = call("tokens", "search", "background", "--project", app.toString())
+        assertEquals(0, result.code)
+        assertEquals("installed_declarations", result.data.string("scope"))
+        val token =
+            result.data
+                .getValue("matches")
+                .jsonArray
+                .single()
+                .jsonObject
+        assertEquals("--tui-background-main", token.string("name"))
+    }
+
+    @Test
+    fun `invalid arguments and unavailable data produce distinct exits`() {
+        assertEquals(0, call("--help").code)
+        assertEquals(0, call("--version").code)
+        assertEquals(2, call("search", "--limit", "0").code)
+        assertEquals(2, call("search", "--version", "6").code)
+        assertEquals(2, call("search", "--version").code)
+        assertEquals(2, call("api", "button", "--unknown").code)
+        assertEquals(1, call("search", "missing", "--project", root.toString()).code)
+        val docs = call("search", "input-number", "--version", "4", "--project", root.toString())
+        assertEquals(0, docs.code)
+        assertEquals(
+            "4",
+            docs.data
+                .getValue("documentation")
+                .jsonObject
+                .string("major"),
+        )
+    }
+
+    @Test
+    fun `version override browses the catalog with only the icons package installed`() {
+        val app = root.resolve("icons-only")
+        packageVersion(app, "icons", "5.18.0")
+        assertEquals(1, call("api", "components/button", "--project", app.toString()).code)
+        assertEquals(0, call("api", "components/button", "--version", "5", "--project", app.toString()).code)
+    }
+
+    @Test
+    fun `migration inspection previews commands without running the local CLI`() {
+        val app = app("legacy", "4.110.0")
+        write(app.resolve("nx.json"), "{}")
+        write(app.resolve("node_modules/nx/bin/nx.js"), "throw 'must not execute';")
+        packageVersion(app, "cdk", "4.110.0")
+        val preview = call("migration", "inspect", "--project", app.toString())
+        assertEquals(0, preview.code)
+        assertEquals("available", preview.data.string("status"))
+        assertEquals(
+            2,
+            preview.data
+                .getValue("commands")
+                .jsonArray.size,
+        )
+        val plan = app.resolve("migrations.json")
+        assertFalse(Files.exists(plan))
+        write(plan, "{invalid")
+        assertEquals(1, call("migration", "inspect", "--project", app.toString()).code)
+        assertEquals("{invalid", Files.readString(plan))
+    }
+
+    @Test
+    fun `cache status distinguishes stale CDN data and filters documentation versions`() {
+        val iconFile = cache.resolve("icons/cdn-v1.json")
+        write(iconFile, """{"icons":{"fancy/medium":["arrow-left"]}}""")
+        Files.setLastModifiedTime(
+            iconFile,
+            java.nio.file.attribute.FileTime
+                .fromMillis(0),
+        )
+        val all = call("cache", "status").data
+        assertEquals(2, all.getValue("documentation").jsonArray.size)
+        assertFalse(
+            all
+                .getValue("cdnIcons")
+                .jsonObject
+                .getValue("fresh")
+                .jsonPrimitive.boolean,
+        )
+        val legacy = call("cache", "status", "--version", "4")
+        assertEquals(0, legacy.code)
+        val docs =
+            legacy.data
+                .getValue("documentation")
+                .jsonArray
+                .single()
+                .jsonObject
+        assertEquals("4", docs.string("major"))
+        assertEquals("BUNDLED", docs.getValue("documentation").jsonObject.string("origin"))
+        assertEquals(2, call("cache", "status", "invalid").code)
+        assertEquals(2, call("cache", "status", "icons", "--version", "5").code)
+    }
+
+    @Test
+    fun `doctor excludes linked apps and finds Angular project roots and skills`() {
+        val outside = app("outside", "4.110.0")
+        val workspace = root.resolve("workspace")
+        packageVersion(workspace.resolve("apps/modern"), "core", "5.34.1")
+        write(
+            workspace.resolve("angular.json"),
+            """{"projects":{"modern":{"root":"apps/modern"},"outside":{"root":"../outside"}}}""",
+        )
+        write(workspace.resolve(".agents/skills/taiga-ui/SKILL.md"), "# Taiga UI")
+        val linked = runCatching { Files.createSymbolicLink(workspace.resolve("linked"), outside) }
+        assumeTrue("Creating directory symlinks requires host permission", linked.isSuccess)
+        val result = call("doctor", "--project", workspace.toString())
+        assertEquals(0, result.code)
+        val report = result.data.getValue("workspace").jsonObject
+        assertFalse(report.getValue("mixed").jsonPrimitive.boolean)
+        assertEquals(
+            "apps/modern",
+            report
+                .getValue("apps")
+                .jsonArray
+                .single()
+                .jsonObject
+                .string("path"),
+        )
+        val skills =
+            result.data
+                .getValue("integrations")
+                .jsonObject
+                .getValue("skills")
+                .jsonArray
+        assertEquals("taiga-ui", skills.single().jsonPrimitive.content)
+    }
+
+    @Test
+    fun `launcher detection does not execute the program`() {
+        val bin = Files.createDirectories(root.resolve("bin"))
+        val windows = File.separatorChar == '\\'
+        val launcher = bin.resolve(if (windows) "taiga.bat" else "taiga")
+        write(launcher, "not a runnable launcher")
+        if (!windows) assertTrue(launcher.toFile().setExecutable(true))
+        assertTrue(availableTaigaCli(bin.toString()))
+        assertFalse(availableTaigaCli(root.toString()))
+        assertFalse(availableTaigaCli(null))
+    }
+
+    private fun app(
+        name: String,
+        version: String,
+    ): Path {
+        val app = root.resolve(name)
+        write(app.resolve("package.json"), """{"name":"$name","version":"1.0.0"}""")
+        packageVersion(app, "core", version)
+        return app
+    }
+
+    private fun packageVersion(
+        app: Path,
+        name: String,
+        version: String,
+    ) {
+        write(
+            app.resolve("node_modules/@taiga-ui/$name/package.json"),
+            """{"name":"@taiga-ui/$name","version":"$version"}""",
+        )
+    }
+
+    private fun write(
+        path: Path,
+        content: String,
+    ) {
+        Files.createDirectories(path.parent)
+        Files.writeString(path, content)
+    }
+
+    private fun call(vararg command: String): Result {
+        val stdout = ByteArrayOutputStream()
+        val stderr = ByteArrayOutputStream()
+        val flags =
+            if (command.contentEquals(arrayOf("--version"))) {
+                listOf("--json")
+            } else {
+                listOf("--json", "--offline", "--cache-dir", cache.toString())
+            }
+        val code = runCli(flags + command, PrintStream(stdout), PrintStream(stderr), emptyMap())
+        assertEquals("", stderr.toString(Charsets.UTF_8))
+        return Result(code, Json.parseToJsonElement(stdout.toString(Charsets.UTF_8)).jsonObject)
+    }
+
+    private fun JsonObject.string(key: String): String = getValue(key).jsonPrimitive.content
+
+    private data class Result(
+        val code: Int,
+        val data: JsonObject,
+    )
+}
