@@ -168,7 +168,8 @@ class TaigaMigrationApprovalTest : HeavyPlatformTestCase() {
 
         assertEquals("success", result.status)
         assertEquals(0, result.exitCode)
-        assertEquals("""["migrate","--run-migrations=migrations.json"]""", Files.readString(root.resolve("migration-ran")))
+        val arguments = Files.readString(root.resolve("migration-ran"))
+        assertEquals("""["migrate","--run-migrations=migrations.json"]""", arguments)
         assertEquals(saved, Files.readString(root.resolve("migrations.json")))
     }
 
