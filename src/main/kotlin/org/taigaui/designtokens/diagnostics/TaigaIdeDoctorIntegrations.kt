@@ -27,7 +27,7 @@ internal fun readTaigaIdeDoctorIntegrations(
     val server = PluginId.getId("com.intellij.mcpServer")
     val mcp =
         when {
-            PluginManagerCore.getPlugin(server) == null || PluginManagerCore.isDisabled(server) -> "server unavailable"
+            !PluginManagerCore.isLoaded(server) || PluginManagerCore.isDisabled(server) -> "server unavailable"
             !settings.exposeMcpTools -> "disabled"
             settings.allowMcpChanges -> "enabled"
             else -> "read-only"
