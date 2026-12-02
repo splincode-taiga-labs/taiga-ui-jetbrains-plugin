@@ -1,6 +1,7 @@
 package org.taigaui.designtokens.icons
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -110,6 +111,47 @@ class CdnIconCatalogCacheTest {
         mode = TaigaNetworkMode.OFFLINE_ONLY
         assertEquals(NAMES, repository.load(explicit = true).catalog.names)
         assertEquals(1, calls)
+    }
+
+    @Test
+    fun `oversized catalogs are rejected without replacing the last good snapshot`() {
+        val root = temporaryFolder.newFolder().toPath()
+        val cache = CdnIconCatalogCache(root)
+        val fetchedAt = Instant.parse("2026-01-01T00:00:00Z")
+        val oversized = CONTENT + " ".repeat(8 * 1024 * 1024)
+
+        assertEquals(NAMES, cache.write(CONTENT, fetchedAt)?.catalog?.names)
+        assertNull(cache.write(oversized, fetchedAt.plusSeconds(1)))
+        assertEquals(NAMES, cache.read()?.catalog?.names)
+        assertEquals(fetchedAt, cache.read()?.fetchedAt)
+
+        Files.writeString(root.resolve("cdn-v1.json"), oversized)
+        assertNull(cache.read())
+    }
+
+    @Test
+    fun `failed disk persistence still returns the downloaded catalog`() {
+        val root = temporaryFolder.newFile().toPath()
+        val cache = CdnIconCatalogCache(root)
+        val fetchedAt = Instant.parse("2026-01-01T00:00:00Z")
+        val snapshot = requireNotNull(cache.write(CONTENT, fetchedAt))
+
+        assertEquals(NAMES, snapshot.catalog.names)
+        assertEquals(fetchedAt, snapshot.fetchedAt)
+        assertNull(cache.read())
+        assertTrue(Files.isRegularFile(root))
+    }
+
+    @Test
+    fun `snapshot freshness rejects future timestamps and expires at the exact boundary`() {
+        val cache = CdnIconCatalogCache(temporaryFolder.newFolder().toPath())
+        val fetchedAt = Instant.parse("2026-01-01T00:00:00Z")
+        val snapshot = requireNotNull(cache.write(CONTENT, fetchedAt))
+
+        assertFalse(snapshot.isFresh(fetchedAt.minusMillis(1)))
+        assertTrue(snapshot.isFresh(fetchedAt))
+        assertTrue(snapshot.isFresh(fetchedAt.plusMillis(899_999)))
+        assertFalse(snapshot.isFresh(fetchedAt.plusMillis(900_000)))
     }
 
     private companion object {

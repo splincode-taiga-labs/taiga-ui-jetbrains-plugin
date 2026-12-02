@@ -2,8 +2,11 @@ package org.taigaui.designtokens.settings
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -24,6 +27,33 @@ class TaigaNetworkAccessTest {
 
         access.changeMode { mode = TaigaNetworkMode.ONLINE }
         assertEquals(2, access.request { ++calls })
+    }
+
+    @Test
+    fun failedRequestPropagatesOriginalExceptionAndAllowsSubsequentRequests() {
+        var mode = TaigaNetworkMode.ONLINE
+        val access = TaigaNetworkAccess { mode }
+        val failure = IOException("Network unavailable")
+
+        assertSame(failure, assertThrows(IOException::class.java) { access.request { throw failure } })
+        assertEquals("recovered", access.request { "recovered" })
+        access.changeMode { mode = TaigaNetworkMode.OFFLINE_ONLY }
+        assertEquals(TaigaNetworkMode.OFFLINE_ONLY, access.modes.value)
+        assertNull(access.request { error("Offline request must not execute") })
+    }
+
+    @Test
+    fun changingToTheSameModeDoesNotInterruptAnActiveRequest() {
+        val access = TaigaNetworkAccess { TaigaNetworkMode.ONLINE }
+
+        assertEquals(
+            "completed",
+            access.request {
+                access.changeMode {}
+                "completed"
+            },
+        )
+        assertEquals(TaigaNetworkMode.ONLINE, access.modes.value)
     }
 
     @Test
