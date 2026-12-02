@@ -1,11 +1,14 @@
 package org.taigaui.designtokens.migration
 
+import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.openapi.components.service
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.util.concurrency.AppExecutorUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Callable
@@ -104,6 +107,31 @@ class TaigaMigrationApprovalTest : HeavyPlatformTestCase() {
 
         assertEquals("Permission revoked", failure?.message)
         assertFalse(Files.exists(root.resolve("migration-ran")))
+    }
+
+    fun testCommandFailurePreservesExitCodeAndReleasesMigrationLock() {
+        val root = workspace("process.exitCode = 7;")
+        val plan = prepare(root)
+        val node = requireNotNull(PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS("node"))
+        val runner = project.service<TaigaMigrationRunner>()
+
+        val failure =
+            runInBackground {
+                runner.runConfirmedPlan("revision") {
+                    withContext(Dispatchers.IO) {
+                        runMigrationCommand(node, plan.workspace, listOf("update")) { _, _ -> }
+                    }
+                    error("Expected the fixture command to fail")
+                }
+            }
+
+        assertEquals("failed", failure.status)
+        assertEquals("ng update failed (exit code 7).", failure.message)
+        assertEquals(7, failure.exitCode)
+
+        val retry = runInBackground { runner.runConfirmedPlan("revision") { error("Retry reached preparation") } }
+        assertEquals("failed", retry.status)
+        assertEquals("Retry reached preparation", retry.message)
     }
 
     private fun prepare(root: Path): PreparedMigration {
