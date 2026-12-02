@@ -30,7 +30,11 @@ fun main(args: Array<String>) {
             "tokens" to { project, _ -> project.tokens("background") },
             "icons" to { project, _ -> filterIconNames(project.icons(), "search") },
             "context" to { project, _ ->
-                project.documentation()?.index?.guides?.get(TaigaDocsGuide.GENERATION_CHECKLIST)
+                project
+                    .documentation()
+                    ?.index
+                    ?.guides
+                    ?.get(TaigaDocsGuide.GENERATION_CHECKLIST)
             },
         )
     println("operation,first_ms,repeat_p50_ms,repeat_p95_ms")
