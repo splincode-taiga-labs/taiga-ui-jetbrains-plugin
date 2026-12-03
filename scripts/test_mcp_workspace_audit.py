@@ -8,18 +8,19 @@ spec.loader.exec_module(audit)
 
 
 class Session:
-    def __init__(self, results, *, counters=None, mode="OFFLINE_ONLY"):
+    def __init__(self, results, *, counters=None, mode="OFFLINE_ONLY", exposed=None):
         self.results = results
         self.counters = counters or [0, 0]
         self.mode = mode
         self.calls = []
         self.doctor_calls = 0
+        self.exposed = exposed if exposed is not None else set(results) | {"inspect_project", "apply_folder_colors"}
 
     def initialize(self):
         return {"serverInfo": {"name": "fixture"}}
 
     def list_tools(self):
-        return {audit.PREFIX + name: {} for name in set(self.results) | {"inspect_project", "apply_folder_colors"}}
+        return {audit.PREFIX + name: {"inputSchema": {"type": "object"}} for name in self.exposed}
 
     def call(self, name, args):
         name = name.removeprefix(audit.PREFIX)
@@ -66,6 +67,69 @@ class WorkspaceAuditTest(unittest.TestCase):
         result = audit.audit(session, self.cases, "4.69.0")
         self.assertTrue(result["networkRequestsUnchanged"])
         self.assertEqual(result["status"], "incomplete")
+
+    def test_strict_zero_baseline_rejects_earlier_dispatches(self):
+        session = Session({"convert_rem": {"css": "20px"}}, counters=[4, 4])
+        result = audit.audit(session, self.cases, "4.69.0", assert_no_plugin_requests=True)
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["reason"], "nonzero_startup_network_requests")
+        self.assertEqual(session.calls, ["inspect_project"])
+
+    def test_zero_counter_evidence_is_distinct_from_unchanged(self):
+        for count in (0, 4):
+            with self.subTest(count=count):
+                session = Session({"convert_rem": {"css": "20px"}}, counters=[count, count])
+                result = audit.audit(session, self.cases, "4.69.0")
+                self.assertTrue(result["networkRequestsUnchanged"])
+                self.assertEqual(result["networkRequestsZeroSinceStartup"], count == 0)
+
+    def test_strict_zero_baseline_detects_new_dispatches(self):
+        session = Session({"convert_rem": {"css": "20px"}}, counters=[0, 1])
+        result = audit.audit(session, self.cases, "4.69.0", assert_no_plugin_requests=True)
+        self.assertEqual(result["status"], "failed")
+        self.assertFalse(result["networkRequestsZeroSinceStartup"])
+
+    def test_strict_full_exposure_requires_all_descriptors(self):
+        session = Session({"convert_rem": {"css": "20px"}})
+        result = audit.audit(session, self.cases, "4.69.0", exposure="full")
+        self.assertEqual(result["reason"], "descriptor_set_mismatch")
+        self.assertIn("run_migration", result["missing"])
+        self.assertEqual(session.calls, [])
+
+    def test_strict_read_only_exposure_rejects_visible_mutations(self):
+        session = Session({}, exposed=set(self.cases) | {"apply_folder_colors"})
+        result = audit.audit(session, self.cases, "4.69.0", exposure="read-only")
+        self.assertEqual(result["reason"], "descriptor_set_mismatch")
+        self.assertEqual(result["unexpected"], ["apply_folder_colors"])
+        self.assertEqual(session.calls, [])
+
+    def test_strict_exposure_rejects_unknown_descriptor(self):
+        session = Session({}, exposed=set(self.cases) | audit.MUTATIONS | {"unknown"})
+        result = audit.audit(session, self.cases, "4.69.0", exposure="full")
+        self.assertEqual(result["reason"], "descriptor_set_mismatch")
+        self.assertEqual(result["unexpected"], ["unknown"])
+        self.assertEqual(session.calls, [])
+
+    def test_strict_exposure_requires_input_schemas(self):
+        session = Session({}, exposed=set(self.cases))
+        descriptors = session.list_tools()
+        descriptors[audit.PREFIX + "convert_rem"] = {}
+        session.list_tools = lambda: descriptors
+        result = audit.audit(session, self.cases, "4.69.0", exposure="read-only")
+        self.assertEqual(result["reason"], "descriptor_schema_missing")
+        self.assertEqual(session.calls, [])
+
+    def test_strict_exposure_passes_without_invoking_mutations(self):
+        cases = {name: self.cases[name] for name in ("inspect_project", "convert_rem")}
+        for mode, mutations in (("read-only", set()), ("full", audit.MUTATIONS)):
+            with self.subTest(mode=mode):
+                session = Session({"convert_rem": {"css": "20px"}}, exposed=set(cases) | mutations)
+                result = audit.audit(session, cases, "4.69.0", exposure=mode, assert_no_plugin_requests=True)
+                self.assertEqual(result["status"], "passed")
+                self.assertEqual(result["missing"], [])
+                self.assertEqual(result["unexpected"], [])
+                self.assertTrue(result["networkRequestsZeroSinceStartup"])
+                self.assertEqual(session.calls, ["inspect_project", "convert_rem", "inspect_project"])
 
     def test_tool_errors_do_not_leak_result_content(self):
         session = Session({"inspect_migration": ValueError("/private/project")})
