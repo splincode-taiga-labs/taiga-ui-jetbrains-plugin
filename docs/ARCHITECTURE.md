@@ -144,6 +144,10 @@ revisions, and an undoable write command. It does not execute arbitrary inspecti
 Import cleanup shares the WrongTaigaUIImport inspection's installed-export resolution. MCP only edits simple import
 package clauses, preserving aliases and type-only syntax; imports requiring a split or merge remain IDE quick fixes.
 
+The IDE's Copy Review Prompt action uses the body of the same bundled `taiga-ui-review` skill exported to agents
+and packaged with the CLI. The action only writes the instructions to the clipboard. Git diff selection and
+diagnostic calls run in the agent's workspace through the existing CLI, MCP, or local files.
+
 ## Network policy
 
 **Settings | Tools | Taiga UI** controls the plugin-owned outbound requests for documentation, the T-Bank icon

@@ -232,6 +232,7 @@ class CliAcceptanceTest {
             """{"projects":{"modern":{"root":"apps/modern"},"outside":{"root":"../outside"}}}""",
         )
         write(workspace.resolve(".agents/skills/taiga-ui/SKILL.md"), "# Taiga UI")
+        write(workspace.resolve(".claude/skills/taiga-ui-review/SKILL.md"), "# Review Taiga UI")
         val linked = runCatching { Files.createSymbolicLink(workspace.resolve("linked"), outside) }
         assumeTrue("Creating directory symlinks requires host permission", linked.isSuccess)
         val result = call("doctor", "--project", workspace.toString())
@@ -253,7 +254,7 @@ class CliAcceptanceTest {
                 .jsonObject
                 .getValue("skills")
                 .jsonArray
-        assertEquals("taiga-ui", skills.single().jsonPrimitive.content)
+        assertEquals(listOf("taiga-ui", "taiga-ui-review"), skills.map { it.jsonPrimitive.content })
     }
 
     @Test

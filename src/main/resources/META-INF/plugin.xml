@@ -302,6 +302,14 @@
     </extensions>
     <actions>
         <action
+            id="TaigaUI.CopyReviewPrompt"
+            class="org.taigaui.designtokens.review.TaigaCopyReviewPromptAction"
+            text="Taiga UI: Copy Review Prompt"
+            description="Copy instructions for an AI agent to review Angular and Taiga UI changes"
+        >
+            <add-to-group group-id="ToolsMenu" anchor="last" />
+        </action>
+        <action
             id="TaigaUI.BrowseIcons"
             class="org.taigaui.designtokens.icons.IconBrowserAction"
             text="Taiga UI: Browse Icons..."

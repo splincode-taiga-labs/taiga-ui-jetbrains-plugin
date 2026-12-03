@@ -30,7 +30,7 @@ Reads are local. Use `--version 4` or `--version 5` to browse the full versioned
 
 ## Install Agent Skills
 
-Copy the complete `taiga-ui`, `taiga-ui-migration` and `taiga-ui-doctor` directories from the CLI ZIP or [repository](../skills). In WebStorm use **Settings → Tools → Taiga UI → Export Agent Skills**.
+Copy the desired skill directories (`taiga-ui`, `taiga-ui-migration`, `taiga-ui-doctor`, or `taiga-ui-review`) from the CLI ZIP or [repository](../skills). In WebStorm use **Settings → Tools → Taiga UI → Export Agent Skills**.
 
 - Codex reads project skills in `.agents/skills/`. [Codex skills](https://developers.openai.com/codex/skills/)
 - Claude Code reads project skills in `.claude/skills/`. [Claude Code skills](https://code.claude.com/docs/en/skills)
@@ -38,6 +38,12 @@ Copy the complete `taiga-ui`, `taiga-ui-migration` and `taiga-ui-doctor` directo
 - Other compatible clients can use the same directories. [Agent Skills specification](https://agentskills.io/specification)
 
 For IDE integration, [enable WebStorm MCP](user-guide.md#connect-codex-or-claude-code). Set `compact: true` on `taiga_ui_search_api` when section IDs and packages suffice. Use the IDE for PSI analysis, effective styles, and approved mutations.
+
+### Review Angular and Taiga UI changes
+
+In WebStorm, select **Tools → Taiga UI: Copy Review Prompt** or search for the action in **Find Action**. Paste the prompt into an AI agent opened in the same repository. The clipboard contains the review instructions. The agent reads the diff in its own workspace.
+
+With `taiga-ui-review` installed, ask your agent to use it and specify a diff, commit, or PR. The workflow defaults to staged and unstaged tracked changes. It checks each affected app's installed API and reports findings with file locations and any verification gaps. It uses local declarations when the CLI or MCP is unavailable.
 
 To use instructions without installing skills, add this snippet to the project `AGENTS.md` or `CLAUDE.md` with its owner's approval.
 

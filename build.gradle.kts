@@ -85,6 +85,9 @@ val agentSkillsZip =
 
 tasks.processResources {
     from(agentSkillsZip)
+    from("skills/taiga-ui-review/SKILL.md") {
+        into("agent-skills/taiga-ui-review")
+    }
 }
 
 ktlint {
