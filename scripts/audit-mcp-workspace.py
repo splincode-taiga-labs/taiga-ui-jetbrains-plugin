@@ -92,19 +92,32 @@ def verdict(name, result, version):
     return ("PASS", "checked") if checks[name]() else ("FAIL", "unexpected_result")
 
 
-def audit(session, cases, expected_version):
+def audit(session, cases, expected_version, exposure="any", assert_no_plugin_requests=False):
     info = session.initialize()
     tools = session.list_tools()
     exposed = {name[len(PREFIX):] for name in tools if name.startswith(PREFIX)}
-    expected = set(cases) | MUTATIONS
+    expected = set(cases) | (set() if exposure == "read-only" else MUTATIONS)
     report = {
         "status": "incomplete",
         "serverInfo": info.get("serverInfo"),
+        "expectedExposure": exposure,
+        "requireZeroNetworkRequests": assert_no_plugin_requests,
         "exposed": sorted(exposed),
         "missing": sorted(expected - exposed),
         "unexpected": sorted(exposed - expected),
         "tools": {},
     }
+    if exposure != "any" and (report["missing"] or report["unexpected"]):
+        report["status"] = "failed"
+        report["reason"] = "descriptor_set_mismatch"
+        return report
+    if exposure != "any" and any(
+        not isinstance(tools[PREFIX + name].get("inputSchema"), dict) for name in expected
+    ):
+        report["status"] = "failed"
+        report["reason"] = "descriptor_schema_missing"
+        return report
+
     source = cases["inspect_project"]["source"]
     if "inspect_project" not in exposed:
         report["reason"] = "inspect_project_missing"
@@ -129,6 +142,10 @@ def audit(session, cases, expected_version):
 
     report["installedVersion"] = version
     report["networkRequestsBefore"] = before
+    if assert_no_plugin_requests and any(before.values()):
+        report["status"] = "failed"
+        report["reason"] = "nonzero_startup_network_requests"
+        return report
     report["tools"]["inspect_project"] = {"status": "PASS", "reason": "offline_policy_and_counters_checked"}
     for name, args in cases.items():
         if name == "inspect_project":
@@ -150,6 +167,7 @@ def audit(session, cases, expected_version):
         after = read_counters(final)
         report["networkRequestsAfter"] = after
         report["networkRequestsUnchanged"] = before == after
+        report["networkRequestsZeroSinceStartup"] = not any(before.values()) and not any(after.values())
         if final.get("networkPolicy") != "OFFLINE_ONLY" or final.get("version") != version or before != after:
             report["status"] = "failed"
             report["reason"] = "policy_version_or_counters_changed"
@@ -184,13 +202,17 @@ def main():
     parser.add_argument("--line", required=True, type=int)
     parser.add_argument("--column", required=True, type=int)
     parser.add_argument("--expected-version", required=True)
+    parser.add_argument("--exposure", choices=["any", "full", "read-only"], default="any",
+                        help="Require the exact full or read-only descriptor set, or allow partial discovery")
+    parser.add_argument("--assert-no-plugin-requests", action="store_true",
+                        help="Require zero instrumented plugin HTTP dispatches since IDE startup")
     args = parser.parse_args()
     if args.line < 1 or args.column < 1:
         parser.error("Use 1-based line and UTF-16 column.")
     try:
         with connect(args.endpoint, transport=args.transport) as session:
             cases = probes(args.source, args.stylesheet, args.directory, args.line, args.column, args.migration_directory)
-            result = audit(session, cases, args.expected_version)
+            result = audit(session, cases, args.expected_version, args.exposure, args.assert_no_plugin_requests)
         result["transport"] = args.transport
         print(json.dumps(result, indent=2))
         return {"passed": 0, "failed": 1, "incomplete": 2}[result["status"]]

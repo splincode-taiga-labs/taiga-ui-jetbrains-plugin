@@ -65,9 +65,15 @@ the app directory. The audit checks all 19 read-only tool types, records unexpos
 and never invokes the five mutation tools. The report contains statuses rather than returned source or migration data.
 Exit 0 means all read-only probes passed; exit 1 means a failed check or protocol error; exit 2 means incomplete.
 A missing saved Nx plan or uncached icon/release data can prevent a complete pass.
+Use `--exposure full` to require all 24 descriptors, or `--exposure read-only` to require exactly the
+19 read-only descriptors and reject visible mutation tools. Both modes also require input schemas and reject
+unexpected Taiga descriptors before invoking any tool. The default `--exposure any` permits partial discovery.
 
 The audit requires valid request counters and compares them before and after the run. A nonzero unchanged baseline
-is valid for a warm cache. It does not prove cold-start isolation or validate an external client's authorization
+is valid for a warm cache. For a fresh IDE process in Offline only mode, add `--assert-no-plugin-requests` to
+reject any nonzero baseline and require zero instrumented dispatches throughout the audit. The JSON report
+separates `networkRequestsUnchanged` from `networkRequestsZeroSinceStartup`.
+Zero counters alone do not prove cold-start cache provenance, network isolation or an external client's authorization
 or routing. Use only the IDE's authorized local connection; run gateway-specific checks through that gateway.
 
 ## Interactive checks on a disposable workspace
