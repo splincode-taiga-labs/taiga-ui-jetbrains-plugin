@@ -24,8 +24,8 @@ class TaigaCopyReviewPromptActionTest : BasePlatformTestCase() {
             assertTrue(event.presentation.isEnabled)
             action.actionPerformed(event)
 
-            val copied = clipboard.getContents(DataFlavor.stringFlavor)
-            assertTrue(copied.orEmpty().startsWith("# Review Angular and Taiga UI changes"))
+            val copied = requireNotNull(clipboard.getContents<String>(DataFlavor.stringFlavor))
+            assertTrue(copied.startsWith("# Review Angular and Taiga UI changes"))
             assertEquals(exportedSkill().replace("\r\n", "\n").substringAfter("\n---\n").trim(), copied)
         } finally {
             clipboard.setContents(original ?: StringSelection(""))
