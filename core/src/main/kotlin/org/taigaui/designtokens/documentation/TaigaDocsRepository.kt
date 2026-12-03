@@ -25,11 +25,12 @@ internal data class TaigaDocsLoadResult(
     val index: TaigaDocsIndex,
     val origin: TaigaDocsLoadOrigin,
     val refreshRecommended: Boolean = false,
+    val persisted: Boolean = false,
 )
 
 internal class TaigaDocsRepository(
     private val fetcher: TaigaDocsFetcher = HttpTaigaDocsFetcher(),
-    private val cache: TaigaDocsCache = TaigaDocsCache(),
+    private val cache: TaigaDocsCache,
     private val parser: TaigaDocsParser = TaigaDocsParser(),
     private val network: TaigaNetworkAccess = TaigaNetworkAccess { TaigaNetworkMode.ONLINE },
     private val bundled: (TaigaDocsSource) -> TaigaDocsLoadResult? = { null },
@@ -63,18 +64,19 @@ internal class TaigaDocsRepository(
         source: TaigaDocsSource,
         explicit: Boolean = false,
     ): TaigaDocsLoadResult? {
-        val content = network.request(explicit) { fetcher.fetch(source) }?.takeIf(String::isNotBlank)
+        val content =
+            network
+                .request(explicit) { fetcher.fetch(source) }
+                ?.takeIf { it.isNotBlank() && it.toByteArray(StandardCharsets.UTF_8).size <= TAIGA_DOCS_MAX_BYTES }
         val provenance = TaigaDocsProvenance(TaigaDocsLoadOrigin.REMOTE, retrievedAt = Instant.now())
         val index = content?.let { parser.parse(source, it, provenance) }
-
-        if (content != null && index != null) {
-            cache.write(source, content)
-        }
+        val persisted = content != null && index != null && cache.write(source, content)
 
         return index?.let {
             TaigaDocsLoadResult(
                 index = it,
                 origin = TaigaDocsLoadOrigin.REMOTE,
+                persisted = persisted,
             )
         }
     }

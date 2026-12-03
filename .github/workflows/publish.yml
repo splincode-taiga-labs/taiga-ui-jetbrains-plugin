@@ -127,6 +127,12 @@ jobs:
             - name: Verify packaged plugin icons
               run: bash scripts/verify-plugin-icons.sh
 
+            - name: Build standalone CLI
+              if: hashFiles('cli/settings.gradle.kts') != ''
+              run: >-
+                  ./gradlew -p cli check distZip
+                  -PpluginVersion=${{ steps.release.outputs.version }}
+
             - name: Sign and verify release candidate
               env:
                   CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
@@ -146,7 +152,9 @@ jobs:
               uses: actions/upload-artifact@v7
               with:
                   name: plugin-release-${{ steps.release.outputs.version }}
-                  path: build/distributions/*.zip
+                  path: |
+                      build/distributions/*.zip
+                      cli/build/distributions/*.zip
                   if-no-files-found: warn
 
             - name: Publish to JetBrains Marketplace
@@ -173,6 +181,15 @@ jobs:
                   if [[ ! -f "${artifacts[0]}" ]]; then
                       echo "::error::Signed release artifact was not found"
                       exit 1
+                  fi
+
+                  if [[ -f cli/settings.gradle.kts ]]; then
+                      cli="cli/build/distributions/taiga-${TAG#v}.zip"
+                      if [[ ! -f "${cli}" ]]; then
+                          echo "::error::Standalone CLI distribution was not found"
+                          exit 1
+                      fi
+                      artifacts+=("${cli}")
                   fi
 
                   gh release upload "${TAG}" "${artifacts[@]}" --clobber

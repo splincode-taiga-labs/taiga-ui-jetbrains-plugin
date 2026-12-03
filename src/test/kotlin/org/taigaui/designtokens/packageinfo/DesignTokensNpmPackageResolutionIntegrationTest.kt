@@ -1,5 +1,6 @@
 package org.taigaui.designtokens.packageinfo
 
+import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.taigaui.designtokens.index.DesignTokenContext
 import org.taigaui.designtokens.index.DesignTokenIndex
@@ -19,6 +20,7 @@ class DesignTokensNpmPackageResolutionIntegrationTest : BasePlatformTestCase() {
         super.setUp()
         fixture = InstalledDesignTokensPackageFixture()
         packageInfo = fixture.resolve()
+        VfsRootAccess.allowRootAccess(testRootDisposable, packageInfo.realRoot.toString())
         scanner =
             DesignTokensPackageScanner(
                 sourceExtractor = PsiDesignTokenSourceExtractor(project),

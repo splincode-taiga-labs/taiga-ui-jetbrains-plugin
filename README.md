@@ -1,9 +1,11 @@
 # Taiga xUI Community
 
+Offline-first developer intelligence for Taiga UI and AI agents.
+
 <!-- marketplace-description:start -->
 <p><strong>Taiga UI tooling for WebStorm.</strong> See resolved colors for design tokens, preview <code>@tui.*</code> icons, and browse Angular API cards as you code.</p>
 <p>Replace hard-coded colors with tokens, get rem-to-px hints and event completion, and check package versions with Project Doctor. Run Angular or Nx migrations from the project menu.</p>
-<p>Through WebStorm MCP, Codex and Claude Code get examples and verified imports for the Taiga UI version installed in your app. Offline documentation is bundled for v4 and v5. <a href="https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin#mcp-tools-for-coding-agents">MCP quick start</a></p>
+<p>Get version-matched Taiga UI 4 and 5 APIs and examples through the IDE, MCP or the standalone CLI. Export portable Agent Skills from Settings → Tools → Taiga UI. <a href="https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/blob/main/docs/agent-integration.md">CLI and agent setup</a></p>
 <p>An independent community project, not affiliated with or endorsed by Taiga UI, Pineopticone, or T-Bank.</p>
 <!-- marketplace-description:end -->
 
@@ -38,39 +40,12 @@
 
 </details>
 
-## MCP tools for coding agents
-
-[Connect Codex or Claude Code](docs/user-guide.md#connect-codex-or-claude-code) to WebStorm MCP, then install the [optional Agent Skill](skills/taiga-ui-webstorm-mcp/SKILL.md) from your Angular project:
+## CLI, MCP and Agent Skills
 
 ```bash
-npx skills add splincode-taiga-labs/taiga-ui-jetbrains-plugin
+taiga --offline --project apps/payments search input-number
 ```
 
-The skill guides API lookup, design-system review and migrations. Installation requires access to npm and GitHub;
-for restricted networks, copy the skill into your client's skill directory using an approved local source.
+Use the versioned catalogs through the WebStorm API browser, CLI or MCP. Install portable skills for Codex, Claude Code, JetBrains Air and compatible agents. [Installation and examples](docs/agent-integration.md)
 
-Ask your agent:
-
-> Add a Taiga UI Save button with a loading state.
-
-Alternatively, save this rule in your Angular repo's `AGENTS.md` or `CLAUDE.md` instead of installing the skill.
-
-```markdown
-For Taiga UI changes, use WebStorm MCP with a TypeScript file from the target app.
-Get version-matched examples, check verified imports and installed bindings, and run the Angular template check.
-```
-
-For both clients, keep the rule in `AGENTS.md` and add `@AGENTS.md` to `CLAUDE.md`.
-
-```mermaid
-flowchart TD
-    Agent["Codex or Claude Code"] --> MCP["WebStorm MCP · target app file"]
-    MCP --> V4["Taiga UI 4 · TuiButton"]
-    MCP --> V5["Taiga UI 5 · TuiButton and TuiButtonX"]
-```
-
-**Offline:** bundled v4/v5 documentation, installed declarations, local tokens and previously cached CDN icon names.
-Use Offline only in plugin settings to block plugin-owned external requests; the AI client has its own connectivity.
-See the [acceptance guide](docs/mcp-acceptance.md) to verify a connected IDE.
-
-WebStorm **2025.3–2026.3.x** · [Configuration](docs/user-guide.md#settings) · [Development](docs/ARCHITECTURE.md)
+WebStorm **2025.3–2026.3.x** · [Settings](docs/user-guide.md#settings) · [Architecture](docs/ARCHITECTURE.md)

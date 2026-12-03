@@ -11,7 +11,6 @@ import java.util.zip.GZIPInputStream
 
 internal object TaigaBundledDocs {
     private const val ROOT = "/taiga-docs"
-    private const val MAX_BYTES = 4 * 1024 * 1024
     private val manifest =
         read {
             resource("manifest.properties")?.use { stream ->
@@ -29,10 +28,10 @@ internal object TaigaBundledDocs {
             val expectedHash = metadata.getProperty("${source.cacheKey}.sha256") ?: return@read null
             val content =
                 resource("${source.cacheKey}.txt.gz")?.use { compressed ->
-                    GZIPInputStream(compressed).use { it.readNBytes(MAX_BYTES + 1) }
+                    GZIPInputStream(compressed).use { it.readNBytes(TAIGA_DOCS_MAX_BYTES + 1) }
                 } ?: return@read null
 
-            if (content.size > MAX_BYTES || sha256(content) != expectedHash) {
+            if (content.size > TAIGA_DOCS_MAX_BYTES || sha256(content) != expectedHash) {
                 return@read null
             }
 

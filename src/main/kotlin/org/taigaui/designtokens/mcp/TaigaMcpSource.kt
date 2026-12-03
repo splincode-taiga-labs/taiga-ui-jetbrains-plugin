@@ -11,10 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import org.taigaui.designtokens.project.isSelectableProjectDirectory
 import java.io.IOException
 import java.nio.file.InvalidPathException
@@ -69,19 +66,6 @@ internal suspend fun Project.taigaMcpSource(source: String): VirtualFile {
 
 internal fun JsonObject.toMcpResult(): McpToolCallResult = McpToolCallResult.text(toString(), this)
 
-internal fun Iterable<String>.jsonStrings(): JsonArray = jsonArray(::JsonPrimitive)
-
-internal fun <T> Iterable<T>.jsonArray(transform: (T) -> JsonElement): JsonArray = JsonArray(map(transform))
-
 internal const val TAIGA_SOURCE =
     "Project-relative file or directory. Use '.' for the root or a source file in the desired monorepo app."
 internal const val TAIGA_SEARCH_LIMIT = "Maximum number of matches. Defaults to 20 and must be between 1 and 50."
-
-internal fun <T> List<T>.limitedJson(
-    limit: Int,
-    transform: (T) -> JsonElement,
-): JsonArray {
-    check(limit in 1..50) { "The result limit must be between 1 and 50." }
-
-    return take(limit).jsonArray(transform)
-}

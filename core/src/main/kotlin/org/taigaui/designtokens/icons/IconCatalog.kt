@@ -70,7 +70,7 @@ internal class IconCatalogLoader(
     constructor(remoteFetcher: IconCatalogFetcher = TbankIconCatalogFetcher()) :
         this(defaultIconCatalogSources(remoteFetcher))
 
-    constructor(network: TaigaNetworkAccess) :
+    constructor(network: TaigaNetworkAccess, cache: CdnIconCatalogCache) :
         this(
             listOf(
                 TdsIconCatalogSource(),
@@ -78,6 +78,7 @@ internal class IconCatalogLoader(
                     CdnIconCatalogRepository(
                         network,
                         TbankIconCatalogFetcher(network),
+                        cache,
                         explicitFetcher = TbankIconCatalogFetcher(network, explicit = true),
                     ),
                 ),
@@ -192,7 +193,9 @@ internal object TbankIconCatalogParser {
     private fun normalizeSegment(value: String): String? =
         value
             .trim()
-            .takeIf { segment -> segment.isNotEmpty() && segment.all(Char::isIconNameCharacter) }
+            .takeIf { segment ->
+                segment.isNotEmpty() && segment != "." && segment != ".." && segment.all(Char::isIconNameCharacter)
+            }
 
     private val ICONS_OBJECT =
         Regex(
@@ -207,7 +210,7 @@ internal object TbankIconCatalogParser {
     private val ICON_NAME = Regex("\\\"([^\\\"]+)\\\"")
 }
 
-private class TbankIconCatalogFetcher(
+internal class TbankIconCatalogFetcher(
     private val network: TaigaNetworkAccess? = null,
     private val explicit: Boolean = false,
 ) : IconCatalogFetcher {
@@ -280,3 +283,5 @@ internal fun IconSvgSource.candidateUris(): List<URI> {
                 .map { baseUrl -> URI.create("$baseUrl$relativePath") }
     }
 }
+
+internal fun Char.isIconNameCharacter(): Boolean = isLetterOrDigit() || this == '-' || this == '_' || this == '.'

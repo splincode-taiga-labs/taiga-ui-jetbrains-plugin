@@ -24,12 +24,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.taigaui.designtokens.completion.FolderColorReplacement
+import org.taigaui.designtokens.core.jsonStrings
 import org.taigaui.designtokens.documentation.TaigaDocsCache
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocsSources
 import org.taigaui.designtokens.migration.TaigaMigrationRunner
 import org.taigaui.designtokens.releases.TaigaReleaseFeed
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.Callable
@@ -266,7 +268,7 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         PsiTestUtil.addContentRoot(module, root)
         writeApp(root.toNioPath(), "5.34.1", "search")
         val source = requireNotNull(TaigaDocsSources.forMajor(5))
-        val cache = TaigaDocsCache()
+        val cache = TaigaDocsCache(taigaIdeCacheRoot().resolve("documentation"))
         val original = cache.read(source)
         val service = project.service<TaigaDocsService>()
 

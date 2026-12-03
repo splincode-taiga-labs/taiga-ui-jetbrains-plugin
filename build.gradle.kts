@@ -62,6 +62,29 @@ java {
 
 kotlin {
     jvmToolchain(21)
+    sourceSets.main {
+        kotlin.srcDir("core/src/main/kotlin")
+    }
+    sourceSets.test {
+        kotlin.srcDirs("cli/src/main/kotlin", "cli/src/test/kotlin")
+    }
+}
+
+sourceSets.main {
+    resources.srcDir("core/src/main/resources")
+}
+
+val agentSkillsZip =
+    tasks.register<Zip>("agentSkillsZip") {
+        archiveFileName.set("taiga-agent-skills.zip")
+        destinationDirectory.set(layout.buildDirectory.dir("generated/agent-skills"))
+        isPreserveFileTimestamps = false
+        isReproducibleFileOrder = true
+        from("skills")
+    }
+
+tasks.processResources {
+    from(agentSkillsZip)
 }
 
 ktlint {

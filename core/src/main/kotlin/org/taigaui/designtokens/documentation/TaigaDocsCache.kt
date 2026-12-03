@@ -1,11 +1,9 @@
 package org.taigaui.designtokens.documentation
 
-import com.intellij.openapi.application.PathManager
+import org.taigaui.designtokens.core.replaceCatalogAtomically
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.Duration
 import java.time.Instant
@@ -17,13 +15,8 @@ internal enum class TaigaDocsCacheStatus {
 }
 
 internal class TaigaDocsCache(
-    private val cacheRoot: Path =
-        Path.of(
-            PathManager.getSystemPath(),
-            "taiga-ui-companion",
-            "documentation",
-        ),
-    private val moveFile: (Path, Path, Boolean) -> Path = ::moveTaigaDocsCacheFile,
+    private val cacheRoot: Path,
+    private val moveFile: (Path, Path) -> Path = ::replaceCatalogAtomically,
 ) {
     fun hasContent(source: TaigaDocsSource): Boolean =
         runCatching {
@@ -38,8 +31,12 @@ internal class TaigaDocsCache(
         return runCatching {
             path
                 .takeIf(Files::isRegularFile)
-                ?.let { file -> Files.readString(file, StandardCharsets.UTF_8) }
-                ?.takeIf(String::isNotBlank)
+                ?.let { file ->
+                    Files.newInputStream(file).use { stream ->
+                        val bytes = stream.readNBytes(TAIGA_DOCS_MAX_BYTES + 1)
+                        bytes.takeIf { it.size <= TAIGA_DOCS_MAX_BYTES }?.let { String(it, StandardCharsets.UTF_8) }
+                    }
+                }?.takeIf(String::isNotBlank)
         }.getOrNull()
     }
 
@@ -47,7 +44,7 @@ internal class TaigaDocsCache(
         source: TaigaDocsSource,
         content: String,
     ): Boolean {
-        if (content.isBlank()) {
+        if (content.isBlank() || content.toByteArray(StandardCharsets.UTF_8).size > TAIGA_DOCS_MAX_BYTES) {
             return false
         }
 
@@ -58,7 +55,7 @@ internal class TaigaDocsCache(
 
             try {
                 Files.writeString(temporary, content, StandardCharsets.UTF_8)
-                moveIntoPlace(temporary, target)
+                moveFile(temporary, target)
             } finally {
                 Files.deleteIfExists(temporary)
             }
@@ -78,31 +75,6 @@ internal class TaigaDocsCache(
         runCatching { Files.deleteIfExists(cacheFile(source)) }.getOrDefault(false)
 
     private fun cacheFile(source: TaigaDocsSource): Path = cacheRoot.resolve("${source.cacheKey}-llms-full.txt")
-
-    private fun moveIntoPlace(
-        source: Path,
-        target: Path,
-    ) {
-        try {
-            moveFile(source, target, true)
-        } catch (_: AtomicMoveNotSupportedException) {
-            moveFile(source, target, false)
-        }
-    }
 }
 
-internal fun moveTaigaDocsCacheFile(
-    source: Path,
-    target: Path,
-    atomic: Boolean,
-): Path =
-    if (atomic) {
-        Files.move(
-            source,
-            target,
-            StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING,
-        )
-    } else {
-        Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
-    }
+internal const val TAIGA_DOCS_MAX_BYTES = 4 * 1024 * 1024

@@ -12,7 +12,7 @@ import re
 from urllib.request import urlopen
 
 MAX_BYTES = 4 * 1024 * 1024
-ROOT = Path(__file__).resolve().parents[1] / "src/main/resources/taiga-docs"
+ROOT = Path(__file__).resolve().parents[1] / "core/src/main/resources/taiga-docs"
 UPSTREAM = "https://raw.githubusercontent.com/taiga-family/taiga-ui"
 
 

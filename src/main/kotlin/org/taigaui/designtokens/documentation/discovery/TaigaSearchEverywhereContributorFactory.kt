@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.future.future
+import org.taigaui.designtokens.documentation.discovery.loadTaigaApiCatalog
 import java.nio.file.Path
 import javax.swing.JList
 import javax.swing.ListCellRenderer
@@ -37,7 +38,7 @@ private class TaigaSearchEverywhereContributor(
     source: Path?,
 ) : WeightedSearchEverywhereContributor<TaigaApiEntry> {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val catalog = scope.future { source?.let { TaigaApiCatalog.load(project, it) } }
+    private val catalog = scope.future { source?.let { loadTaigaApiCatalog(project, it) } }
 
     override fun getSearchProviderId(): String = "TaigaApiSearch"
 

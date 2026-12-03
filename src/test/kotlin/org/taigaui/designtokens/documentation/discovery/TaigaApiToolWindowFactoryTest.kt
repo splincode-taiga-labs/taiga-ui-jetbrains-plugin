@@ -21,6 +21,7 @@ import com.intellij.util.ui.UIUtil
 import org.taigaui.designtokens.documentation.TaigaDocsCache
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocsSources
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import java.awt.Component
 import java.awt.Container
 import java.awt.event.ActionEvent
@@ -73,7 +74,7 @@ class TaigaApiToolWindowFactoryTest : BasePlatformTestCase() {
     }
 
     fun testSearchSelectsMatchingEntryAndClearsDetailsForNoMatches() {
-        val cache = TaigaDocsCache()
+        val cache = TaigaDocsCache(taigaIdeCacheRoot().resolve("documentation"))
         val source = requireNotNull(TaigaDocsSources.forMajor(5))
         val previousContent = cache.read(source)
         val docs = project.service<TaigaDocsService>()

@@ -18,6 +18,7 @@ import org.taigaui.designtokens.cache.CoalescingRefreshCallbacks
 import org.taigaui.designtokens.cache.RefreshCallback
 import org.taigaui.designtokens.diagnostics.PerformanceDiagnostics
 import org.taigaui.designtokens.diagnostics.PerformanceMetric
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import org.taigaui.designtokens.settings.taigaNetworkAccess
 import java.nio.file.Path
 
@@ -27,7 +28,7 @@ internal class IconCompletionService(
     private val coroutineScope: CoroutineScope,
 ) {
     private val network = taigaNetworkAccess()
-    private val loader = IconCatalogLoader(network)
+    private val loader = IconCatalogLoader(network, CdnIconCatalogCache(taigaIdeCacheRoot().resolve("icons")))
     private val cache = IconCatalogCache()
     private val lock = Any()
     private val pendingWarmups = mutableMapOf<Path, PendingWarmup>()

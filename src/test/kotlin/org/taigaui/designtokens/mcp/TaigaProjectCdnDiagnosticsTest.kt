@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.icons.CdnIconCatalogCache
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -49,7 +50,7 @@ class TaigaProjectCdnDiagnosticsTest : TaigaMcpTestCase() {
 
             val fetchedAt = Instant.parse("2026-01-01T00:00:00Z")
             val content = """{"icons":{"fancy/medium":["info-circle","search"]}}"""
-            assertNotNull(CdnIconCatalogCache().write(content, fetchedAt))
+            assertNotNull(CdnIconCatalogCache(taigaIdeCacheRoot().resolve("icons")).write(content, fetchedAt))
             val stale = inspect.callInProject(args).successData()
             val staleCache = requireNotNull(stale["sources"]?.jsonObject?.get("cdnIconCache")).jsonObject
             assertEquals("stale", staleCache["freshness"]?.jsonPrimitive?.content)

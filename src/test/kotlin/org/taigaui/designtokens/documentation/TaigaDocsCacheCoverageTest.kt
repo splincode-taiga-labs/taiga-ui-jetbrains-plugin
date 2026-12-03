@@ -9,7 +9,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 class TaigaDocsCacheCoverageTest {
     @get:Rule
@@ -47,37 +46,19 @@ class TaigaDocsCacheCoverageTest {
     }
 
     @Test
-    fun `falls back to replace move when atomic move is unsupported`() {
+    fun `keeps the previous catalog when atomic replacement is unavailable`() {
         val root = temporaryFolder.newFolder("non-atomic-cache").toPath()
-        var attempts = 0
+        assertTrue(TaigaDocsCache(root).write(source, "previous"))
         val cache =
-            TaigaDocsCache(root) { sourcePath, targetPath, atomic ->
-                attempts++
-
-                if (atomic) {
-                    throw AtomicMoveNotSupportedException(
-                        sourcePath.toString(),
-                        targetPath.toString(),
-                        "not supported by test file system",
-                    )
-                }
-
-                Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING)
+            TaigaDocsCache(root) { temporary, target ->
+                throw AtomicMoveNotSupportedException(temporary.toString(), target.toString(), "unsupported")
             }
 
-        assertTrue(cache.write(source, "fallback"))
-        assertEquals(2, attempts)
-        assertEquals("fallback", cache.read(source))
-    }
-
-    @Test
-    fun `default move strategy supports a non atomic replacement`() {
-        val root = temporaryFolder.newFolder("default-non-atomic").toPath()
-        val temporary = Files.writeString(root.resolve("pending.tmp"), "payload")
-        val target = root.resolve("cached.txt")
-
-        assertEquals(target, moveTaigaDocsCacheFile(temporary, target, atomic = false))
-        assertEquals("payload", Files.readString(target))
+        assertFalse(cache.write(source, "updated"))
+        assertEquals("previous", cache.read(source))
+        Files.list(root).use { files ->
+            assertFalse(files.anyMatch { it.fileName.toString().endsWith(".tmp") })
+        }
     }
 
     @Test

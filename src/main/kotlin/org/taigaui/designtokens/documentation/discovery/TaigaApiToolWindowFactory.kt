@@ -191,7 +191,7 @@ private class TaigaApiToolWindowPanel(
 
         loadJob =
             scope.launch {
-                catalog = path?.let { TaigaApiCatalog.load(project, it, refresh) }
+                catalog = path?.let { loadTaigaApiCatalog(project, it, refresh) }
                 versionLabel.text = catalog?.let { "Taiga UI ${it.version}" }.orEmpty()
 
                 if (catalog == null) {

@@ -4,7 +4,7 @@ Release automation is tracked by [#53](https://github.com/splincode-taiga-labs/t
 
 Publishing is supported through two entry points:
 
-- **Recommended:** publish a GitHub Release with an existing `vX.Y.Z` tag. The `Publish to JetBrains Marketplace` workflow automatically checks out that tag, builds, verifies, signs, and publishes the plugin, then attaches the signed ZIP to the GitHub Release.
+- **Recommended:** publish a GitHub Release with an existing `vX.Y.Z` tag. The `Publish to JetBrains Marketplace` workflow automatically checks out that tag, builds, verifies, signs, and publishes the plugin, then attaches the signed plugin ZIP and the standalone CLI ZIP for tags that contain the CLI.
 - **Legacy/manual:** run **Actions → Release → Run workflow** on `main`. This workflow generates changelog/release notes, commits and tags the release, verifies and publishes the plugin, and creates the GitHub Release with a signed ZIP.
 
 Pull requests and ordinary pushes never publish. GitHub Releases created using the manual workflow's `GITHUB_TOKEN` do not trigger a second publication workflow, per GitHub Actions event rules.
@@ -68,7 +68,7 @@ The `release: published` event triggers [`publish.yml`](../.github/workflows/pub
 - checks out the release tag, not the current `main` HEAD;
 - verifies that the tagged commit belongs to `main`;
 - runs tests, Plugin Verifier, plugin packaging/icon checks, and signature verification;
-- publishes with `publishPlugin`, then attaches the signed ZIP to the GitHub Release.
+- publishes with `publishPlugin`, then attaches the signed plugin ZIP and the standalone CLI ZIP for tags that contain the CLI.
 
 The GitHub Release type selects the JetBrains Marketplace channel automatically:
 

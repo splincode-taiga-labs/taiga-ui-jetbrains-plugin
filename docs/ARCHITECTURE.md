@@ -72,6 +72,14 @@ flowchart LR
     DocsIndex --> DocsDiskCache
 ```
 
+## Shared developer intelligence
+
+The plugin and standalone CLI compile the same sources under `core/src/main/kotlin` and ship the same
+versioned documentation from `core/src/main/resources`. Package discovery, API matching, catalog storage,
+icon catalogs and migration inspection run with JVM dependencies. IDE adapters provide the cache path,
+active source, PSI and write confirmations. CLI reads use local data and refresh on explicit request.
+See [ADR 001](adr/001-developer-intelligence.md) and the [implementation status](developer-intelligence-plan.md).
+
 ## Project Doctor
 
 The **Doctor** tab loads an on-demand package report for the active file, with the IDE project root as the fallback.

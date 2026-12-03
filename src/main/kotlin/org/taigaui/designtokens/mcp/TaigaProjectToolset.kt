@@ -8,18 +8,19 @@ import com.intellij.openapi.components.service
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
+import org.taigaui.designtokens.core.iconSearchResult
+import org.taigaui.designtokens.core.inspectProjectResult
+import org.taigaui.designtokens.core.jsonArray
 import org.taigaui.designtokens.diagnostics.TaigaDoctorMode
-import org.taigaui.designtokens.diagnostics.TaigaDoctorPackage
 import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
 import org.taigaui.designtokens.diagnostics.collectTaigaDoctorFindings
 import org.taigaui.designtokens.documentation.TaigaDocsService
-import org.taigaui.designtokens.icons.IconBrowserSnippet
+import org.taigaui.designtokens.icons.CdnIconCatalogCache
 import org.taigaui.designtokens.icons.IconCompletionService
-import org.taigaui.designtokens.icons.filterIconNames
 import org.taigaui.designtokens.releases.TaigaReleaseFeed
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import org.taigaui.designtokens.units.RemUnitConverter
 
 @Suppress("FunctionName", "unused")
@@ -33,48 +34,9 @@ class TaigaProjectToolset : McpToolset {
     ): McpToolCallResult =
         taigaSourceResult(source) { project, file ->
             val docs = project.service<TaigaDocsService>()
-            val report = TaigaProjectDoctor().inspectWithSources(file.toNioPath(), docs::cacheStatusFor)
-            val sources = report.sources
-
-            buildJsonObject {
-                put("networkPolicy", service<TaigaDesignTokensSettings>().networkMode.name)
-                put(
-                    "networkRequests",
-                    buildJsonObject {
-                        NetworkRequestDiagnostics.snapshot().forEach { (kind, count) -> put(kind.key, count) }
-                    },
-                )
-                put("version", report.reference?.version)
-                put("versionSource", report.reference?.name)
-                put("packages", report.packages.jsonArray(::packageInfo))
-                if (sources != null) {
-                    put(
-                        "sources",
-                        buildJsonObject {
-                            put("designTokens", sources.designTokens.jsonStrings())
-                            put("icons", sources.icons)
-                            sources.cdnIconCache?.let { cache ->
-                                put(
-                                    "cdnIconCache",
-                                    buildJsonObject {
-                                        put("freshness", cache.freshness)
-                                        val count =
-                                            cache.snapshot
-                                                ?.catalog
-                                                ?.names
-                                                ?.size ?: 0
-                                        put("count", count)
-                                        put("fetchedAt", cache.snapshot?.fetchedAt?.toString())
-                                    },
-                                )
-                            }
-                            put("documentation", sources.documentation?.cacheStatus?.name)
-                            put("documentationMajor", sources.documentation?.source?.majorVersion)
-                            put("bundledDocumentation", sources.documentation?.bundledAvailable)
-                        },
-                    )
-                }
-            }
+            val doctor = TaigaProjectDoctor(cdnIconCache = CdnIconCatalogCache(taigaIdeCacheRoot().resolve("icons")))
+            val report = doctor.inspectWithSources(file.toNioPath(), docs::cacheStatusFor)
+            inspectProjectResult(report, service<TaigaDesignTokensSettings>().networkMode)
         }
 
     @McpTool
@@ -158,23 +120,7 @@ class TaigaProjectToolset : McpToolset {
     ): McpToolCallResult =
         taigaSourceResult(source) { project, file ->
             val catalog = project.service<IconCompletionService>().loadNow(file.toNioPath())
-            val icons = filterIconNames(catalog, query)
-
-            buildJsonObject {
-                put("total", icons.size)
-                put("status", if (catalog.isEmpty()) "unavailable" else "available")
-                put("networkPolicy", service<TaigaDesignTokensSettings>().networkMode.name)
-                put(
-                    "matches",
-                    icons.limitedJson(limit) { name ->
-                        buildJsonObject {
-                            put("name", name)
-                            put("element", IconBrowserSnippet.ELEMENT.render(name))
-                            put("iconStart", IconBrowserSnippet.ICON_START.render(name))
-                        }
-                    },
-                )
-            }
+            iconSearchResult(catalog, query, limit, service<TaigaDesignTokensSettings>().networkMode)
         }
 
     @McpTool
@@ -194,12 +140,5 @@ class TaigaProjectToolset : McpToolset {
         }.toMcpResult()
     }
 }
-
-private fun packageInfo(value: TaigaDoctorPackage) =
-    buildJsonObject {
-        put("name", value.name)
-        put("version", value.version)
-        put("expectedVersion", value.expectedVersion)
-    }
 
 private val DECIMAL = Regex("""[+-]?(?:\d+(?:\.\d*)?|\.\d+)""")

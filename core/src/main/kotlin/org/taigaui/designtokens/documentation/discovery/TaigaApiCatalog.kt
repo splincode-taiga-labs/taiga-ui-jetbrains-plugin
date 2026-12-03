@@ -1,16 +1,7 @@
 package org.taigaui.designtokens.documentation.discovery
 
-import com.intellij.openapi.components.service
-import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.VirtualFile
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.taigaui.designtokens.documentation.TaigaDocKind
-import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocsSnapshot
 import org.taigaui.designtokens.documentation.TaigaEntityDoc
-import java.nio.file.Path
 import java.util.Locale
 
 internal data class TaigaApiEntry(
@@ -95,42 +86,9 @@ internal class TaigaApiCatalog(
             query.length >= MIN_FUZZY_LENGTH && entry.identifierKeys.any { it.containsInOrder(query) } -> 30
             else -> null
         }
-
-    companion object {
-        suspend fun load(
-            project: Project,
-            source: Path,
-            refresh: Boolean = false,
-        ): TaigaApiCatalog? =
-            withContext(Dispatchers.Default) {
-                val docs = project.service<TaigaDocsService>()
-                val snapshot = if (refresh) docs.refresh(source) else docs.snapshotFor(source)
-
-                snapshot?.let(::TaigaApiCatalog)
-            }
-    }
 }
 
-internal val TaigaDocKind.categoryLabel: String
-    get() =
-        when (this) {
-            TaigaDocKind.COMPONENT -> "Components"
-            TaigaDocKind.DIRECTIVE -> "Directives"
-            TaigaDocKind.PIPE -> "Pipes"
-            TaigaDocKind.SERVICE -> "Services"
-            TaigaDocKind.TYPE -> "Types"
-            TaigaDocKind.TOKEN -> "Tokens"
-            TaigaDocKind.UTILITY -> "Utilities"
-            TaigaDocKind.CLASS -> "Classes"
-            TaigaDocKind.UNKNOWN -> "Other"
-        }
-
 private const val EXACT_TITLE_WEIGHT = 90
-
-internal fun taigaApiSource(
-    project: Project,
-    file: VirtualFile? = FileEditorManager.getInstance(project).selectedFiles.firstOrNull(),
-): Path? = file?.takeIf { it.isInLocalFileSystem }?.path?.let(Path::of) ?: project.basePath?.let(Path::of)
 
 private fun String.searchKey(): String = lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
 
