@@ -46,6 +46,6 @@ Offline-first developer intelligence for Taiga UI and AI agents.
 taiga --offline --project apps/payments search input-number
 ```
 
-Use the versioned catalogs through the WebStorm API browser, CLI or MCP. Install portable skills for Codex, Claude Code, JetBrains Air and compatible agents. [Installation and examples](docs/agent-integration.md)
+Use the versioned catalogs through the WebStorm API browser, CLI or MCP. Install portable skills for Codex, Claude Code, JetBrains Air and compatible agents. Use **Tools → Taiga UI: Copy Review Prompt** to start a version-aware Angular code review in your agent. [Installation and examples](docs/agent-integration.md)
 
 WebStorm **2025.3–2026.3.x** · [Settings](docs/user-guide.md#settings) · [Architecture](docs/ARCHITECTURE.md)

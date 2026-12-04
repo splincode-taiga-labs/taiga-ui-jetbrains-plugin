@@ -24,7 +24,7 @@ internal fun availableTaigaCli(path: String?): Boolean {
 
 internal fun installedTaigaSkills(root: Path): List<String> {
     val directories = listOf(root.resolve(".agents/skills"), root.resolve(".claude/skills"))
-    return listOf("taiga-ui", "taiga-ui-migration", "taiga-ui-doctor").filter { name ->
+    return listOf("taiga-ui", "taiga-ui-migration", "taiga-ui-doctor", "taiga-ui-review").filter { name ->
         directories.any { Files.isRegularFile(it.resolve(name).resolve("SKILL.md")) }
     }
 }
