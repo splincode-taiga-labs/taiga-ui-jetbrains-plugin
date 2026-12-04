@@ -148,6 +148,10 @@ The IDE's Copy Review Prompt action uses the body of the same bundled `taiga-ui-
 and packaged with the CLI. The action only writes the instructions to the clipboard. Git diff selection and
 diagnostic calls run in the agent's workspace through the existing CLI, MCP, or local files.
 
+At project startup, an application-scoped job installs the WebStorm MCP skill with a pinned `npx skills` command.
+It selects only missing global Codex and Claude Code destinations and runs from the IDE system directory off the EDT.
+The existing network gate suppresses the subprocess in **Offline only** mode. Installation is attempted once per IDE session.
+
 ## Network policy
 
 **Settings | Tools | Taiga UI** controls the plugin-owned outbound requests for documentation, the T-Bank icon

@@ -47,9 +47,10 @@ If the Taiga UI tools are unavailable, say so.
 For both clients, keep the rule in `AGENTS.md` and add `@AGENTS.md` on its own line in `CLAUDE.md`.
 Then a prompt as short as **“Add a Taiga UI Save button with a loading state”** can use the same workflow.
 
-For a reusable workflow across coding agents, copy the [Taiga UI MCP Agent Skill](../skills/taiga-ui-webstorm-mcp/SKILL.md)
-into a skill directory supported by your client. This optional skill also covers design-system review and migration;
-it does not install or configure an MCP server.
+When you open a project, the plugin installs the [Taiga UI MCP Agent Skill](../skills/taiga-ui-webstorm-mcp/SKILL.md)
+globally for Codex and Claude Code in the background. Automatic installation uses `npx` from Node.js 22.20 or newer
+and needs access to npm and GitHub. Existing skill directories are preserved. **Offline only** skips this download.
+Follow the connection steps above to give your agent access to the WebStorm MCP tools.
 [Codex project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) ·
 [Claude Code project instructions](https://code.claude.com/docs/en/memory)
 
@@ -385,4 +386,4 @@ The plugin is built against WebStorm 2025.3.6 and targets Java 21 bytecode. Comp
 
 ## CLI and Agent Skills
 
-Open **Settings → Tools → Taiga UI → Documentation cache** to view or reload the active app's API catalog. Use **Export Agent Skills** to save the skill directories. The CLI works independently of WebStorm. See [installation and examples](agent-integration.md).
+Open **Settings → Tools → Taiga UI → Documentation cache** to view or reload the active app's API catalog. Use **Export Agent Skills** to move bundled skills to a machine without access to npm or GitHub. See the [standalone CLI and additional skills](agent-integration.md) for other setups.

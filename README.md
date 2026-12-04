@@ -5,7 +5,7 @@ Offline-first developer intelligence for Taiga UI and AI agents.
 <!-- marketplace-description:start -->
 <p><strong>Taiga UI tooling for WebStorm.</strong> See resolved colors for design tokens, preview <code>@tui.*</code> icons, and browse Angular API cards as you code.</p>
 <p>Replace hard-coded colors with tokens, get rem-to-px hints and event completion, and check package versions with Project Doctor. Run Angular or Nx migrations from the project menu.</p>
-<p>Get version-matched Taiga UI 4 and 5 APIs and examples through the IDE, MCP or the standalone CLI. Export portable Agent Skills from Settings → Tools → Taiga UI. <a href="https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/blob/main/docs/agent-integration.md">CLI and agent setup</a></p>
+<p>Use version-matched Taiga UI 4 and 5 APIs and examples in WebStorm. The plugin installs the Taiga UI WebStorm MCP skill for Codex and Claude Code in the background when npx is available. <a href="https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/blob/main/docs/user-guide.md#connect-codex-or-claude-code">Connect your agent</a></p>
 <p>An independent community project, not affiliated with or endorsed by Taiga UI, Pineopticone, or T-Bank.</p>
 <!-- marketplace-description:end -->
 
@@ -40,12 +40,10 @@ Offline-first developer intelligence for Taiga UI and AI agents.
 
 </details>
 
-## CLI, MCP and Agent Skills
+## Coding agents
 
-```bash
-taiga --offline --project apps/payments search input-number
-```
+The plugin installs the `taiga-ui-webstorm-mcp` skill globally for Codex and Claude Code when you open a project and WebStorm can find `npx`. [Connect your agent to WebStorm MCP](docs/user-guide.md#connect-codex-or-claude-code) to use the Taiga UI tools. Use **Tools → Taiga UI: Copy Review Prompt** to start a version-aware Angular code review.
 
-Use the versioned catalogs through the WebStorm API browser, CLI or MCP. Install portable skills for Codex, Claude Code, JetBrains Air and compatible agents. Use **Tools → Taiga UI: Copy Review Prompt** to start a version-aware Angular code review in your agent. [Installation and examples](docs/agent-integration.md)
+For standalone terminal and CI use, see the [optional CLI](docs/agent-integration.md#install-the-cli).
 
 WebStorm **2025.3–2026.3.x** · [Settings](docs/user-guide.md#settings) · [Architecture](docs/ARCHITECTURE.md)

@@ -1,8 +1,10 @@
 # Taiga UI for coding agents
 
-Select the Angular app with `--project` or MCP's `source`. Repeat for apps on different versions of Taiga UI.
+For WebStorm users, [connect Codex or Claude Code to WebStorm MCP](user-guide.md#connect-codex-or-claude-code). The plugin installs the `taiga-ui-webstorm-mcp` skill globally in the background when `npx` and network access are available.
 
 ## Install the CLI
+
+The CLI is for standalone terminal and CI use. Select the Angular app with `--project`. Repeat for apps on different versions of Taiga UI.
 
 Install Java 21. Unzip the `taiga-<version>.zip` asset from [GitHub Releases](https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/releases) and add its `bin` directory to PATH. On Windows use `taiga.bat`. From a checkout run `./gradlew -p cli installDist` (or `gradlew.bat -p cli installDist`) and use `cli/build/install/taiga/bin`.
 
@@ -30,7 +32,7 @@ Reads are local. Use `--version 4` or `--version 5` to browse the full versioned
 
 ## Install Agent Skills
 
-Copy the desired skill directories (`taiga-ui`, `taiga-ui-migration`, `taiga-ui-doctor`, or `taiga-ui-review`) from the CLI ZIP or [repository](../skills). In WebStorm use **Settings → Tools → Taiga UI → Export Agent Skills**.
+For additional skills, copy the desired directories (`taiga-ui`, `taiga-ui-migration`, `taiga-ui-doctor`, or `taiga-ui-review`) from the CLI ZIP or [repository](../skills). In WebStorm, **Settings → Tools → Taiga UI → Export Agent Skills** provides the bundled files for offline transfer.
 
 - Codex reads project skills in `.agents/skills/`. [Codex skills](https://developers.openai.com/codex/skills/)
 - Claude Code reads project skills in `.claude/skills/`. [Claude Code skills](https://code.claude.com/docs/en/skills)
