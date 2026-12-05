@@ -67,7 +67,7 @@ class TaigaDesignTokensConfigurableTest : BasePlatformTestCase() {
         val checks = panel.descendants().filterIsInstance<JCheckBox>().associateBy(JCheckBox::getText)
         val hover = requireNotNull(checks["Show API cards on hover"])
         val expose = requireNotNull(checks["Expose Taiga UI tools via MCP"])
-        val changes = requireNotNull(checks["Allow project changes via MCP"])
+        val changes = requireNotNull(checks["Allow write operations via MCP"])
 
         hover.isSelected = false
         expose.isSelected = false
