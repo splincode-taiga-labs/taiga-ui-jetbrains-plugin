@@ -2,7 +2,7 @@
 
 ## Use Taiga UI with your agent
 
-Install the plugin from [Marketplace](https://plugins.jetbrains.com/plugin/34582) and open your project. The plugin installs the bundled WebStorm skill and its local lookup tools. Ask your agent for the UI you need.
+Install the plugin from [Marketplace](https://plugins.jetbrains.com/plugin/34582) and open your project. The plugin installs all bundled Agent Skills and the WebStorm skill's local lookup tools. Ask your agent for the UI you need.
 
 > Add a Taiga UI Save button with a loading state to the payroll app.
 
@@ -15,7 +15,7 @@ If the Taiga tools are already available, no setup is needed. Otherwise:
 3. Reopen the agent from the workspace root.
 
 The status below the button shows global skills, saved Taiga connections for the current project, and the WebStorm
-MCP server state. Open **Skill details** to view the shared and Claude Code skill paths and any symlink targets.
+MCP server state. Open **Skill details** to view each shared and Claude Code skill's status, path and any symlink target.
 If your agent uses a separate configuration directory, choose it under **Advanced agent
 profiles**, apply, then use **Connect WebStorm MCP**. Leave the fields blank to use the default setup. After a
 successful project tool call the server row confirms that a Taiga tool was called in the current IDE session.

@@ -42,7 +42,7 @@ WebStorm tools and local API lookup for Angular projects using Taiga UI.
 
 ## Use Taiga UI with your agent
 
-Install the plugin, open an Angular project, and ask your agent to use Taiga UI. The plugin installs the bundled WebStorm skill with local lookup tools. For an IDE connection, use **Tools → Taiga UI: Connect WebStorm MCP**.
+Install the plugin, open an Angular project, and ask your agent to use Taiga UI. The plugin installs and updates all bundled Agent Skills, including local lookup tools. For an IDE connection, use **Tools → Taiga UI: Connect WebStorm MCP**.
 
 ```mermaid
 flowchart LR

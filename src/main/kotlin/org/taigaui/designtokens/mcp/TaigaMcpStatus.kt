@@ -10,6 +10,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
+import org.taigaui.designtokens.skills.bundledTaigaSkillNames
 import org.taigaui.designtokens.skills.taigaAgentHome
 import org.taigaui.designtokens.skills.taigaAgentSkillPaths
 import org.taigaui.designtokens.skills.taigaClaudeHome
@@ -76,9 +77,10 @@ internal class TaigaMcpStatusReader(
         registration: McpRegistration?,
         skillPath: Path,
     ): String {
-        val skill = if (Files.isRegularFile(skillPath.resolve("SKILL.md"))) "installed" else "missing"
+        val names = bundledTaigaSkillNames
+        val installed = names.count { Files.isRegularFile(skillPath.resolve(it).resolve("SKILL.md")) }
         val mcp = registration?.label ?: "open a project"
-        return "${client.displayName} · Global skill $skill · MCP $mcp"
+        return "${client.displayName} · Global skills $installed/${names.size} · MCP $mcp"
     }
 
     private fun serverStatus(): String =
