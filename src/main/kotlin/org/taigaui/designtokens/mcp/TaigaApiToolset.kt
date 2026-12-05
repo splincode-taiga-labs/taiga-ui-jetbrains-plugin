@@ -4,6 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -33,6 +36,7 @@ import org.taigaui.designtokens.documentation.typeText
 @Suppress("FunctionName", "unused")
 class TaigaApiToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Search the version-aware Taiga UI API catalog using the same ranking as Search Everywhere. Results describe published APIs and examples for the installed major. Use taiga_ui_api_at to verify installed bindings.",
     )
@@ -54,6 +58,7 @@ class TaigaApiToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Read a published Taiga UI documentation entry. Returns the documented inputs, outputs and example for the selected workspace version. Use taiga_ui_api_at to verify an installed binding in source.",
     )
@@ -72,6 +77,7 @@ class TaigaApiToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Inspect a Taiga UI component, pipe, input or output at a source location using the installed declarations and Quick Documentation resolver. May fetch versioned descriptions.",
     )
