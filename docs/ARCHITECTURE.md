@@ -78,10 +78,11 @@ icon catalogs and migration inspection run with JVM dependencies. IDE adapters p
 active source, PSI and write confirmations. CLI reads use local data and refresh on explicit request.
 See [ADR 001](adr/001-developer-intelligence.md) and the [implementation status](developer-intelligence-plan.md).
 
-The WebStorm MCP skill bundles the CLI libraries and launchers. At startup, the installer records the IDE's Java executable and stages the skill.
+The WebStorm MCP skill bundles the CLI libraries and launchers. At startup, the installer records the IDE's Java executable and stages all bundled skills.
 
-- When network policy permits, it runs `npx skills@latest add` with `--global --all`. The skills CLI manages the shared `~/.agents/skills` location and agent-specific links.
-- The direct-copy fallback fills missing Codex and Claude Code skill directories, including the selected Claude profile, without replacing existing directories.
+- The installer synchronizes plugin-owned skills in the shared `~/.agents/skills` location without network or npm access.
+- Claude Code profiles receive symbolic links to the shared skills where possible, or managed copies where links are unavailable.
+- Existing unmarked directories and external links are preserved; the plugin updates only its own marked directories.
 - The launchers resolve their runtime from the installed skill directory.
 
 ## Project Doctor
@@ -139,7 +140,7 @@ lifecycle.
 The optional connection action registers the IDE's generated stdio launcher through Codex or Claude Code.
 With an explicit local profile directory it adds only the generated entry to that profile without invoking a
 client executable. Malformed files are rejected and writes replace the config atomically. Profile paths are
-machine-local settings. The selected Claude Code profile receives the bundled skill directly.
+machine-local settings. The selected Claude Code profile receives all bundled skills.
 Its name derives from the project path and IDE configuration directory. The launcher reads the active port
 from a file published atomically by that IDE profile and validates the publishing process's lifetime before
 starting the JetBrains runner. The registered environment still carries the project's path. A user-level file

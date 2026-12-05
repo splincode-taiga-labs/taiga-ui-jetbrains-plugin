@@ -1,6 +1,6 @@
 package org.taigaui.designtokens.mcp
 
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNoException
 import org.junit.Rule
 import org.junit.Test
@@ -13,29 +13,35 @@ class TaigaSkillDetailsTest {
     val directory = TemporaryFolder()
 
     @Test
-    fun showsConfiguredLocationsEvenWhenTheSkillIsMissing() {
+    fun showsEachSkillAndItsStatus() {
         val root = directory.root.toPath()
         val shared = root.resolve("shared")
-        val claude = root.resolve("custom-profile/skill")
+        val claude = root.resolve("custom-profile/skills")
+        val skill = Files.createDirectories(shared.resolve("taiga-ui-review"))
+        Files.writeString(skill.resolve("SKILL.md"), "review")
 
-        val details = taigaSkillDetails(mapOf("codex" to shared, "claude-code" to claude))
+        val details = taigaSkillDetails(mapOf("codex" to shared, "claude-code" to claude), listOf("taiga-ui-review"))
 
-        assertEquals("Shared / Codex: $shared\nClaude Code: $claude", details)
+        assertTrue(details.contains("taiga-ui-review (installed): $skill"))
+        assertTrue(details.contains("taiga-ui-review (missing): ${claude.resolve("taiga-ui-review")}"))
     }
 
     @Test
     fun resolvesRelativeSymlinkTargetsEvenWhenTheyAreMissing() {
         val root = directory.root.toPath()
         val shared = root.resolve("shared")
-        val claude = Files.createDirectory(root.resolve("custom-profile")).resolve("skill")
+        val claude = Files.createDirectory(root.resolve("custom-profile"))
+        val target = shared.resolve("taiga-ui-review")
+        val link = claude.resolve("taiga-ui-review")
         try {
-            Files.createSymbolicLink(claude, claude.parent.relativize(shared))
+            Files.createSymbolicLink(link, claude.relativize(target))
         } catch (error: IOException) {
             assumeNoException(error)
         }
 
-        val details = taigaSkillDetails(mapOf("codex" to shared, "claude-code" to claude))
+        val details = taigaSkillDetails(mapOf("codex" to shared, "claude-code" to claude), listOf("taiga-ui-review"))
 
-        assertEquals("Shared / Codex: $shared\nClaude Code: $claude\n  Symlink target: $shared", details)
+        assertTrue(details.contains("Symlink target: $target"))
+        assertTrue(details.contains("taiga-ui-review (missing): $link"))
     }
 }

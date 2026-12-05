@@ -1,14 +1,25 @@
 package org.taigaui.designtokens.mcp
 
+import org.taigaui.designtokens.skills.bundledTaigaSkillNames
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
-internal fun taigaSkillDetails(paths: Map<String, Path>): String =
+internal fun taigaSkillDetails(
+    paths: Map<String, Path>,
+    names: List<String> = bundledTaigaSkillNames,
+): String =
     buildString {
-        appendSkillLocation("Shared / Codex", paths.getValue("codex"))
-        appendLine()
-        appendSkillLocation("Claude Code", paths.getValue("claude-code"))
+        listOf("codex" to "Shared / Codex", "claude-code" to "Claude Code").forEachIndexed { index, (key, label) ->
+            if (index > 0) appendLine()
+            append(label)
+            names.forEach { name ->
+                appendLine()
+                val path = paths.getValue(key).resolve(name)
+                val status = if (Files.isRegularFile(path.resolve("SKILL.md"))) "installed" else "missing"
+                appendSkillLocation("  $name ($status)", path)
+            }
+        }
     }
 
 private fun StringBuilder.appendSkillLocation(

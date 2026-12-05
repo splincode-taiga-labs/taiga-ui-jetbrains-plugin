@@ -32,7 +32,7 @@ Reads are local. Use `--version 4` or `--version 5` to browse the full versioned
 
 ## Install Agent Skills
 
-To install skills for compatible agents globally, run this from a checkout (Node.js and npm required):
+WebStorm installs all bundled skills offline in the shared directory and Claude Code profiles. It updates plugin-owned skills and preserves existing unmarked skills. For other agent-specific locations, install skills globally from a checkout (Node.js and npm required):
 
 ```bash
 npx --yes skills@latest add ./skills --global --all
