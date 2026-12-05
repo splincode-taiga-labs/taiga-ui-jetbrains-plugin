@@ -1,7 +1,8 @@
 # Standalone Taiga CLI for development and CI
 
-This guide covers the standalone distribution. WebStorm users can start from the [agent workflow](user-guide.md#use-taiga-ui-with-your-agent).
-Select the Angular app with `--project`. Repeat for apps on different versions of Taiga UI.
+Use the standalone CLI for local development and CI, with or without WebStorm. For IDE setup, see the [user guide](user-guide.md#use-taiga-ui-with-your-agent).
+
+Select the Angular app with `--project`. Repeat for each affected app in a mixed-version workspace.
 
 ## Install the CLI
 
@@ -31,20 +32,23 @@ Reads are local. Use `--version 4` or `--version 5` to browse the full versioned
 
 ## Install Agent Skills
 
-Copy the desired skill directories (`taiga-ui`, `taiga-ui-migration`, `taiga-ui-doctor`, or `taiga-ui-review`) from the CLI ZIP or [repository](../skills). In WebStorm use **Settings → Tools → Taiga UI → Export Agent Skills**.
+To install skills for compatible agents globally, run this from a checkout (Node.js and npm required):
 
-- Codex reads project skills in `.agents/skills/`. [Codex skills](https://developers.openai.com/codex/skills/)
-- Claude Code reads project skills in `.claude/skills/`. [Claude Code skills](https://code.claude.com/docs/en/skills)
-- JetBrains Air uses its selected agent's shell, skill directories and enabled MCP connections. [Air in IDEs](https://www.jetbrains.com/help/air/air-in-ides-overview.html)
-- Other compatible clients can use the same directories. [Agent Skills specification](https://agentskills.io/specification)
+```bash
+npx --yes skills@latest add ./skills --global --all
+```
 
-For IDE integration, [enable WebStorm MCP](user-guide.md#connect-codex-or-claude-code). Set `compact: true` on `taiga_ui_search_api` when section IDs and packages suffice. Use the IDE for PSI analysis, effective styles, and approved mutations.
+Omit `--global` for a project-local installation. The default installation uses symlinks where supported; keep the skill source available if your installer links to it. You can also import the skill directories from the CLI ZIP or use **Settings → Tools → Taiga UI → Export Agent Skills** in WebStorm.
+
+See the [Agent Skills specification](https://agentskills.io/specification) for the portable format.
+
+For IDE integration, [enable WebStorm MCP](user-guide.md#connect-codex-or-claude-code). Use `compact: true` on `taiga_ui_search_api` to return a shorter search result. Use the IDE for PSI analysis, effective styles, and approved mutations.
 
 ### Review Angular and Taiga UI changes
 
-In WebStorm, select **Tools → Taiga UI: Copy Review Prompt** or search for the action in **Find Action**. Paste the prompt into an AI agent opened in the same repository. The clipboard contains the review instructions. The agent reads the diff in its own workspace.
+In WebStorm, select **Tools → Taiga UI: Copy Review Prompt** or search for the action in **Find Action**. Paste the prompt into an AI agent opened in the same repository. The agent reads the diff in its own workspace.
 
-With `taiga-ui-review` installed, ask your agent to use it and specify a diff, commit, or PR. The workflow defaults to staged and unstaged tracked changes. It checks each affected app's installed API and reports findings with file locations and any verification gaps. It uses local declarations when the CLI or MCP is unavailable.
+With `taiga-ui-review` installed, ask your agent to use it and specify a diff, commit, or PR. The workflow defaults to staged and unstaged tracked changes. See the [review skill](../skills/taiga-ui-review/SKILL.md) for the checks, local fallbacks, and report format.
 
 To use instructions without installing skills, add this snippet to the project `AGENTS.md` or `CLAUDE.md` with its owner's approval.
 
