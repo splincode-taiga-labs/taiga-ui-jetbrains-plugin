@@ -19,7 +19,10 @@ internal enum class TaigaMcpEffect(
 
 internal val taigaMcpEffects =
     buildMap {
-        fun register(effect: TaigaMcpEffect, vararg names: String) {
+        fun register(
+            effect: TaigaMcpEffect,
+            vararg names: String,
+        ) {
             for (name in names) {
                 put("taiga_ui_$name", effect)
             }
