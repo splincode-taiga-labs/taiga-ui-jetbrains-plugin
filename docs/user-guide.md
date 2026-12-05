@@ -14,8 +14,12 @@ choose **Tools → Taiga UI: Connect WebStorm MCP**, select your agent, and reop
 The same action is available under **Settings → Tools → Taiga UI**.
 
 The status below the button shows global skills, saved Taiga connections for the current project, and the WebStorm
-MCP server state. It reads the profiles available to the IDE process. A shell alias that sets its own profile
-can have different settings.
+MCP server state. If your agent uses a separate configuration directory, choose it under **Advanced agent
+profiles**, apply, then use **Connect WebStorm MCP**. Leave the fields blank to use the default setup. After a
+successful project tool call the server row confirms that a Taiga tool was called in the current IDE session.
+
+To check several connections from your agent, ask it to use the Taiga WebStorm skill to check all available
+Taiga connections and report the WebStorm session returned by each.
 
 Connections are scoped to the current project and WebStorm profile. If the connection action is unavailable,
 enable the bundled **MCP Server** plugin and use its [client setup](https://www.jetbrains.com/help/webstorm/mcp-server.html).

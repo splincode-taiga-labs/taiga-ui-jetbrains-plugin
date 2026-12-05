@@ -14,7 +14,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.GridLayout
 import java.awt.event.HierarchyEvent
-import java.nio.file.Path
 import javax.swing.JPanel
 
 internal class TaigaMcpStatusPanel(
@@ -31,7 +30,7 @@ internal class TaigaMcpStatusPanel(
     init {
         isOpaque = false
         toolTipText =
-            "Global skills and connections in profiles available to WebStorm. Shell aliases can use separate profiles."
+            "Global skills and saved connections in the selected or default agent profiles."
         labels.forEach(::add)
         addHierarchyListener { event ->
             if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L) {
@@ -43,11 +42,7 @@ internal class TaigaMcpStatusPanel(
     private fun startRefreshing() {
         refresh?.cancel()
         val context = DataManager.getInstance().getDataContext(this)
-        val project =
-            CommonDataKeys.PROJECT
-                .getData(context)
-                ?.basePath
-                ?.let(Path::of)
+        val project = CommonDataKeys.PROJECT.getData(context)
         refresh =
             CoroutineScope(Dispatchers.EDT).launch {
                 val reader = withContext(Dispatchers.IO) { TaigaMcpStatusReader(project, serverAvailable) }

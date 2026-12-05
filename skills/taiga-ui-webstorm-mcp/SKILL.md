@@ -14,6 +14,10 @@ Use the Taiga xUI Community plugin through the connected JetBrains MCP Server. N
 - For API or generation work, call `taiga_ui_get_generation_context` with `source`. For diagnostics or source availability, call `taiga_ui_inspect_project` instead.
 - For read-only lookup when MCP is unavailable or its results are incomplete, use the [bundled local helper](references/local-lookup.md). Inspect installed declarations and existing code for evidence that remains unavailable. Report limitations and confirm the installed major.
 
+## Check open WebStorm connections
+
+When asked to check WebStorm connections, call `taiga_ui_inspect_project` with `source: "."` through each configured Taiga WebStorm connection exposed to this agent session. With a multiplexed tool, inspect its advertised schema and select the target project for each call. Report the server name, `webStormConnection`, and `webStormSession` for each successful response. Compare the returned connection ID with the intended server when known. Distinct session IDs confirm distinct open projects or windows. If the client omits a connection or a call fails, report that entry as unverified, blocked only on an explicit denial. A local lookup cannot verify an agent's MCP access.
+
 ## Build or update UI
 
 1. Call `taiga_ui_get_examples` with the same TypeScript `source` and up to ten relevant API names in `names`.

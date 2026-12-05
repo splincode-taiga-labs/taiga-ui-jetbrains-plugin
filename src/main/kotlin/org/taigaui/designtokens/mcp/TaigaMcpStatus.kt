@@ -2,7 +2,9 @@ package org.taigaui.designtokens.mcp
 
 import com.intellij.mcpserver.impl.McpServerService
 import com.intellij.openapi.application.PathManager
+import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.SystemInfo
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -20,15 +22,24 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+
+@Service(Service.Level.PROJECT)
+internal class TaigaMcpSessionStatus {
+    val id: String = UUID.randomUUID().toString()
+    val successfulCall = AtomicBoolean()
+}
 
 internal class TaigaMcpStatusReader(
-    private val project: Path?,
+    private val ideProject: Project?,
     private val serverAvailable: Boolean,
 ) {
+    private val project = ideProject?.basePath?.let(Path::of)
+    private val profiles = service<TaigaMcpProfiles>()
     private val environment = System.getenv()
     private val home = taigaAgentHome(environment, SystemInfo.isWindows)
     private val systemDirectory = PathManager.getSystemDir()
-    private val skillPaths = taigaAgentSkillPaths(home, taigaClaudeHome(environment, home, systemDirectory))
     private val projectName = project?.let { taigaMcpConnectionName(it, PathManager.getConfigDir()) }
     private val cliDirectory = project ?: systemDirectory
     private val codexHome =
@@ -39,8 +50,8 @@ internal class TaigaMcpStatusReader(
             ?.takeIf(String::isNotBlank)
             ?.let { taigaClaudeHome(environment, home, cliDirectory).resolve(".claude.json") }
             ?: home.resolve(".claude.json")
-    private var codexCache: Pair<List<Pair<FileTime, Long>?>, McpRegistration>? = null
-    private var claudeCache: Pair<Pair<FileTime, Long>?, McpRegistration>? = null
+    private var codexCache: Pair<List<Pair<Path, Pair<FileTime, Long>?>>, McpRegistration>? = null
+    private var claudeCache: Pair<Pair<Path, Pair<FileTime, Long>?>, McpRegistration>? = null
 
     fun lines(): List<String> {
         val name = projectName
@@ -58,6 +69,9 @@ internal class TaigaMcpStatusReader(
         client: TaigaMcpClient,
         registration: McpRegistration?,
     ): String {
+        val claudeHome =
+            profiles.directory(TaigaMcpClient.CLAUDE) ?: taigaClaudeHome(environment, home, systemDirectory)
+        val skillPaths = taigaAgentSkillPaths(home, claudeHome)
         val agent = if (client == TaigaMcpClient.CODEX) "codex" else "claude-code"
         val skill = if (Files.isRegularFile(skillPaths.getValue(agent).resolve("SKILL.md"))) "installed" else "missing"
         val mcp = registration?.label ?: "open a project"
@@ -68,15 +82,16 @@ internal class TaigaMcpStatusReader(
         when {
             !serverAvailable -> "Unavailable"
             !service<TaigaDesignTokensSettings>().exposeMcpTools -> "Taiga tools disabled"
-            else -> runningMcpServerStatus()
+            else -> runningMcpServerStatus(ideProject?.service<TaigaMcpSessionStatus>()?.successfulCall?.get() == true)
         }
 
     private fun codexStatus(
         root: Path,
         name: String,
     ): McpRegistration {
-        val configs = listOf(root.resolve(".codex/config.toml"), codexHome.resolve("config.toml"))
-        val stamps = configs.map(::configStamp)
+        val profile = profiles.directory(TaigaMcpClient.CODEX) ?: codexHome
+        val configs = listOf(root.resolve(".codex/config.toml"), profile.resolve("config.toml"))
+        val stamps = configs.map { it to configStamp(it) }
         val previous = codexCache
         if (previous != null && previous.first == stamps) return previous.second
         val status = configs.firstNotNullOfOrNull { readCodexRegistration(it, name) } ?: McpRegistration.MISSING
@@ -88,19 +103,21 @@ internal class TaigaMcpStatusReader(
         root: Path,
         name: String,
     ): McpRegistration {
-        val stamp = configStamp(claudeConfig)
+        val file = profiles.directory(TaigaMcpClient.CLAUDE)?.resolve(".claude.json") ?: claudeConfig
+        val stamp = file to configStamp(file)
         val previous = claudeCache
         if (previous != null && previous.first == stamp) return previous.second
-        return readClaudeStatus(root, name).also { claudeCache = stamp to it }
+        return readClaudeStatus(root, name, file).also { claudeCache = stamp to it }
     }
 
     private fun readClaudeStatus(
         root: Path,
         name: String,
+        file: Path,
     ): McpRegistration =
         try {
             val realPath = runCatching { root.toRealPath() }.getOrDefault(root)
-            val config = Json.parseToJsonElement(Files.readString(claudeConfig)) as? JsonObject
+            val config = Json.parseToJsonElement(Files.readString(file)) as? JsonObject
             claudeRegistration(config, setOf(root.toString(), realPath.toString()), name)
         } catch (_: NoSuchFileException) {
             McpRegistration.MISSING
@@ -116,7 +133,7 @@ internal enum class McpRegistration(
 ) {
     CONFIGURED("configured"),
     DISABLED("disabled in agent"),
-    MISSING("no entry in IDE profile"),
+    MISSING("no entry in profile"),
     UNKNOWN("could not check"),
 }
 
@@ -150,9 +167,13 @@ internal fun claudeRegistration(
     return if (configured == true) McpRegistration.CONFIGURED else McpRegistration.MISSING
 }
 
-private fun runningMcpServerStatus(): String =
+private fun runningMcpServerStatus(successfulCall: Boolean): String =
     try {
-        if (McpServerService.getInstance().isRunning) "Server running" else "Server stopped"
+        when {
+            !McpServerService.getInstance().isRunning -> "Server stopped"
+            successfulCall -> "Server running · Taiga tool called this IDE session"
+            else -> "Server running · No Taiga call observed"
+        }
     } catch (_: LinkageError) {
         "Unavailable"
     }

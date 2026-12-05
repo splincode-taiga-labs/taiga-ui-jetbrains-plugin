@@ -15,9 +15,12 @@ import com.intellij.util.EnvironmentUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.taigaui.designtokens.mcp.TaigaMcpClient
+import org.taigaui.designtokens.mcp.TaigaMcpProfiles
 import org.taigaui.designtokens.settings.taigaNetworkAccess
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -38,6 +41,7 @@ internal class TaigaAgentSkillInstaller(
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
+        installSelectedClaudeProfile()
 
         scope.launch(Dispatchers.IO) {
             val environment = EnvironmentUtil.getEnvironmentMap()
@@ -55,10 +59,25 @@ internal class TaigaAgentSkillInstaller(
         }
     }
 
+    fun installSelectedClaudeProfile() {
+        val profile = service<TaigaMcpProfiles>().directory(TaigaMcpClient.CLAUDE) ?: return
+        scope.launch(Dispatchers.IO) {
+            if (!Files.isDirectory(profile)) return@launch
+            val destination = profile.resolve("skills/$SKILL_NAME")
+            if (!Files.notExists(destination, NOFOLLOW_LINKS)) return@launch
+            try {
+                install(mapOf("claude-code" to destination), PathManager.getSystemDir(), SystemInfo.isWindows, false)
+            } catch (_: IOException) {
+                LOG.info("Could not install the bundled Taiga UI skill in the selected Claude Code profile.")
+            }
+        }
+    }
+
     private fun install(
         destinations: Map<String, Path>,
         workingDirectory: Path,
         windows: Boolean,
+        useNpx: Boolean = true,
     ) {
         val staging = Files.createTempDirectory(workingDirectory, "taiga-skill-")
         try {
@@ -67,7 +86,7 @@ internal class TaigaAgentSkillInstaller(
                     ?: throw IOException("Missing Taiga UI skills archive.")
             val java = Path.of(System.getProperty("java.home"), "bin", if (windows) "java.exe" else "java")
             val source = archive.use { unpackTaigaAgentSkill(it, staging, java) }
-            installWithNpx(taigaAgentSkillCommand(source, destinations.keys, windows), workingDirectory)
+            if (useNpx) installWithNpx(taigaAgentSkillCommand(source, destinations.keys, windows), workingDirectory)
             destinations.values.forEach { destination ->
                 try {
                     copyMissingTaigaAgentSkill(source, destination)

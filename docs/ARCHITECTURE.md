@@ -138,6 +138,9 @@ confirmation and before writing or starting the migration CLI. A CLI process tha
 lifecycle.
 
 The optional connection action registers the IDE's generated stdio launcher through Codex or Claude Code.
+With an explicit local profile directory it adds only the generated entry to that profile without invoking a
+client executable. Malformed files are rejected and writes replace the config atomically. Profile paths are
+machine-local settings. The selected Claude Code profile receives the bundled skill directly.
 Its name derives from the project path and IDE configuration directory. The launcher reads the active port
 from a file published atomically by that IDE profile and validates the publishing process's lifetime before
 starting the JetBrains runner. The registered environment still carries the project's path. A user-level file
@@ -145,7 +148,9 @@ lock serializes registering connections from separate IDE processes. Claude Code
 
 The settings view refreshes installed skill files, saved project connection entries and the local server state
 while visible. The checks read the IDE process environment and local configuration files off the EDT. Parsed
-registrations are cached until the configuration files change.
+registrations are cached until the profile or its configuration files change. Successful project-scoped tools
+mark observed access for the current IDE project session. Project inspection reports the connection name and
+an ephemeral project-session ID for matching responses to different WebStorm windows.
 
 Catalog documentation describes published APIs for the installed major. Source-position lookup resolves against actual
 installed declarations and identifies when a binding's type comes from those declarations. WebStorm supplies file
