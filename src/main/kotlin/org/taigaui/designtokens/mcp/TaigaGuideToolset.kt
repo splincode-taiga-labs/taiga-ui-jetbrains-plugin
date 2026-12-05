@@ -4,6 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.components.service
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -16,6 +19,7 @@ import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
 @Suppress("FunctionName", "unused")
 class TaigaGuideToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Get Taiga UI generation guidance for the selected app. Returns the installed version and package names, " +
             "the documented checklist and common mistakes. Use taiga_ui_get_examples to verify specific exports.",
@@ -32,6 +36,7 @@ class TaigaGuideToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Read the official Taiga UI v4-to-v5 migration guide for an app on v4 or v5. " +
             "Includes Angular CLI and Nx instructions and troubleshooting. Use taiga_ui_inspect_migration " +
