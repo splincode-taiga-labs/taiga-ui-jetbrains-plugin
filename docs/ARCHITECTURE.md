@@ -133,9 +133,10 @@ confirmation and before writing or starting the migration CLI. A CLI process tha
 lifecycle.
 
 The optional connection action registers the IDE's generated stdio launcher through Codex or Claude Code.
-The launcher receives the actual MCP port and project path from WebStorm. The connection name includes both
-so multiple IDE instances or projects can share an agent's configuration. A user-level file lock serializes
-registering connections from separate IDE processes. Claude Code uses local project scope.
+Its name derives from the project path and IDE configuration directory. The launcher reads the active port
+from a file published atomically by that IDE profile and validates the publishing process's lifetime before
+starting the JetBrains runner. The registered environment still carries the project's path. A user-level file
+lock serializes registering connections from separate IDE processes. Claude Code uses local project scope.
 
 Catalog documentation describes published APIs for the installed major. Source-position lookup resolves against actual
 installed declarations and identifies when a binding's type comes from those declarations. WebStorm supplies file

@@ -9,6 +9,7 @@ import com.intellij.mcpserver.createStdioMcpServerCommandLine
 import com.intellij.mcpserver.impl.McpServerService
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
@@ -109,7 +110,9 @@ private fun createMcpLauncher(
         val server = McpServerService.getInstance()
         if (!server.isRunning) server.start()
         val port = server.port
-        taigaMcpConnectionName(root, port) to createStdioMcpServerCommandLine(port, projectPath, null)
+        val nativeLauncher = createStdioMcpServerCommandLine(port, projectPath, null)
+        taigaMcpConnectionName(root, PathManager.getConfigDir()) to
+            service<TaigaMcpEndpoint>().wrap(nativeLauncher, port)
     } catch (_: LinkageError) {
         throw ExecutionException("Open Settings → Tools → MCP Server to configure this version of WebStorm.")
     }

@@ -12,11 +12,13 @@ class TaigaMcpClientSetupTest {
     fun separatesWebStormInstancesAndProjectsWithTheSameFolderName() {
         val first = Path.of("frontend", "payments")
         val second = Path.of("sandbox", "payments")
-        val name = taigaMcpConnectionName(first, 64342)
+        val profile = Path.of("webstorm", "stable")
+        val name = taigaMcpConnectionName(first, profile)
 
-        assertEquals(name, taigaMcpConnectionName(first.resolve("."), 64342))
-        assertNotEquals(name, taigaMcpConnectionName(first, 64343))
-        assertNotEquals(name, taigaMcpConnectionName(second, 64342))
+        assertTrue(name.startsWith("taiga-webstorm-payments-"))
+        assertEquals(name, taigaMcpConnectionName(first.resolve("."), profile))
+        assertNotEquals(name, taigaMcpConnectionName(first, Path.of("webstorm", "eap")))
+        assertNotEquals(name, taigaMcpConnectionName(second, profile))
     }
 
     @Test

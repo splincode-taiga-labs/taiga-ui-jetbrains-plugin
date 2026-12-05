@@ -33,12 +33,23 @@ internal enum class TaigaMcpClient(
 
 internal fun taigaMcpConnectionName(
     projectPath: Path,
-    port: Int,
+    ideConfig: Path,
 ): String {
-    val project = projectPath.toAbsolutePath().normalize().toString()
-    val hash = MessageDigest.getInstance("SHA-256").digest(project.toByteArray())
-    return "taiga-webstorm-$port-${HexFormat.of().formatHex(hash, 0, 6)}"
+    val project = projectPath.toAbsolutePath().normalize()
+    val profile = ideConfig.toAbsolutePath().normalize()
+    val label =
+        project.fileName
+            ?.toString()
+            .orEmpty()
+            .lowercase()
+            .replace(UNSAFE_LABEL, "-")
+            .take(24)
+            .trim('-')
+    val hash = MessageDigest.getInstance("SHA-256").digest("$project\u0000$profile".toByteArray())
+    return "taiga-webstorm-${label.ifEmpty { "project" }}-${HexFormat.of().formatHex(hash, 0, 6)}"
 }
+
+private val UNSAFE_LABEL = Regex("[^a-z0-9]+")
 
 internal fun claudeAlreadyHasMcpConnection(
     name: String,
