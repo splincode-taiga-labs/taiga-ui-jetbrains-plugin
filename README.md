@@ -60,4 +60,4 @@ For review, use **Tools → Taiga UI: Copy Review Prompt**.
 Without WebStorm, install the standalone CLI and use `taiga --project apps/payments doctor`.
 See the [CLI and skills guide](docs/agent-integration.md) for setup.
 
-WebStorm **2025.3–2026.3.x** · [Settings](docs/user-guide.md#settings) · [Architecture](docs/ARCHITECTURE.md)
+WebStorm **2026.2–2026.3.x** · [Settings](docs/user-guide.md#settings) · [Architecture](docs/ARCHITECTURE.md)
