@@ -30,7 +30,8 @@ internal class TaigaMcpStatusPanel(
 
     init {
         isOpaque = false
-        toolTipText = "Global skill files, saved MCP connections for this project, and the WebStorm server."
+        toolTipText =
+            "Global skills and connections in profiles available to WebStorm. Shell aliases can use separate profiles."
         labels.forEach(::add)
         addHierarchyListener { event ->
             if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L) {

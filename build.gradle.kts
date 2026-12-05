@@ -145,6 +145,7 @@ val marketplaceChannel =
     }
 
 dependencies {
+    implementation("org.tomlj:tomlj:1.1.1")
     testImplementation("junit:junit:4.13.2")
     testRuntimeOnly(kotlin("stdlib"))
 

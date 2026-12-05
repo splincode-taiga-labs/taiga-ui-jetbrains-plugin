@@ -144,8 +144,8 @@ starting the JetBrains runner. The registered environment still carries the proj
 lock serializes registering connections from separate IDE processes. Claude Code uses local project scope.
 
 The settings view refreshes installed skill files, saved project connection entries and the local server state
-while visible. The checks run off the EDT and never launch a Claude Code MCP session. Codex's configuration
-query is cached until a configuration file changes.
+while visible. The checks read the IDE process environment and local configuration files off the EDT. Parsed
+registrations are cached until the configuration files change.
 
 Catalog documentation describes published APIs for the installed major. Source-position lookup resolves against actual
 installed declarations and identifies when a binding's type comes from those declarations. WebStorm supplies file

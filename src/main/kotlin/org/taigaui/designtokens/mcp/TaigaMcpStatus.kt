@@ -1,23 +1,19 @@
 package org.taigaui.designtokens.mcp
 
-import com.intellij.execution.ExecutionException
-import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.configurations.PathEnvironmentVariableUtil
-import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.mcpserver.impl.McpServerService
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.util.SystemInfo
-import com.intellij.util.EnvironmentUtil
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.skills.taigaAgentHome
 import org.taigaui.designtokens.skills.taigaAgentSkillPaths
 import org.taigaui.designtokens.skills.taigaClaudeHome
+import org.tomlj.Toml
+import org.tomlj.TomlParseResult
+import org.tomlj.TomlTable
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -29,7 +25,7 @@ internal class TaigaMcpStatusReader(
     private val project: Path?,
     private val serverAvailable: Boolean,
 ) {
-    private val environment = EnvironmentUtil.getEnvironmentMap()
+    private val environment = System.getenv()
     private val home = taigaAgentHome(environment, SystemInfo.isWindows)
     private val systemDirectory = PathManager.getSystemDir()
     private val skillPaths = taigaAgentSkillPaths(home, taigaClaudeHome(environment, home, systemDirectory))
@@ -79,11 +75,13 @@ internal class TaigaMcpStatusReader(
         root: Path,
         name: String,
     ): McpRegistration {
-        val stamps =
-            listOf(configStamp(codexHome.resolve("config.toml")), configStamp(root.resolve(".codex/config.toml")))
+        val configs = listOf(root.resolve(".codex/config.toml"), codexHome.resolve("config.toml"))
+        val stamps = configs.map(::configStamp)
         val previous = codexCache
         if (previous != null && previous.first == stamps) return previous.second
-        return readCodexRegistration(root, name).also { codexCache = stamps to it }
+        val status = configs.firstNotNullOfOrNull { readCodexRegistration(it, name) } ?: McpRegistration.MISSING
+        codexCache = stamps to status
+        return status
     }
 
     private fun claudeStatus(
@@ -118,18 +116,20 @@ internal enum class McpRegistration(
 ) {
     CONFIGURED("configured"),
     DISABLED("disabled in agent"),
-    MISSING("no Taiga connection"),
+    MISSING("no entry in IDE profile"),
     UNKNOWN("could not check"),
 }
 
 internal fun codexRegistration(
-    servers: JsonArray,
+    config: TomlParseResult,
     name: String,
-): McpRegistration {
-    val server = servers.filterIsInstance<JsonObject>().firstOrNull { it["name"] == JsonPrimitive(name) }
+): McpRegistration? {
+    val servers = config.get(listOf("mcp_servers")) as? TomlTable
+    val server = servers?.get(listOf(name)) as? TomlTable
     return when {
-        server == null -> McpRegistration.MISSING
-        server["enabled"] == JsonPrimitive(false) -> McpRegistration.DISABLED
+        config.hasErrors() -> McpRegistration.UNKNOWN
+        server == null -> null
+        server.get(listOf("enabled")) == false -> McpRegistration.DISABLED
         else -> McpRegistration.CONFIGURED
     }
 }
@@ -166,25 +166,13 @@ private fun configStamp(path: Path): Pair<FileTime, Long>? =
     }
 
 private fun readCodexRegistration(
-    root: Path,
+    config: Path,
     name: String,
-): McpRegistration {
-    val executable = PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS("codex") ?: return McpRegistration.UNKNOWN
-    return try {
-        val command =
-            GeneralCommandLine(
-                executable.absolutePath,
-                "mcp",
-                "list",
-                "--json",
-            ).withWorkDirectory(root.toFile())
-        val handler = CapturingProcessHandler(command).apply { setShouldDestroyProcessRecursively(true) }
-        val result = handler.runProcess(2_000)
-        val servers = if (result.isTimeout || result.exitCode != 0) null else Json.parseToJsonElement(result.stdout)
-        if (servers is JsonArray) codexRegistration(servers, name) else McpRegistration.UNKNOWN
-    } catch (_: ExecutionException) {
-        McpRegistration.UNKNOWN
-    } catch (_: SerializationException) {
+): McpRegistration? =
+    try {
+        codexRegistration(Toml.parse(config), name)
+    } catch (_: NoSuchFileException) {
+        null
+    } catch (_: IOException) {
         McpRegistration.UNKNOWN
     }
-}

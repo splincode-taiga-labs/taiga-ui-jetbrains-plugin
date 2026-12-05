@@ -1,23 +1,29 @@
 package org.taigaui.designtokens.mcp
 
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
+import org.tomlj.Toml
 
 class TaigaMcpStatusTest {
     @Test
     fun detectsDisabledAndMissingCodexConnections() {
-        val servers =
-            Json
-                .parseToJsonElement(
-                    """[{"name":"taiga-webstorm-payments","enabled":true},{"name":"taiga-webstorm-demo","enabled":false}]""",
-                ).jsonArray
+        val config =
+            Toml.parse(
+                """
+                [mcp_servers.taiga-webstorm-payments]
+                command = "java"
+                [mcp_servers."taiga-webstorm-demo"]
+                enabled = false
+                """.trimIndent(),
+            )
 
-        assertEquals(McpRegistration.CONFIGURED, codexRegistration(servers, "taiga-webstorm-payments"))
-        assertEquals(McpRegistration.DISABLED, codexRegistration(servers, "taiga-webstorm-demo"))
-        assertEquals(McpRegistration.MISSING, codexRegistration(servers, "taiga-webstorm-other"))
+        assertEquals(McpRegistration.CONFIGURED, codexRegistration(config, "taiga-webstorm-payments"))
+        assertEquals(McpRegistration.DISABLED, codexRegistration(config, "taiga-webstorm-demo"))
+        assertNull(codexRegistration(config, "taiga-webstorm-other"))
+        assertEquals(McpRegistration.UNKNOWN, codexRegistration(Toml.parse("[broken"), "taiga-webstorm-demo"))
     }
 
     @Test
