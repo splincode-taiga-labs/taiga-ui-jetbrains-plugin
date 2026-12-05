@@ -58,8 +58,8 @@ jobs:
               with:
                   distribution: temurin
                   java-version: |
-                      21
                       25
+                      21
 
             - name: Verify Kotlin style
               env:
@@ -360,8 +360,8 @@ jobs:
               with:
                   distribution: temurin
                   java-version: |
-                      21
                       25
+                      21
 
             - name: Cache IntelliJ Platform IDEs
               uses: actions/cache@v4
