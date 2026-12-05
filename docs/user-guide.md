@@ -92,6 +92,11 @@ with the IDE and plugin versions and the gateway error reference, if available.
 
 ### MCP tool reference
 
+WebStorm builds with native MCP tool annotations (the 262 and newer SDKs) expose read-only, destructive and open-world hints for all Taiga tools. Older supported builds have no annotations field in the SDK; their tools and access checks remain available unchanged.
+
+Local diagnostics and previews are marked read-only; release lookup may contact GitHub. Documentation and icon lookup can refresh IDE caches in Online mode, so their hints conservatively describe possible cache writes. This is separate from project write access: only Apply and Run tools can change project files, and they still require confirmation. Annotations are advisory, not authorization or an offline guarantee.
+
+
 | Area                                  | MCP tools                                                                              |
 | ------------------------------------- | -------------------------------------------------------------------------------------- |
 | Project Doctor and releases           | `taiga_ui_inspect_project`, `taiga_ui_check_release`                                   |
