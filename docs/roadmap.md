@@ -1,8 +1,6 @@
 # Taiga xUI Community roadmap
 
-Taiga xUI Community is developed in small, reviewable increments. Completed stages are kept here as historical milestones; active implementation details and acceptance criteria live in GitHub issues and epics.
-
-Each production change should leave the project in a buildable state and pass the relevant tests, ktlint, detekt, plugin structure checks, and CI.
+Active work and acceptance criteria live in [GitHub issues](https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/issues). The completed stages below record the project's history; current contracts live in [Architecture](ARCHITECTURE.md).
 
 ## Follow-up verification
 
