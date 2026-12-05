@@ -35,7 +35,9 @@ internal fun unpackTaigaAgentSkills(
             .filterNot { it.isDirectory }
             .forEach { entry ->
                 val target = staging.resolve(entry.name).normalize()
-                if (!target.startsWith(staging) || target == staging) throw IOException("Invalid entry in the bundled Taiga UI skills.")
+                if (!target.startsWith(staging) || target == staging) {
+                    throw IOException("Invalid entry in the bundled Taiga UI skills.")
+                }
                 Files.createDirectories(target.parent)
                 Files.copy(zip, target)
             }
@@ -98,23 +100,38 @@ private fun syncManagedSkill(
     try {
         if (!source.toFile().copyRecursively(replacement.toFile())) throw IOException("Could not stage Taiga UI skill.")
         Files.writeString(replacement.resolve(OWNER_FILE), OWNER)
-        if (exists) Files.move(destination, backup)
-        try {
-            Files.move(replacement, destination)
-        } catch (error: IOException) {
-            if (exists) {
-                try {
-                    Files.move(backup, destination)
-                } catch (restore: IOException) {
-                    error.addSuppressed(restore)
-                }
-            }
-            throw error
-        }
-        deleteSkillTree(backup)
+        replaceSkill(replacement, destination, backup, exists)
     } finally {
         // Keep the previous version recoverable if rollback itself failed.
         if (Files.notExists(backup, NOFOLLOW_LINKS)) deleteSkillTree(staging)
+    }
+}
+
+private fun replaceSkill(
+    replacement: Path,
+    destination: Path,
+    backup: Path,
+    exists: Boolean,
+) {
+    if (exists) Files.move(destination, backup)
+    try {
+        Files.move(replacement, destination)
+    } catch (error: IOException) {
+        if (exists) restoreSkill(backup, destination, error)
+        throw error
+    }
+    deleteSkillTree(backup)
+}
+
+private fun restoreSkill(
+    backup: Path,
+    destination: Path,
+    error: IOException,
+) {
+    try {
+        Files.move(backup, destination)
+    } catch (restore: IOException) {
+        error.addSuppressed(restore)
     }
 }
 
@@ -138,7 +155,11 @@ private fun sameSkill(
 
 private fun skillEntries(root: Path): List<Path> =
     Files.walk(root).use { paths ->
-        paths.filter { it != root }.map(root::relativize).sorted().toList()
+        paths
+            .filter { it != root }
+            .map(root::relativize)
+            .sorted()
+            .toList()
     }
 
 private fun deleteSkillTree(root: Path) {
