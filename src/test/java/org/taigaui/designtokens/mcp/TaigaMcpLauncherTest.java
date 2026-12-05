@@ -4,9 +4,11 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
@@ -37,14 +39,22 @@ public final class TaigaMcpLauncherTest {
         assertTrue(run(launchCommand(endpoint), 1).contains("Open the matching WebStorm profile"));
     }
 
-    private static String[] launchCommand(Path endpoint) throws Exception {
+    private String[] launchCommand(Path endpoint) throws IOException {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-        String launcher = Path.of(TaigaMcpLauncher.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        String runner = Path.of(EchoEnvironment.class.getProtectionDomain()
-                .getCodeSource().getLocation().toURI()).toString();
-        return new String[]{java.toString(), "-cp", launcher, TaigaMcpLauncher.class.getName(),
-                endpoint.toString(), java.toString(), "-cp", runner, EchoEnvironment.class.getName()};
+        Path classes = temporary.newFolder().toPath();
+        copyClass(TaigaMcpLauncher.class, classes);
+        copyClass(EchoEnvironment.class, classes);
+        return new String[]{java.toString(), "-cp", classes.toString(), TaigaMcpLauncher.class.getName(),
+                endpoint.toString(), java.toString(), "-cp", classes.toString(), EchoEnvironment.class.getName()};
+    }
+
+    private static void copyClass(Class<?> type, Path classes) throws IOException {
+        String resource = type.getName().replace('.', '/') + ".class";
+        Path target = classes.resolve(resource);
+        Files.createDirectories(target.getParent());
+        try (var input = Objects.requireNonNull(type.getResourceAsStream("/" + resource))) {
+            Files.copy(input, target);
+        }
     }
 
     private static String run(String[] command, int exitCode) throws Exception {
