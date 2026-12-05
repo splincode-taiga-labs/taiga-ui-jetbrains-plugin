@@ -73,19 +73,18 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         }
     }
 
-    fun testAllTaigaToolsHaveAnExplicitEffectAndNativeHintsWhenSupported() {
+    fun testAllTaigaToolsHaveAnExplicitEffectAndNativeHints() {
         val tools = registeredMcpTools().filter { it.descriptor.name.startsWith("taiga_ui_") }
 
         assertEquals(taigaMcpEffects.keys, tools.map { it.descriptor.name }.toSet())
         for (tool in tools) {
             val descriptor = tool.descriptor
             val effect = taigaMcpEffects.getValue(descriptor.name)
-            val getter = descriptor.javaClass.methods.firstOrNull { it.name == "getAnnotations" } ?: continue
-            val hints = requireNotNull(getter.invoke(descriptor)) { "Missing annotations for ${descriptor.name}" }
+            val hints = requireNotNull(descriptor.annotations) { "Missing annotations for ${descriptor.name}" }
 
-            assertEquals(descriptor.name, effect.readOnly, hints.javaClass.getMethod("getReadOnlyHint").invoke(hints))
-            assertEquals(descriptor.name, effect.destructive, hints.javaClass.getMethod("getDestructiveHint").invoke(hints))
-            assertEquals(descriptor.name, effect.openWorld, hints.javaClass.getMethod("getOpenWorldHint").invoke(hints))
+            assertEquals(descriptor.name, effect.readOnly, hints.readOnlyHint)
+            assertEquals(descriptor.name, effect.destructive, hints.destructiveHint)
+            assertEquals(descriptor.name, effect.openWorld, hints.openWorldHint)
         }
     }
 
