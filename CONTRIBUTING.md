@@ -1,19 +1,18 @@
 # Contributing
 
-Thank you for contributing to this independently maintained open-source project in [splincode-taiga-labs](https://github.com/splincode-taiga-labs). This is **not** an official Taiga UI or Pineopticone repository.
+This is an independent open-source project in [splincode-taiga-labs](https://github.com/splincode-taiga-labs), not an official Taiga UI or Pineopticone repository.
 
 ## Before opening a pull request
 
 1. Search existing issues and pull requests. For a major API change, propose the approach in an issue before implementation.
 2. Keep changes focused and document user-facing behavior. Add or update relevant tests where the repository provides a test setup.
-3. Run the applicable lint, typecheck, build, and test commands documented in the project's README and package configuration.
+3. Run the relevant checks from the package configuration and [local debugging guide](docs/local-debugging.md).
 4. Describe the purpose of the change, compatibility considerations, verification performed, and any remaining limitations.
 5. Keep PR discussion respectful and technical. Maintainers may request changes or decline work that does not fit the project's scope.
 
 ## Code formatting
 
-The repository uses **Prettier 3.6.2** from the root `package.json` for supported
-JavaScript, TypeScript, CSS, HTML, JSON, Markdown, and YAML files:
+Use the Prettier version pinned in root `package.json` for JavaScript, TypeScript, CSS, HTML, JSON, Markdown, and YAML:
 
 ```sh
 npm ci
@@ -21,9 +20,7 @@ npm run format:check
 npm run format
 ```
 
-Both commands run against the repository root (`prettier .`), not just a specific
-directory. The CI build and both release/publishing workflows run
-`npm run format:check` before the Gradle build or publication.
+Both formatting commands run against the repository root (`prettier .`). CI and release workflows run `npm run format:check` before the Gradle build or publication.
 
 The `.prettierignore` intentionally excludes generated files and integration
 fixtures whose exact source formatting is used by tests. Kotlin and Gradle

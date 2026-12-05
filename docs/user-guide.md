@@ -2,16 +2,17 @@
 
 ## Use Taiga UI with your agent
 
-Install the plugin from Marketplace and open your project. The plugin installs the skill and its local tools
-for supported agents. Open your agent and ask for the UI you need.
+Install the plugin from [Marketplace](https://plugins.jetbrains.com/plugin/34582) and open your project. The plugin installs the bundled WebStorm skill and its local lookup tools. Ask your agent for the UI you need.
 
 > Add a Taiga UI Save button with a loading state to the payroll app.
 
 ### Connect Codex or Claude Code
 
-If your agent already has access to the Taiga UI tools in WebStorm, start with your request. For a new connection,
-choose **Tools → Taiga UI: Connect WebStorm MCP**, select your agent, and reopen it from the workspace root.
-The same action is available under **Settings → Tools → Taiga UI**.
+If the Taiga tools are already available, no setup is needed. Otherwise:
+
+1. Open **Tools → Taiga UI: Connect WebStorm MCP** (also available in plugin settings).
+2. Select your agent.
+3. Reopen the agent from the workspace root.
 
 The status below the button shows global skills, saved Taiga connections for the current project, and the WebStorm
 MCP server state. If your agent uses a separate configuration directory, choose it under **Advanced agent
@@ -39,7 +40,7 @@ sequenceDiagram
 
 ### Why the file matters
 
-One WebStorm connection can resolve examples for both versions in the same monorepo.
+The source file determines which installed Taiga UI version the plugin uses. A single WebStorm connection can serve both v4 and v5 apps.
 
 ```mermaid
 flowchart TD
@@ -57,7 +58,7 @@ model connection. [MCP tools and example calls](#mcp-tool-reference)
 
 If your corporate MCP client connects and WebStorm returns the tools in `tools/list`, but the model gateway reports
 `Security Guardrail Triggered: Malicious MCP detected` before any invocation, ask the gateway owner to review the
-tools. Discovery confirms the local IDE connection. The gateway makes a separate admission decision.
+tools. Tool discovery confirms the local IDE connection, not gateway approval.
 
 For a read-only pilot, keep **Expose Taiga UI tools via MCP** enabled, turn off **Allow project changes via MCP**,
 and set **Network access** to **Offline only** in **Settings → Tools → Taiga UI**. This mode blocks outbound
@@ -329,9 +330,7 @@ Hovering a complete icon reference shows the same preview after a short delay. T
 
 ## Project-aware discovery
 
-The plugin does not ship a fixed catalog of token or icon names. It discovers data from the current project, including the nearest installed Taiga UI packages and reachable project styles.
-
-This allows different projects or monorepo packages to use different Taiga UI versions without changing plugin configuration.
+Tokens and icons come from the nearest installed packages and reachable project styles. Apps in a monorepo can use different Taiga UI versions without changing plugin settings.
 
 ## Settings
 
@@ -370,4 +369,4 @@ The plugin is built against WebStorm 2025.3.6 and targets Java 21 bytecode. Comp
 ## Developer intelligence settings
 
 Open **Settings → Tools → Taiga UI → Documentation cache** to view or reload the active app's API catalog.
-**Export Agent Skills** is available for other clients that import skill directories manually.
+**Export Agent Skills** provides the portable skills for manual installation. See [CLI and skill setup](agent-integration.md#install-agent-skills).
