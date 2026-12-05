@@ -5,8 +5,10 @@
 ### Connect Codex or Claude Code
 
 1. Open your Angular or Nx workspace in WebStorm with the plugin installed.
-2. Enable **MCP Server** in WebStorm and use **Auto-Configure** for your client. For manual setup, use **Copy Config**. [JetBrains setup guide](https://www.jetbrains.com/help/webstorm/mcp-server.html)
-3. Under **Settings → Tools → Taiga UI**, enable **Expose Taiga UI tools via MCP**. Restart your client from the workspace root.
+2. Choose **Tools → Taiga UI: Connect WebStorm MCP** and select Codex or Claude Code. The action is also available under **Settings → Tools → Taiga UI**. WebStorm must be able to find your agent's executable on its PATH.
+3. Restart your client from the workspace root and use the `taiga-webstorm-<port>-<project>` connection added for this project.
+
+The connection uses the current IDE's MCP port and the current project's path. Projects in the same IDE use separate connections, and two running IDE instances use separate ports. The setup preserves existing entries with the same name. If the connection action is unavailable, enable the bundled **MCP Server** plugin and use its [client setup](https://www.jetbrains.com/help/webstorm/mcp-server.html).
 
 ### Try it in your terminal
 

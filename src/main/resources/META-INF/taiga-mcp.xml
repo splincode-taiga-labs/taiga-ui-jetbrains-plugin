@@ -1,4 +1,14 @@
 <idea-plugin>
+    <actions>
+        <action
+            id="TaigaUI.ConnectWebStormMcp"
+            class="org.taigaui.designtokens.mcp.TaigaConnectWebStormMcpAction"
+            text="Taiga UI: Connect WebStorm MCP..."
+            description="Connect Codex or Claude Code to the current project"
+        >
+            <add-to-group group-id="ToolsMenu" anchor="last" />
+        </action>
+    </actions>
     <extensions defaultExtensionNs="com.intellij">
         <mcpServer.mcpToolsProvider implementation="org.taigaui.designtokens.mcp.TaigaMcpToolsProvider" />
     </extensions>

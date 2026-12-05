@@ -132,6 +132,11 @@ provider omits folder color apply and both migration execution tools. The mutati
 confirmation and before writing or starting the migration CLI. A CLI process that has already started keeps its normal
 lifecycle.
 
+The optional connection action registers the IDE's generated stdio launcher through Codex or Claude Code.
+The launcher receives the actual MCP port and project path from WebStorm. The connection name includes both
+so multiple IDE instances or projects can share an agent's configuration. A user-level file lock serializes
+registering connections from separate IDE processes. Claude Code uses local project scope.
+
 Catalog documentation describes published APIs for the installed major. Source-position lookup resolves against actual
 installed declarations and identifies when a binding's type comes from those declarations. WebStorm supplies file
 inspection results through its built-in MCP tool. Taiga UI's bounded app inspection uses the Doctor's application
