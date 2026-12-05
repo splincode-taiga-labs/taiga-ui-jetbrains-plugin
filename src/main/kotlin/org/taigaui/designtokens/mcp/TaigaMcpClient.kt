@@ -3,6 +3,7 @@ package org.taigaui.designtokens.mcp
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.util.SystemProperties
 import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -54,17 +55,26 @@ internal fun <T> withTaigaMcpClientConfigLock(
     action: () -> T,
 ): T {
     val lockPath = Path.of(SystemProperties.getUserHome(), ".taiga-webstorm-mcp.lock")
-    FileChannel.open(lockPath, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
-        while (true) {
-            indicator.checkCanceled()
-            val lock =
-                try {
-                    channel.tryLock()
-                } catch (_: OverlappingFileLockException) {
-                    null
-                }
-            if (lock != null) return lock.use { action() }
-            Thread.sleep(100)
-        }
+    return FileChannel.open(lockPath, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
+        waitForClientConfigLock(channel, indicator).use { action() }
     }
 }
+
+private fun waitForClientConfigLock(
+    channel: FileChannel,
+    indicator: ProgressIndicator,
+): FileLock {
+    while (true) {
+        indicator.checkCanceled()
+        val lock = tryClientConfigLock(channel)
+        if (lock != null) return lock
+        Thread.sleep(100)
+    }
+}
+
+private fun tryClientConfigLock(channel: FileChannel): FileLock? =
+    try {
+        channel.tryLock()
+    } catch (_: OverlappingFileLockException) {
+        null
+    }

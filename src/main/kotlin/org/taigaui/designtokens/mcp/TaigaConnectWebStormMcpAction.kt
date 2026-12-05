@@ -13,6 +13,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import java.nio.file.Path
@@ -27,11 +28,17 @@ internal class TaigaConnectWebStormMcpAction : DumbAwareAction() {
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
         val projectPath = project.basePath ?: return
-        if (!service<TaigaDesignTokensSettings>().exposeMcpTools) {
+        if (service<TaigaDesignTokensSettings>().exposeMcpTools) {
+            chooseMcpClient(project, projectPath)
+        } else {
             Messages.showInfoMessage(project, "Enable Expose Taiga UI tools via MCP in the Taiga UI settings.", TITLE)
-            return
         }
+    }
 
+    private fun chooseMcpClient(
+        project: Project,
+        projectPath: String,
+    ) {
         val selection =
             Messages.showDialog(
                 project,
@@ -71,37 +78,51 @@ private fun registerMcpClient(
             ?: throw ExecutionException("WebStorm could not find ${client.displayName} on PATH.")
 
     val root = Path.of(projectPath)
-    val (name, stdio) =
-        try {
-            val server = McpServerService.getInstance()
-            if (!server.isRunning) server.start()
-            val port = server.port
-            taigaMcpConnectionName(root, port) to createStdioMcpServerCommandLine(port, projectPath, null)
-        } catch (_: LinkageError) {
-            throw ExecutionException("Open Settings → Tools → MCP Server to configure this version of WebStorm.")
-        }
+    val (name, stdio) = createMcpLauncher(root, projectPath)
 
-    fun run(arguments: List<String>): ProcessOutput {
-        val command = GeneralCommandLine(listOf(executable.absolutePath) + arguments).withWorkDirectory(root.toFile())
-        val handler = CapturingProcessHandler(command).apply { setShouldDestroyProcessRecursively(true) }
-        val result = handler.runProcessWithProgressIndicator(indicator, CLIENT_TIMEOUT_MS)
-        indicator.checkCanceled()
-        if (result.isTimeout) throw ExecutionException("${client.displayName} setup timed out.")
-        return result
-    }
+    fun run(arguments: List<String>): ProcessOutput =
+        runMcpClient(
+            GeneralCommandLine(listOf(executable.absolutePath) + arguments).withWorkDirectory(root.toFile()),
+            indicator,
+        )
 
     val registered = "${client.displayName} already has the $name connection."
     if (client == TaigaMcpClient.CODEX && run(listOf("mcp", "get", name)).exitCode == 0) return registered
 
     val command = listOf(stdio.exePath) + stdio.parametersList.list
     val result = run(client.addArguments(name, command, stdio.environment))
-    if (client == TaigaMcpClient.CLAUDE && claudeAlreadyHasMcpConnection(name, result.stderr, result.stdout)) {
-        return registered
+    return when {
+        result.exitCode == 0 -> "Added $name. Restart ${client.displayName} to use the connection."
+        client == TaigaMcpClient.CLAUDE &&
+            claudeAlreadyHasMcpConnection(name, result.stderr, result.stdout) -> registered
+        else -> throw ExecutionException(
+            "${client.displayName} could not register $name (exit code ${result.exitCode}).",
+        )
     }
-    if (result.exitCode != 0) {
-        throw ExecutionException("${client.displayName} could not register $name (exit code ${result.exitCode}).")
+}
+
+private fun createMcpLauncher(
+    root: Path,
+    projectPath: String,
+): Pair<String, GeneralCommandLine> =
+    try {
+        val server = McpServerService.getInstance()
+        if (!server.isRunning) server.start()
+        val port = server.port
+        taigaMcpConnectionName(root, port) to createStdioMcpServerCommandLine(port, projectPath, null)
+    } catch (_: LinkageError) {
+        throw ExecutionException("Open Settings → Tools → MCP Server to configure this version of WebStorm.")
     }
-    return "Added $name. Restart ${client.displayName} to use the connection."
+
+private fun runMcpClient(
+    command: GeneralCommandLine,
+    indicator: ProgressIndicator,
+): ProcessOutput {
+    val handler = CapturingProcessHandler(command).apply { setShouldDestroyProcessRecursively(true) }
+    val result = handler.runProcessWithProgressIndicator(indicator, CLIENT_TIMEOUT_MS)
+    indicator.checkCanceled()
+    if (result.isTimeout) throw ExecutionException("MCP client setup timed out.")
+    return result
 }
 
 private const val TITLE = "Connect WebStorm MCP"
