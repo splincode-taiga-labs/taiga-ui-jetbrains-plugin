@@ -14,6 +14,7 @@ import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.options.ex.Settings
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.Cell
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.bind
@@ -123,7 +124,7 @@ private fun Panel.mcpAccess(settings: TaigaDesignTokensSettings) {
             }
         }
         row {
-            cell(TaigaMcpStatusPanel(connect != null))
+            cell(TaigaMcpStatusPanel(connect != null)).align(AlignX.FILL)
         }
         agentProfiles()
         row {

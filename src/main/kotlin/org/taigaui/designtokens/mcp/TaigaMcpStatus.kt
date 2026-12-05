@@ -53,27 +53,30 @@ internal class TaigaMcpStatusReader(
     private var codexCache: Pair<List<Pair<Path, Pair<FileTime, Long>?>>, McpRegistration>? = null
     private var claudeCache: Pair<Pair<Path, Pair<FileTime, Long>?>, McpRegistration>? = null
 
-    fun lines(): List<String> {
+    fun lines(paths: Map<String, Path>): List<String> {
         val name = projectName
         val root = project
         val codex = if (name == null || root == null) null else codexStatus(root, name)
         val claude = if (name == null || root == null) null else claudeStatus(root, name)
         return listOf(
             "WebStorm MCP · ${serverStatus()}",
-            agentLine(TaigaMcpClient.CODEX, codex),
-            agentLine(TaigaMcpClient.CLAUDE, claude),
+            agentLine(TaigaMcpClient.CODEX, codex, paths.getValue("codex")),
+            agentLine(TaigaMcpClient.CLAUDE, claude, paths.getValue("claude-code")),
         )
+    }
+
+    fun skillPaths(): Map<String, Path> {
+        val claudeHome =
+            profiles.directory(TaigaMcpClient.CLAUDE) ?: taigaClaudeHome(environment, home, systemDirectory)
+        return taigaAgentSkillPaths(home, claudeHome)
     }
 
     private fun agentLine(
         client: TaigaMcpClient,
         registration: McpRegistration?,
+        skillPath: Path,
     ): String {
-        val claudeHome =
-            profiles.directory(TaigaMcpClient.CLAUDE) ?: taigaClaudeHome(environment, home, systemDirectory)
-        val skillPaths = taigaAgentSkillPaths(home, claudeHome)
-        val agent = if (client == TaigaMcpClient.CODEX) "codex" else "claude-code"
-        val skill = if (Files.isRegularFile(skillPaths.getValue(agent).resolve("SKILL.md"))) "installed" else "missing"
+        val skill = if (Files.isRegularFile(skillPath.resolve("SKILL.md"))) "installed" else "missing"
         val mcp = registration?.label ?: "open a project"
         return "${client.displayName} · Global skill $skill · MCP $mcp"
     }
