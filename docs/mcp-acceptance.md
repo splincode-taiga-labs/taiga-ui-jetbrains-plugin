@@ -68,10 +68,19 @@ full and compact search response sizes, and the known-API vs discovery workflow.
 and tool round trips, independently of model generation. To measure exact repeat lookups in a harness session,
 collect a trace with tool names and normalized arguments and count repeated tuples for the same project and connection.
 
-In a local run against the public v4.93 fixture, the compact JSON representation of CLI generation context
-was 3,654 bytes. The four-call discovery workflow returned 6,200 bytes. One lookup for a known section
-returned 777 bytes. These measurements describe the CLI fixture and the narrower lookup. MCP descriptor
-sizes and connected round-trip measurements remain unverified.
+Local measurements used UTF-8 compact JSON and excluded protocol envelopes and model context.
+
+| Sample                                                                                  |                                                                Size |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------: |
+| 24 Taiga descriptors from the signed 0.11.0 plugin, reflected with WebStorm 2025.3.6    |               19,831 bytes, including 14,318 bytes of input schemas |
+| Generation context for the public v4.69 fixture                                         | 3,620 bytes, including 3,217 bytes of checklist and common mistakes |
+| Full and compact search for `button`, limit 5, in the same fixture                      |                   1,925 and 1,197 bytes, with identical section IDs |
+| Four CLI lookups for discovery vs. one lookup for a known section, public v4.93 fixture |                                                 6,200 and 777 bytes |
+
+The local schema measurement used JetBrains reflection outside a connected session. Repeating discovery for
+unchanged tool exposure can resend this payload. The compact search omits symbols, selectors and summaries;
+use it for section lookup and keep full binding, export and composition checks. Connected round-trip and
+repeat-lookup measurements remain pending.
 
 ## Connected IDE checks
 

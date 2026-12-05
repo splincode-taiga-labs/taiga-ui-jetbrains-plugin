@@ -22,7 +22,7 @@
         "@taiga-ui/kit": "4.69.0",
         "@taiga-ui/legacy": "4.69.0",
         "esbuild": "0.27.3",
-        "playwright": "1.58.2",
+        "playwright": "1.65.2",
         "rxjs": "7.8.2",
         "typescript": "6.0.3"
     }
