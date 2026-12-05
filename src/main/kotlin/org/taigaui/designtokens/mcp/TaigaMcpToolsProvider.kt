@@ -67,4 +67,3 @@ private class TaigaRestrictedMcpTool(
     override suspend fun call(args: JsonObject): McpToolCallResult =
         taigaMcpDenial(changesProject)?.let { McpToolCallResult.error(it) } ?: tool.call(args)
 }
-
