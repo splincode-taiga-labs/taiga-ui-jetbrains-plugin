@@ -48,14 +48,15 @@ public final class TaigaMcpLauncherTest {
     }
 
     private static String run(String[] command, int exitCode) throws Exception {
-        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+        ProcessBuilder builder = new ProcessBuilder(command);
         builder.environment().put("IJ_MCP_SERVER_PORT", "7777");
         builder.environment().put("IJ_MCP_SERVER_PROJECT_PATH", "/workspace/my app");
         Process process = builder.start();
         try {
             assertTrue(process.waitFor(15, TimeUnit.SECONDS));
             assertEquals(exitCode, process.exitValue());
-            return new String(process.getInputStream().readAllBytes()).strip();
+            var output = exitCode == 0 ? process.getInputStream() : process.getErrorStream();
+            return new String(output.readAllBytes()).strip();
         } finally {
             process.destroyForcibly();
         }
