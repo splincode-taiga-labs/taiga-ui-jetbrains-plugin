@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { before, after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { chromium } from 'playwright';
+
+let browser;
+let bundle;
+
+before(async () => {
+    const artifact = await build({
+        entryPoints: [fileURLToPath(new URL('./browser.ts', import.meta.url))],
+        tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
+        bundle: true,
+        write: false,
+        format: 'iife',
+        logLevel: 'error',
+    });
+    bundle = artifact.outputFiles[0].text;
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+});
+
+after(async () => browser?.close());
+
+async function fixture(t) {
+    const page = await browser.newPage({ offline: true });
+    t.after(() => page.close());
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    t.after(() => assert.deepEqual(errors, []));
+    const url = 'http://taiga-ui.test/';
+    await page.route('**/*', (route) =>
+        route.request().url() === url
+            ? route.fulfill({
+                  contentType: 'text/html',
+                  body: '<!doctype html><title>Angular UI validation fixture</title>',
+              })
+            : route.abort(),
+    );
+    await page.goto(url);
+    await page.addStyleTag({
+        content: ':root { --tui-height-l: 3.5rem; --tui-padding-l: 1rem; } tui-textfield { width: 20rem; }',
+    });
+    await page.addScriptTag({ content: bundle });
+    return page;
+}
+
+test('TestBed observes button and host directive attachment, including the loading component', async (t) => {
+    const page = await fixture(t);
+    const results = await page.evaluate(async () => [
+        (await window.mount('button', false)).button(),
+        (await window.mount('button', true)).button(),
+    ]);
+    assert.deepEqual(results, [
+        [false, false, false],
+        [true, true, true],
+    ]);
+});
+
+test('a compiled unknown event misses a real directive output', async (t) => {
+    const page = await fixture(t);
+    const values = await page.evaluate(async () => [
+        (await window.mount('output', false)).output(),
+        (await window.mount('output', true)).output(),
+    ]);
+    assert.deepEqual(values, [null, 7]);
+});
+
+test('a complete select opens a dropdown and writes the selected value', async (t) => {
+    const incomplete = await fixture(t);
+    await incomplete.evaluate(() => window.mount('select', false).then(() => null));
+    await incomplete.getByLabel('Person').click();
+    assert.equal(await incomplete.locator('tui-data-list').count(), 0);
+
+    const complete = await fixture(t);
+    const option = complete.locator('tui-data-list').getByText('Ada', { exact: true });
+    await complete.evaluate(() => window.mount('select', true).then(() => null));
+    await complete.getByLabel('Person').click();
+    await option.click({ timeout: 5000 });
+    await complete.locator('output').getByText('Ada', { exact: true }).waitFor({ timeout: 5000 });
+    await option.waitFor({ state: 'hidden', timeout: 5000 });
+});
+
+test('mutating a signal value in place does not invalidate its computed consumer', async (t) => {
+    const page = await fixture(t);
+    await page.evaluate(() => window.mount('signal', false).then(() => null));
+    await page.getByRole('button', { name: 'Add' }).click();
+    assert.equal(await page.locator('output').textContent(), '0');
+
+    await page.evaluate(() => window.mount('signal', true).then(() => null));
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.locator('output').getByText('1', { exact: true }).waitFor({ timeout: 5000 });
+});
+
+test('takeUntilDestroyed needs an injection context or an explicit DestroyRef', async (t) => {
+    const page = await fixture(t);
+    await assert.rejects(
+        page.evaluate(async () => (await window.mount('lifetime', false)).lifecycle(false)),
+        /NG0203/,
+    );
+    await page.evaluate(async () => (await window.mount('lifetime', true)).lifecycle(true));
+});
+
+test('destroying a component tears down the bound RxJS subscription', async (t) => {
+    const page = await fixture(t);
+    const results = await page.evaluate(async () => [
+        (await window.mount('lifetime', false)).teardown(),
+        (await window.mount('lifetime', true)).teardown(),
+    ]);
+    assert.deepEqual(results, [
+        { delivered: 3, teardowns: 0 },
+        { delivered: 1, teardowns: 1 },
+    ]);
+});
+
+test('number validation rejects NaN, infinities and out-of-range values and accepts both boundaries', async (t) => {
+    const page = await fixture(t);
+    const results = await page.evaluate(async () => [
+        (await window.mount('numbers', false)).numbers(),
+        (await window.mount('numbers', true)).numbers(),
+    ]);
+    assert.deepEqual(results, [
+        [true, false, false, false, true, true, false],
+        [false, false, false, false, true, true, false],
+    ]);
+});

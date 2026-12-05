@@ -101,7 +101,8 @@ class TaigaMigrationCommandTest : BasePlatformTestCase() {
         action: (TaigaMigrationPlan) -> Unit,
     ) {
         val root = Files.createTempDirectory("taiga migration command").toRealPath()
-        val plan = TaigaMigrationPlan(root, TaigaMigrationCli.ANGULAR)
+        val plan =
+            TaigaMigrationPlan(root, TaigaMigrationCli.ANGULAR, root.resolve("node_modules/@angular/cli/bin/ng.js"))
 
         try {
             writeScript(plan.script, source)

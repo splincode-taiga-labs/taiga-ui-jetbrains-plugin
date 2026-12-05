@@ -1,0 +1,139 @@
+import '@angular/compiler';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { NgtscProgram } from '@angular/compiler-cli';
+import ts from 'typescript';
+
+const fixture = dirname(fileURLToPath(import.meta.url));
+const options = {
+    strict: true,
+    strictTemplates: true,
+    skipLibCheck: true,
+    noEmit: true,
+    experimentalDecorators: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    types: [],
+};
+
+function compile(t, contents, app = fixture) {
+    const directory = mkdtempSync(join(app, 'angular-validation-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const path = join(directory, 'fixture.ts');
+    writeFileSync(path, contents);
+    const program = new NgtscProgram([path], options, ts.createCompilerHost(options));
+    const diagnostics = [
+        ...program.getTsOptionDiagnostics(),
+        ...program.getNgOptionDiagnostics(),
+        ...program.getTsSyntacticDiagnostics(),
+        ...program.getTsSemanticDiagnostics(),
+        ...program.getNgStructuralDiagnostics(),
+        ...program.getNgSemanticDiagnostics(),
+    ].filter(({ category }) => category === ts.DiagnosticCategory.Error);
+
+    return {
+        source: program.getTsProgram().getSourceFile(path),
+        checker: program.getTsProgram().getTypeChecker(),
+        errors: diagnostics.map(({ code, messageText }) => ({
+            code,
+            message: ts.flattenDiagnosticMessageText(messageText, '\n'),
+        })),
+    };
+}
+
+function expectError(errors, code, message) {
+    assert.equal(errors.length, 1, JSON.stringify(errors));
+    assert.equal(errors[0].code, code);
+    assert.match(errors[0].message, message);
+}
+
+function button(imports, template) {
+    return `
+        import {Component} from '@angular/core';
+        import {TuiButton} from '@taiga-ui/core';
+        import {TuiButtonLoading} from '@taiga-ui/kit';
+        @Component({imports: [${imports}], template: \`${template}\`})
+        export class App {}
+    `;
+}
+
+test('v4 loading uses the kit component and the public loading input', (t) => {
+    const template = '<button tuiButton [loading]="true">Save</button>';
+    expectError(compile(t, button('TuiButton', template)).errors, -998002, /bind to 'loading'/);
+    assert.deepEqual(compile(t, button('TuiButton, TuiButtonLoading', template)).errors, []);
+});
+
+test('wrong bound input is rejected with all button imports present', (t) => {
+    const imports = 'TuiButton, TuiButtonLoading';
+    expectError(
+        compile(t, button(imports, '<button tuiButton [isLoading]="true">Save</button>')).errors,
+        -998002,
+        /bind to 'isLoading'/,
+    );
+    assert.deepEqual(compile(t, button(imports, '<button tuiButton [loading]="true">Save</button>')).errors, []);
+});
+
+test('an unimported static directive still passes strict template compilation', (t) => {
+    const template = '<button tuiButton>Save</button>';
+    assert.deepEqual(compile(t, button('', template)).errors, []);
+    assert.deepEqual(compile(t, button('TuiButton', template)).errors, []);
+});
+
+function output(event, handler, parameter = '') {
+    return `
+        import {Component, Directive, output} from '@angular/core';
+        @Directive({selector: '[emitsValue]'})
+        class EmitsValue { readonly saved = output<number>(); }
+        @Component({imports: [EmitsValue], template: '<button emitsValue (${event})="handle(${handler})"></button>'})
+        export class App { handle(${parameter}): void {} }
+    `;
+}
+
+test('unknown output can compile as a DOM event with an ignored or broad payload', (t) => {
+    for (const [handler, parameter] of [
+        ['', ''],
+        ['$event', 'value: unknown'],
+        ['$event', 'value: Event'],
+    ]) {
+        assert.deepEqual(compile(t, output('typo', handler, parameter)).errors, []);
+    }
+    expectError(compile(t, output('typo', '$event', 'value: number')).errors, 2345, /Event.*number/);
+    assert.deepEqual(compile(t, output('saved', '$event', 'value: number')).errors, []);
+});
+
+test('the legacy Select export still compiles and carries a deprecation', (t) => {
+    for (const [name, entry, deprecated] of [
+        ['TuiSelectModule', '@taiga-ui/legacy', true],
+        ['TuiSelect', '@taiga-ui/kit', false],
+    ]) {
+        const { checker, errors, source } = compile(t, `import {${name}} from '${entry}'; export {${name}};`);
+        assert.deepEqual(errors, []);
+        const imported = source.statements[0].importClause.namedBindings.elements[0].name;
+        const symbol = checker.getAliasedSymbol(checker.getSymbolAtLocation(imported));
+        assert.equal(
+            symbol.getJsDocTags().some(({ name }) => name === 'deprecated'),
+            deprecated,
+        );
+    }
+});
+
+test('the v5 core input export is unavailable in the v4 package', (t) => {
+    const source = "import {TuiInput} from '@taiga-ui/core'; export {TuiInput};";
+    assert.deepEqual(compile(t, source, join(fixture, '../taiga-ui-v5')).errors, []);
+    expectError(compile(t, source).errors, 2724, /no exported member named 'TuiInput'/);
+});
+
+test('the dialog result generic is inherited from the installed popover service', (t) => {
+    const dialog = (type) => `
+        import {TuiDialogService} from '@taiga-ui/core';
+        import {Observable} from 'rxjs';
+        declare const dialog: TuiDialogService;
+        export const result: Observable<number> = dialog.open<${type}>('Ada');
+    `;
+    expectError(compile(t, dialog('string')).errors, 2322, /string.*number/);
+    assert.deepEqual(compile(t, dialog('number')).errors, []);
+});

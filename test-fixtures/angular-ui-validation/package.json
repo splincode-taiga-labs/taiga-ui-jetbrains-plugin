@@ -1,0 +1,29 @@
+{
+    "name": "taiga-angular-ui-validation-fixtures",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "test": "node --test compile.test.mjs runtime.test.mjs"
+    },
+    "devDependencies": {
+        "@angular/animations": "22.2.6",
+        "@angular/common": "22.2.6",
+        "@angular/compiler": "22.2.6",
+        "@angular/compiler-cli": "22.2.6",
+        "@angular/core": "22.2.6",
+        "@angular/forms": "22.2.6",
+        "@angular/platform-browser": "22.2.6",
+        "@angular/router": "22.2.6",
+        "@taiga-ui/cdk": "4.69.0",
+        "@taiga-ui/core": "4.69.0",
+        "@taiga-ui/event-plugins": "4.8.0",
+        "@taiga-ui/i18n": "4.69.0",
+        "@taiga-ui/kit": "4.69.0",
+        "@taiga-ui/legacy": "4.69.0",
+        "esbuild": "0.27.3",
+        "playwright": "1.58.2",
+        "rxjs": "7.8.2",
+        "typescript": "6.0.3"
+    }
+}

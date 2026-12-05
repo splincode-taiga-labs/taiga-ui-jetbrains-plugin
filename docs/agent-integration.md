@@ -32,7 +32,7 @@ Reads are local. Use `--version 4` or `--version 5` to browse the full versioned
 
 ## Install Agent Skills
 
-WebStorm installs all bundled skills offline in the shared directory and Claude Code profiles. It updates plugin-owned skills and preserves existing unmarked skills. For other agent-specific locations, install skills globally from a checkout (Node.js and npm required):
+WebStorm installs all bundled skills offline in `~/.agents/skills` for compatible agents. Claude Code profile entries link to the shared directory when symlinks are available. The installer updates plugin-owned skills and upgrades the unmodified WebStorm skill from the signed 0.11.0 release and preserves other unmarked entries. **Skill details** shows which entries are plugin-managed, linked, existing or missing. For other agent-specific locations, install skills globally from a checkout (Node.js and npm required):
 
 ```bash
 npx --yes skills@latest add ./skills --global --all
@@ -46,7 +46,7 @@ For IDE integration, [enable WebStorm MCP](user-guide.md#connect-codex-or-claude
 
 ### Review Angular and Taiga UI changes
 
-In WebStorm, select **Tools → Taiga UI: Copy Review Prompt** or search for the action in **Find Action**. Paste the prompt into an AI agent opened in the same repository. The agent reads the diff in its own workspace.
+In WebStorm, select **Tools → Taiga UI: Copy Review Prompt** or search for the action in **Find Action**. Paste the prompt into an AI agent opened in the same repository. The prompt includes the shared Angular UI validation gate. The agent reads the diff in its own workspace.
 
 With `taiga-ui-review` installed, ask your agent to use it and specify a diff, commit, or PR. The workflow defaults to staged and unstaged tracked changes. See the [review skill](../skills/taiga-ui-review/SKILL.md) for the checks, local fallbacks, and report format.
 

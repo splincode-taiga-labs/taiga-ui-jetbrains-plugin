@@ -76,7 +76,7 @@ internal class TaigaAgentSkillInstaller(
             val sources = archive.use { unpackTaigaAgentSkills(it, staging, java) }
             sources.forEach { source ->
                 try {
-                    syncTaigaAgentSkill(source, paths.getValue("codex"), profiles)
+                    syncTaigaAgentSkill(source, paths.getValue("shared"), profiles)
                 } catch (error: IOException) {
                     LOG.info("Could not install Taiga UI skill ${source.fileName}.", error)
                 }

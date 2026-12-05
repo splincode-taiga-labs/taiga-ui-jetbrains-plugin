@@ -230,7 +230,7 @@ class TaigaMigrationPlanTest {
         val file = Files.writeString(root.resolve("source.ts"), "")
         assertThrows(IllegalStateException::class.java) { resolveTaigaMigrationWorkspace(file, root) }
 
-        Files.delete(root.resolve("node_modules").resolve(TaigaMigrationCli.ANGULAR.script))
+        Files.delete(root.resolve("node_modules/@angular/cli/bin/ng.js"))
         assertThrows(IllegalStateException::class.java) { resolveTaigaMigrationWorkspace(root, root) }
 
         Files.delete(root.resolve("angular.json"))
@@ -331,7 +331,12 @@ class TaigaMigrationPlanTest {
         val config = if (cli == TaigaMigrationCli.NX) "nx.json" else "angular.json"
         write(root.resolve(config), "{}")
         write(root.resolve("package.json"), "{}")
-        write(root.resolve("node_modules").resolve(cli.script), "")
+        if (cli == TaigaMigrationCli.NX) {
+            write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"}}""")
+            write(root.resolve("node_modules/nx/bin/nx.js"), "")
+        } else {
+            write(root.resolve("node_modules/@angular/cli/bin/ng.js"), "")
+        }
         installCdk(root, "4.66.0")
 
         return root
