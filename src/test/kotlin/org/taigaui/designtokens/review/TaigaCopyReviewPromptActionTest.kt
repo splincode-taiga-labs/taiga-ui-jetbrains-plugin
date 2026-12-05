@@ -26,6 +26,8 @@ class TaigaCopyReviewPromptActionTest : BasePlatformTestCase() {
 
             val copied = requireNotNull(clipboard.getContents<String>(DataFlavor.stringFlavor))
             assertTrue(copied.startsWith("# Review Angular and Taiga UI changes"))
+            assertTrue(copied.contains("Review is strictly read-only unless the user explicitly requests fixes."))
+            assertTrue(copied.contains("even when MCP write operations are enabled."))
             assertEquals(exportedSkill().replace("\r\n", "\n").substringAfter("\n---\n").trim(), copied)
         } finally {
             clipboard.setContents(original ?: StringSelection(""))
