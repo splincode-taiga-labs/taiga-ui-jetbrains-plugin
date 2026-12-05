@@ -13,6 +13,9 @@ If your agent already has access to the Taiga UI tools in WebStorm, start with y
 choose **Tools → Taiga UI: Connect WebStorm MCP**, select your agent, and reopen it from the workspace root.
 The same action is available under **Settings → Tools → Taiga UI**.
 
+The status below the button shows which agents have the skill, which have a Taiga connection for the current
+project, and whether the WebStorm MCP server is running.
+
 Connections are scoped to the current project and WebStorm profile. If the connection action is unavailable,
 enable the bundled **MCP Server** plugin and use its [client setup](https://www.jetbrains.com/help/webstorm/mcp-server.html).
 

@@ -19,6 +19,7 @@ import com.intellij.ui.dsl.builder.bind
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.selected
+import org.taigaui.designtokens.mcp.TaigaMcpStatusPanel
 import java.awt.Component
 import javax.swing.JCheckBox
 
@@ -114,6 +115,9 @@ private fun Panel.mcpAccess(settings: TaigaDesignTokensSettings) {
                     ActionUtil.performAction(connect, actionEvent)
                 }.comment("Configure Codex or Claude Code for the current project.")
             }
+        }
+        row {
+            cell(TaigaMcpStatusPanel(connect != null))
         }
         row {
             link(

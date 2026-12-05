@@ -143,6 +143,10 @@ from a file published atomically by that IDE profile and validates the publishin
 starting the JetBrains runner. The registered environment still carries the project's path. A user-level file
 lock serializes registering connections from separate IDE processes. Claude Code uses local project scope.
 
+The settings view refreshes installed skill files, saved project connection entries and the local server state
+while visible. The checks run off the EDT and never launch a Claude Code MCP session. Codex's configuration
+query is cached until a configuration file changes.
+
 Catalog documentation describes published APIs for the installed major. Source-position lookup resolves against actual
 installed declarations and identifies when a binding's type comes from those declarations. WebStorm supplies file
 inspection results through its built-in MCP tool. Taiga UI's bounded app inspection uses the Doctor's application

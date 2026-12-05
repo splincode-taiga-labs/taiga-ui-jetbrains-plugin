@@ -43,10 +43,8 @@ internal class TaigaAgentSkillInstaller(
             val environment = EnvironmentUtil.getEnvironmentMap()
             val windows = SystemInfo.isWindows
             val workingDirectory = PathManager.getSystemDir()
-            val homeVariable = if (windows) "USERPROFILE" else "HOME"
-            val home = Path.of(environment[homeVariable]?.takeIf(String::isNotBlank) ?: System.getProperty("user.home"))
-            val claudeConfigDir = environment["CLAUDE_CONFIG_DIR"]?.trim()?.takeIf(String::isNotEmpty)
-            val claudeHome = claudeConfigDir?.let(workingDirectory::resolve) ?: home.resolve(".claude")
+            val home = taigaAgentHome(environment, windows)
+            val claudeHome = taigaClaudeHome(environment, home, workingDirectory)
             val destinations = missingTaigaAgentSkills(home, claudeHome)
             if (destinations.isEmpty()) return@launch
             try {

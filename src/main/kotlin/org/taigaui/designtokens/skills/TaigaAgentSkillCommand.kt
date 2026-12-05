@@ -28,10 +28,33 @@ internal fun taigaAgentSkillCommand(
 internal fun missingTaigaAgentSkills(
     home: Path,
     claudeHome: Path,
+): Map<String, Path> = taigaAgentSkillPaths(home, claudeHome).filterValues { Files.notExists(it, NOFOLLOW_LINKS) }
+
+internal fun taigaAgentSkillPaths(
+    home: Path,
+    claudeHome: Path,
 ): Map<String, Path> =
     mapOf(
         "codex" to home.resolve(".agents/skills/$SKILL_NAME"),
         "claude-code" to claudeHome.resolve("skills/$SKILL_NAME"),
-    ).filterValues { Files.notExists(it, NOFOLLOW_LINKS) }
+    )
+
+internal fun taigaAgentHome(
+    environment: Map<String, String>,
+    windows: Boolean,
+): Path {
+    val variable = if (windows) "USERPROFILE" else "HOME"
+    return Path.of(environment[variable]?.takeIf(String::isNotBlank) ?: System.getProperty("user.home"))
+}
+
+internal fun taigaClaudeHome(
+    environment: Map<String, String>,
+    home: Path,
+    workingDirectory: Path,
+): Path =
+    environment["CLAUDE_CONFIG_DIR"]
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
+        ?.let(workingDirectory::resolve) ?: home.resolve(".claude")
 
 internal const val SKILL_NAME = "taiga-ui-webstorm-mcp"
