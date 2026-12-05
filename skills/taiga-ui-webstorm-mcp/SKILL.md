@@ -1,6 +1,6 @@
 ---
 name: taiga-ui-webstorm-mcp
-description: Use whenever an Angular or Nx task involves Taiga UI, including adding or fixing components and forms, reviewing templates, checking imports, finding examples, using tokens or icons, and migrating from v4 to v5. Prefer the active project's Taiga tools in WebStorm and fall back to the bundled local lookup.
+description: Use whenever an Angular or Nx task involves Taiga UI, including adding or fixing components, forms, and dialogs, reviewing templates, checking imports, finding examples, using tokens or icons, and migrating from v4 to v5. Prefer the active project's Taiga tools in WebStorm and fall back to the bundled local lookup.
 ---
 
 # Taiga UI through WebStorm MCP
@@ -27,6 +27,7 @@ When asked to check WebStorm connections, call `taiga_ui_inspect_project` with `
 5. Follow local project conventions, make the smallest relevant edit, and run the target app's Angular template check or build.
 
 For forms or input controls, read [Angular forms with Taiga UI](references/angular-forms.md) before choosing a control or editing its bindings.
+For dialogs and overlay interactions, read [Dialogs, focus, and accessibility](references/dialogs-and-focus.md).
 
 For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_resolve_token` (`source`, `name`). Use `taiga_ui_match_color` with an existing stylesheet as `source` and a literal `color` to check exact matches. Do not choose an ambiguous token without checking its semantic purpose. Use `taiga_ui_search_icons` (`source`, `query`) to find available icons.
 
