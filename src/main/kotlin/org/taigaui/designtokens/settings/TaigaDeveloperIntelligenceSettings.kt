@@ -1,6 +1,5 @@
 package org.taigaui.designtokens.settings
 
-import com.intellij.ide.BrowserUtil
 import com.intellij.ide.DataManager
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.fileChooser.FileChooserFactory
@@ -29,10 +28,6 @@ internal fun Panel.developerIntelligence() {
             link("Export Agent Skills") { event -> exportSkills(event.source as Component) }
                 .comment("Save the bundled skills to a ZIP for manual installation in your agent.")
         }
-        row {
-            link("CLI installation") { BrowserUtil.browse(CLI_GUIDE) }
-                .comment("Use the standalone CLI in a terminal or CI.")
-        }
     }
 }
 
@@ -54,7 +49,3 @@ private fun exportSkills(component: Component) {
         Messages.showErrorDialog(project, error.message ?: "Could not save the skills archive.", "Export Agent Skills")
     }
 }
-
-private const val CLI_GUIDE =
-    "https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/" +
-        "blob/main/docs/agent-integration.md#install-the-cli"

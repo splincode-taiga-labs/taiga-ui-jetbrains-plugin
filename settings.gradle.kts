@@ -13,3 +13,5 @@ pluginManagement {
 }
 
 rootProject.name = "taiga-ui-jetbrains-plugin"
+
+includeBuild("cli")

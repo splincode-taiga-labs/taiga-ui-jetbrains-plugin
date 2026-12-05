@@ -16,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.taigaui.designtokens.settings.taigaNetworkAccess
+import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -35,7 +37,7 @@ internal class TaigaAgentSkillInstaller(
     private val started = AtomicBoolean()
 
     fun start() {
-        if (!taigaNetworkAccess().allowsRequest(explicit = true) || !started.compareAndSet(false, true)) return
+        if (!started.compareAndSet(false, true)) return
 
         scope.launch(Dispatchers.IO) {
             val environment = EnvironmentUtil.getEnvironmentMap()
@@ -45,29 +47,59 @@ internal class TaigaAgentSkillInstaller(
             val home = Path.of(environment[homeVariable]?.takeIf(String::isNotBlank) ?: System.getProperty("user.home"))
             val claudeConfigDir = environment["CLAUDE_CONFIG_DIR"]?.trim()?.takeIf(String::isNotEmpty)
             val claudeHome = claudeConfigDir?.let(workingDirectory::resolve) ?: home.resolve(".claude")
-            val command = taigaAgentSkillCommand(home, claudeHome, windows)
-
-            if (command.isEmpty()) return@launch
-
+            val destinations = missingTaigaAgentSkills(home, claudeHome)
+            if (destinations.isEmpty()) return@launch
             try {
-                taigaNetworkAccess().request(explicit = true) {
-                    val commandLine = GeneralCommandLine(command).withWorkDirectory(workingDirectory.toFile())
-                    val process =
-                        CapturingProcessHandler(commandLine).apply { setShouldDestroyProcessRecursively(true) }
-                    val result = process.runProcess(INSTALL_TIMEOUT_MS)
-
-                    if (result.isTimeout || result.exitCode != 0) {
-                        LOG.info("Could not install the Taiga UI WebStorm MCP skill with npx.")
-                    }
-                }
-            } catch (_: ExecutionException) {
-                LOG.info("Could not start npx to install the Taiga UI WebStorm MCP skill.")
+                install(destinations, workingDirectory, windows)
+            } catch (error: IOException) {
+                LOG.info("Could not install the bundled Taiga UI skill.", error)
             }
+        }
+    }
+
+    private fun install(
+        destinations: Map<String, Path>,
+        workingDirectory: Path,
+        windows: Boolean,
+    ) {
+        val staging = Files.createTempDirectory(workingDirectory, "taiga-skill-")
+        try {
+            val archive =
+                javaClass.getResourceAsStream("/taiga-agent-skills.zip")
+                    ?: throw IOException("Missing Taiga UI skills archive.")
+            val java = Path.of(System.getProperty("java.home"), "bin", if (windows) "java.exe" else "java")
+            val source = archive.use { unpackTaigaAgentSkill(it, staging, java) }
+            installWithNpx(taigaAgentSkillCommand(source, destinations.keys, windows), workingDirectory)
+            destinations.values.forEach { destination ->
+                try {
+                    copyMissingTaigaAgentSkill(source, destination)
+                } catch (error: IOException) {
+                    LOG.info("Could not copy the Taiga UI skill into its destination.", error)
+                }
+            }
+        } finally {
+            staging.toFile().deleteRecursively()
+        }
+    }
+
+    private fun installWithNpx(
+        command: List<String>,
+        workingDirectory: Path,
+    ) {
+        try {
+            taigaNetworkAccess().request(explicit = true) {
+                val commandLine = GeneralCommandLine(command).withWorkDirectory(workingDirectory.toFile())
+                val process =
+                    CapturingProcessHandler(commandLine).apply { setShouldDestroyProcessRecursively(true) }
+                process.runProcess(INSTALL_TIMEOUT_MS)
+            }
+        } catch (_: ExecutionException) {
+            LOG.debug("npx is unavailable. Installing the bundled Taiga UI skill directly.")
         }
     }
 
     private companion object {
         val LOG = logger<TaigaAgentSkillInstaller>()
-        const val INSTALL_TIMEOUT_MS = 120_000
+        const val INSTALL_TIMEOUT_MS = 20_000
     }
 }

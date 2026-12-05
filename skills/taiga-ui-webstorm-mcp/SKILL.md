@@ -12,7 +12,7 @@ Use the Taiga xUI Community plugin through the connected JetBrains MCP Server. N
 - Select a project-relative TypeScript file in the app being changed. In mixed v4/v5 monorepos, repeat discovery for each app.
 - Discover the exposed tools by their names below. Prefer direct typed calls when available. If the IDE exposes only `execute_tool`, inspect its advertised schema and pass a command such as `taiga_ui_get_generation_context --source 'apps/demo/app.ts'` plus the opened `projectPath` when supported. For list arguments use quoted JSON, for example `--names '["components/button"]'`. Do not enable hidden or disabled tools or bypass confirmation.
 - For API or generation work, call `taiga_ui_get_generation_context` with `source`. For diagnostics or source availability, call `taiga_ui_inspect_project` instead.
-- If the tools are unavailable, report that limitation and inspect installed declarations and existing project code. Do not silently substitute another major or assume that remote documentation is reachable.
+- For read-only lookup when MCP is unavailable or its results are incomplete, use the [bundled local helper](references/local-lookup.md). Inspect installed declarations and existing code for evidence that remains unavailable. Report limitations and confirm the installed major.
 
 ## Build or update UI
 

@@ -80,6 +80,11 @@ icon catalogs and migration inspection run with JVM dependencies. IDE adapters p
 active source, PSI and write confirmations. CLI reads use local data and refresh on explicit request.
 See [ADR 001](adr/001-developer-intelligence.md) and the [implementation status](developer-intelligence-plan.md).
 
+The plugin packages the CLI libraries inside the WebStorm MCP skill archive. Startup installs that skill from
+the packaged files and records the IDE's Java executable alongside its launchers. The installer uses a local
+source for `npx skills add` when network access permits, and copies missing skill directories directly when
+the CLI installer is unavailable. The launchers resolve their bundled files from the skill directory.
+
 ## Project Doctor
 
 The **Doctor** tab loads an on-demand package report for the active file, with the IDE project root as the fallback.
@@ -132,6 +137,12 @@ provider omits folder color apply and both migration execution tools. The mutati
 confirmation and before writing or starting the migration CLI. A CLI process that has already started keeps its normal
 lifecycle.
 
+The optional connection action registers the IDE's generated stdio launcher through Codex or Claude Code.
+Its name derives from the project path and IDE configuration directory. The launcher reads the active port
+from a file published atomically by that IDE profile and validates the publishing process's lifetime before
+starting the JetBrains runner. The registered environment still carries the project's path. A user-level file
+lock serializes registering connections from separate IDE processes. Claude Code uses local project scope.
+
 Catalog documentation describes published APIs for the installed major. Source-position lookup resolves against actual
 installed declarations and identifies when a binding's type comes from those declarations. WebStorm supplies file
 inspection results through its built-in MCP tool. Taiga UI's bounded app inspection uses the Doctor's application
@@ -147,10 +158,6 @@ package clauses, preserving aliases and type-only syntax; imports requiring a sp
 The IDE's Copy Review Prompt action uses the body of the same bundled `taiga-ui-review` skill exported to agents
 and packaged with the CLI. The action only writes the instructions to the clipboard. Git diff selection and
 diagnostic calls run in the agent's workspace through the existing CLI, MCP, or local files.
-
-At project startup, an application-scoped job installs the WebStorm MCP skill with a pinned `npx skills` command.
-It selects only missing global Codex and Claude Code destinations and runs from the IDE system directory off the EDT.
-The existing network gate suppresses the subprocess in **Offline only** mode. Installation is attempted once per IDE session.
 
 ## Network policy
 

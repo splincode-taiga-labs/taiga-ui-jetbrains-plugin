@@ -14,6 +14,8 @@ class TaigaAgentSkillCommandTest {
     @Test
     fun installsOnlyTheMcpSkillGloballyForBothAgents() {
         val home = temporaryFolder.root.toPath()
+        val source = home.resolve(SKILL_NAME)
+        val destinations = missingTaigaAgentSkills(home, home.resolve(".claude"))
 
         assertEquals(
             listOf(
@@ -21,7 +23,7 @@ class TaigaAgentSkillCommandTest {
                 "--yes",
                 "skills@1.10.1",
                 "add",
-                "splincode-taiga-labs/taiga-ui-jetbrains-plugin",
+                source.toString(),
                 "--skill",
                 "taiga-ui-webstorm-mcp",
                 "--global",
@@ -31,7 +33,7 @@ class TaigaAgentSkillCommandTest {
                 "codex",
                 "claude-code",
             ),
-            taigaAgentSkillCommand(home, home.resolve(".claude"), windows = false),
+            taigaAgentSkillCommand(source, destinations.keys, windows = false),
         )
     }
 
@@ -41,7 +43,8 @@ class TaigaAgentSkillCommandTest {
         val claudeHome = home.resolve("custom-claude-config")
         Files.createDirectories(claudeHome.resolve("skills/taiga-ui-webstorm-mcp"))
 
-        val command = taigaAgentSkillCommand(home, claudeHome, windows = true)
+        val command =
+            taigaAgentSkillCommand(home.resolve(SKILL_NAME), missingTaigaAgentSkills(home, claudeHome).keys, true)
 
         assertEquals(listOf("cmd.exe", "/d", "/c", "npx.cmd"), command.take(4))
         assertEquals(listOf("--agent", "codex"), command.takeLast(2))
@@ -54,6 +57,6 @@ class TaigaAgentSkillCommandTest {
         Files.createDirectories(home.resolve(".agents/skills/taiga-ui-webstorm-mcp"))
         Files.createDirectories(claudeHome.resolve("skills/taiga-ui-webstorm-mcp"))
 
-        assertTrue(taigaAgentSkillCommand(home, claudeHome, windows = false).isEmpty())
+        assertTrue(missingTaigaAgentSkills(home, claudeHome).isEmpty())
     }
 }

@@ -1,7 +1,12 @@
 package org.taigaui.designtokens.settings
 
 import com.intellij.ide.DataManager
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionPlaces
+import com.intellij.openapi.actionSystem.ActionUiKind
+import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.BoundConfigurable
 import com.intellij.openapi.options.SearchableConfigurable
@@ -98,6 +103,17 @@ private fun Panel.mcpAccess(settings: TaigaDesignTokensSettings) {
                 .comment(
                     "Allow Taiga UI tools to apply color replacements and run migrations after confirmation.",
                 )
+        }
+        val connect = ActionManager.getInstance().getAction("TaigaUI.ConnectWebStormMcp")
+        if (connect != null) {
+            row {
+                button("Connect WebStorm MCP...") { event ->
+                    val context = DataManager.getInstance().getDataContext(event.source as Component)
+                    val actionEvent =
+                        AnActionEvent.createEvent(context, null, ActionPlaces.UNKNOWN, ActionUiKind.NONE, null)
+                    ActionUtil.performAction(connect, actionEvent)
+                }.comment("Configure Codex or Claude Code for the current project.")
+            }
         }
         row {
             link(

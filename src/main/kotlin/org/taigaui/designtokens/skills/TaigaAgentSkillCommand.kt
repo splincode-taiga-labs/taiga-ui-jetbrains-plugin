@@ -5,25 +5,17 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 
 internal fun taigaAgentSkillCommand(
-    home: Path,
-    claudeHome: Path,
+    source: Path,
+    agents: Set<String>,
     windows: Boolean,
 ): List<String> {
-    val agents =
-        mapOf(
-            "codex" to home.resolve(".agents/skills"),
-            "claude-code" to claudeHome.resolve("skills"),
-        ).filterValues { Files.notExists(it.resolve(SKILL_NAME), NOFOLLOW_LINKS) }.keys
-
-    if (agents.isEmpty()) return emptyList()
-
     val npx = if (windows) listOf("cmd.exe", "/d", "/c", "npx.cmd") else listOf("npx")
     return npx +
         listOf(
             "--yes",
             "skills@1.10.1",
             "add",
-            "splincode-taiga-labs/taiga-ui-jetbrains-plugin",
+            source.toString(),
             "--skill",
             SKILL_NAME,
             "--global",
@@ -33,4 +25,13 @@ internal fun taigaAgentSkillCommand(
         ) + agents
 }
 
-private const val SKILL_NAME = "taiga-ui-webstorm-mcp"
+internal fun missingTaigaAgentSkills(
+    home: Path,
+    claudeHome: Path,
+): Map<String, Path> =
+    mapOf(
+        "codex" to home.resolve(".agents/skills/$SKILL_NAME"),
+        "claude-code" to claudeHome.resolve("skills/$SKILL_NAME"),
+    ).filterValues { Files.notExists(it, NOFOLLOW_LINKS) }
+
+internal const val SKILL_NAME = "taiga-ui-webstorm-mcp"
