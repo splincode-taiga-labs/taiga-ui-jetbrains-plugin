@@ -1,3 +1,4 @@
+import io.gitlab.arturbosch.detekt.Detekt
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
@@ -105,6 +106,15 @@ detekt {
     allRules = false
     parallel = true
     config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+}
+
+// Detekt 1.23.8 cannot analyze with JVM target 25. Keep the analyzer on Java 21
+// independently of the plugin's Java 25 compilation toolchain.
+tasks.withType<Detekt>().configureEach {
+    jvmTarget = "21"
+    jdkHome.set(
+        javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.map { it.metadata.installationPath },
+    )
 }
 
 val localIdePath = providers.gradleProperty("localIdePath").orNull
