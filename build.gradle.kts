@@ -81,7 +81,7 @@ val agentSkillsZip =
         isPreserveFileTimestamps = false
         isReproducibleFileOrder = true
         from("skills")
-        dependsOn(gradle.includedBuild("taiga").task(":installDist"))
+        dependsOn(gradle.includedBuild("taiga-cli-runtime").task(":installDist"))
         from(layout.projectDirectory.dir("cli/build/install/taiga/lib")) {
             into("taiga-ui-webstorm-mcp/runtime/lib")
         }

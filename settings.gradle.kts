@@ -14,4 +14,6 @@ pluginManagement {
 
 rootProject.name = "taiga-ui-jetbrains-plugin"
 
-includeBuild("cli")
+includeBuild("cli") {
+    name = "taiga-cli-runtime"
+}

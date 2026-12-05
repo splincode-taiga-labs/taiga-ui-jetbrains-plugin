@@ -21,7 +21,7 @@ class TaigaAgentSkillCommandTest {
             listOf(
                 "npx",
                 "--yes",
-                "skills@1.10.1",
+                "skills@latest",
                 "add",
                 source.toString(),
                 "--skill",

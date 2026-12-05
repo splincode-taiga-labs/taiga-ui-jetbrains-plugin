@@ -1,6 +1,6 @@
 ---
 name: taiga-ui-webstorm-mcp
-description: Use version-aware Taiga UI tools through JetBrains MCP when building or reviewing Angular UI, choosing imports, tokens or icons, or migrating Taiga UI 4 to 5 in Angular or Nx workspaces.
+description: Build and review version-aware Taiga UI in Angular or Nx using WebStorm MCP and bundled local lookup. Use for components, imports, tokens, icons, and Taiga UI 4 to 5 migration.
 ---
 
 # Taiga UI through WebStorm MCP

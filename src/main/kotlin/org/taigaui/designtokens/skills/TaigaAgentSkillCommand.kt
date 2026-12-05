@@ -13,7 +13,7 @@ internal fun taigaAgentSkillCommand(
     return npx +
         listOf(
             "--yes",
-            "skills@1.10.1",
+            "skills@latest",
             "add",
             source.toString(),
             "--skill",
