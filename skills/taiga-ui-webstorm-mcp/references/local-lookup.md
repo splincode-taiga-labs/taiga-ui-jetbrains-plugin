@@ -1,6 +1,6 @@
 # Local lookup
 
-Run the adjacent launcher yourself when a permitted MCP call cannot supply a read-only result. Resolve the launcher relative to this skill's directory and keep the working directory in the Angular repository.
+Use the bundled launcher when a permitted MCP call cannot supply a read-only result. Resolve its path relative to the installed skill and keep the working directory in the Angular repository.
 
 - Use `sh /path/to/this-skill/scripts/taiga` on macOS and Linux, or invoke `scripts/taiga.cmd` from the installed skill on Windows.
 - Append `--project apps/payments inspect-project --json` to identify the installed Taiga UI version. Replace `apps/payments` with the target app, or use `.` for a single-app workspace.

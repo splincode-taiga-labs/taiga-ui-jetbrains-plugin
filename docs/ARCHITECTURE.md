@@ -1,12 +1,10 @@
 # Architecture
 
-This document is the architectural contract for the Taiga xUI Community Plugin.
-
-Keep `README.md` focused on product capabilities. Changes that introduce a new subsystem, data source, cache boundary, or dependency between architectural layers should update this document in the same pull request.
+This document describes subsystem boundaries, data sources, caches, and threading rules. Update it in the same PR when one of these contracts changes. For product features, see [README](../README.md).
 
 ## Architecture overview
 
-The plugin has independent project-data pipelines for design tokens, icons, and Taiga UI documentation, plus lightweight editor-only helpers for CSS units. Editor features consume project-level services only when they need discovery or cached project data; stateless transformations stay at the editor layer. Installed project packages remain authoritative for API availability and source-changing actions; remote documentation is enrichment only.
+Design tokens, icons, and documentation have separate project-data pipelines. Editor features use project services for discovery and cached data; stateless CSS unit helpers stay in the editor layer. Installed packages are authoritative for API availability and source changes. Remote docs only enrich local data.
 
 ```mermaid
 flowchart LR
@@ -80,12 +78,11 @@ icon catalogs and migration inspection run with JVM dependencies. IDE adapters p
 active source, PSI and write confirmations. CLI reads use local data and refresh on explicit request.
 See [ADR 001](adr/001-developer-intelligence.md) and the [implementation status](developer-intelligence-plan.md).
 
-The plugin packages the CLI libraries inside the WebStorm MCP skill archive. Startup installs that skill from
-the packaged files and records the IDE's Java executable alongside its launchers. The installer stages only
-the WebStorm MCP skill and runs `npx skills@latest add` with `--global --all` when network access permits.
-The CLI stores the skill in the shared `~/.agents/skills` directory and links agent-specific directories to it.
-The direct copy fallback handles missing Codex and Claude Code skill directories, including the selected
-Claude Code profile. The launchers resolve their bundled files from the skill directory.
+The WebStorm MCP skill bundles the CLI libraries and launchers. At startup, the installer records the IDE's Java executable and stages the skill.
+
+- When network policy permits, it runs `npx skills@latest add` with `--global --all`. The skills CLI manages the shared `~/.agents/skills` location and agent-specific links.
+- The direct-copy fallback fills missing Codex and Claude Code skill directories, including the selected Claude profile, without replacing existing directories.
+- The launchers resolve their runtime from the installed skill directory.
 
 ## Project Doctor
 

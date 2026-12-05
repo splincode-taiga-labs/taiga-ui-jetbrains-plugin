@@ -5,14 +5,35 @@ description: Use when asked whether Taiga UI usage is correct or to review Angul
 
 # Review Angular and Taiga UI changes
 
+## Scope and installed API
+
 1. Review the requested component, feature, diff, commit, or PR. If no scope was supplied, review the staged and unstaged tracked changes against `HEAD` in the current repository. Read changed files, their callers, and applicable project instructions for context. If there is no diff, report that.
 2. Map changed files and affected shared libraries to their Angular or Nx apps. Resolve the installed Taiga UI packages separately for each affected app using `taiga --offline --project APP inspect-project --json`, `taiga_ui_inspect_project` with a project-relative `source` in that app, or local manifests and package declarations. Treat manifest ranges as declared requirements when the installed version is unavailable.
 3. Verify new imports, inputs, outputs, required bindings, and projected content against installed exports, declarations, and existing usages. Use `taiga_ui_api_at` for a changed binding when available. Use `taiga --offline --project APP api SECTION_ID` or `taiga_ui_read_api` for version-matched documentation. Documented APIs alone do not prove availability in the installed minor version.
-4. Check for behavior regressions in the touched code. Trace values through affected forms, event handlers, and callers. For changed form fields, verify the installed control's value contract, clear and reset behavior, when validation appears, and which values are submitted when fields are disabled. Check keyboard operation, accessible names, error messages, and focus for changed interactions. For changed modal dialogs, check initial and restored focus, keyboard containment, and the expected result of each enabled dismiss or confirm path. For changed styling, verify effective token overrides, explicit deprecations, and icon availability. Use `taiga_ui_resolve_token` or the IDE Token Explorer for effective styles. Confirm app inspection warnings in the relevant diff and treat partial results as incomplete.
-5. Check maintainability where it affects the reviewed behavior. Trace who owns form or UI state and when providers, subscriptions, and overlays are created and torn down. Look for duplicated state, wrappers that only forward values or events, or style overrides that reimplement a supported Taiga UI option. Verify that a simpler approach preserves the installed API, provider scope, control semantics, and existing callers. Keep related logic together unless extracting it makes the responsibility clearer.
-6. Run the existing checks that cover the changed behavior. A template check covers bindings and types. Use a component or browser check for relevant runtime behavior such as form values, dismissal, or focus. Report which affected apps, paths, and checks were covered and which remain unverified. Keep review requests read-only for source and repository state. Apply fixes, run migrations, refresh catalogs, or publish comments only when separately requested.
 
-Report actionable findings in priority order. For each, cite the affected app when relevant, `path:line`, the triggering condition, its impact, and a concrete correction. Report shared-library issues once and name the affected apps. Omit pre-existing issues and style preferences unless the change makes them consequential. If no actionable findings are confirmed, say so for the reviewed scope and list the verification gaps.
+## Behavior and maintainability
+
+Trace values through affected forms, event handlers, and callers. Check the areas relevant to the change:
+
+- Forms: installed value contract, clear/reset, validation timing, and submitted values when controls are disabled.
+- Interactions: keyboard operation, accessible names, error messages, and focus.
+- Dialogs: initial and restored focus, keyboard containment, and the result of each enabled dismiss or confirm path.
+- Styles: effective token overrides, explicit deprecations, and icon availability. Use `taiga_ui_resolve_token` or the IDE Token Explorer for effective styles.
+
+Confirm app inspection warnings against the relevant diff. Partial results are incomplete.
+
+Trace ownership of form/UI state and the lifetime of providers, subscriptions, and overlays. Look for duplicated state, forwarding-only wrappers, and style overrides that reimplement supported Taiga UI options. A simpler approach must preserve installed API, provider scope, control semantics, and existing callers. Keep related logic together unless extraction clarifies responsibility.
+
+## Verification and report
+
+Run the existing checks that cover the changed behavior. A template check covers bindings and types. Use a component or browser check for relevant runtime behavior such as form values, dismissal, or focus. Report which affected apps, paths, and checks were covered and which remain unverified. Keep review requests read-only for source and repository state. Apply fixes, run migrations, refresh catalogs, or publish comments only when separately requested.
+
+Report actionable findings in priority order. For each finding include:
+
+- Affected app (when relevant) and `path:line`.
+- Triggering condition, impact, and concrete correction.
+
+Report shared-library issues once and name the affected apps. Omit pre-existing issues and style preferences unless the change makes them consequential. If no actionable findings are confirmed, say so for the reviewed scope and list verification gaps.
 
 ## When fixes are requested
 

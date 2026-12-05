@@ -1,6 +1,6 @@
 # Debugging the plugin on a real project
 
-The Gradle `runIde` task starts an isolated WebStorm sandbox with the current plugin build installed. The sandbox has its own settings, caches, and plugin directory, so it does not modify the normal WebStorm installation.
+Use Gradle's `runIde` to test the current plugin in an isolated WebStorm sandbox. Its settings, caches, and plugins are separate from your normal IDE installation.
 
 ## Prerequisites
 
@@ -9,7 +9,7 @@ The Gradle `runIde` task starts an isolated WebStorm sandbox with the current pl
 - the real project already containing `node_modules/@taiga-ui/design-tokens`;
 - an absolute path to that project.
 
-The plugin runtime does not need Node.js. Running `npm ci` in this repository is only required when the pinned real-package tests should run before launching the sandbox.
+The plugin runtime does not require Node.js. Run `npm ci` in this repository if you need the pinned real-package tests before starting the sandbox; Node.js is also needed for the npx-based skill installer.
 
 ## Open a real project in the downloaded sandbox WebStorm
 
