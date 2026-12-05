@@ -2,7 +2,6 @@ package org.taigaui.designtokens.mcp
 
 import com.intellij.mcpserver.McpTool
 import com.intellij.mcpserver.McpToolCallResult
-import com.intellij.mcpserver.McpToolDescriptor
 import com.intellij.mcpserver.McpToolsProvider
 import com.intellij.mcpserver.impl.util.asTools
 import com.intellij.openapi.components.service
@@ -62,7 +61,6 @@ private class TaigaRestrictedMcpTool(
     effect: TaigaMcpEffect,
 ) : McpTool by tool {
     val changesProject = effect.changesProject
-    override val descriptor: McpToolDescriptor = tool.descriptor.withTaigaMcpAnnotations(effect)
 
     override suspend fun call(args: JsonObject): McpToolCallResult =
         taigaMcpDenial(changesProject)?.let { McpToolCallResult.error(it) } ?: tool.call(args)
