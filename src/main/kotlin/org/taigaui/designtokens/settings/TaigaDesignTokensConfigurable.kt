@@ -8,6 +8,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.options.BoundConfigurable
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.options.ShowSettingsUtil
@@ -17,9 +18,15 @@ import com.intellij.ui.dsl.builder.Cell
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.bind
 import com.intellij.ui.dsl.builder.bindSelected
+import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.selected
+import org.taigaui.designtokens.mcp.TaigaMcpProfiles
+import org.taigaui.designtokens.mcp.TaigaMcpStatusPanel
+import org.taigaui.designtokens.skills.TaigaAgentSkillInstaller
 import java.awt.Component
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
 import javax.swing.JCheckBox
 
 internal class TaigaDesignTokensConfigurable : BoundConfigurable("Taiga UI") {
@@ -116,6 +123,10 @@ private fun Panel.mcpAccess(settings: TaigaDesignTokensSettings) {
             }
         }
         row {
+            cell(TaigaMcpStatusPanel(connect != null))
+        }
+        agentProfiles()
+        row {
             link(
                 "Open MCP Server settings",
             ) { event -> openSettings(event.source as Component, MCP_SETTINGS_ID) }
@@ -126,6 +137,32 @@ private fun Panel.mcpAccess(settings: TaigaDesignTokensSettings) {
         }
     }
 }
+
+private fun Panel.agentProfiles() {
+    val profiles = service<TaigaMcpProfiles>()
+    collapsibleGroup("Advanced agent profiles") {
+        row("Codex profile:") {
+            textFieldWithBrowseButton(FileChooserDescriptorFactory.createSingleFolderDescriptor())
+                .bindText(profiles::codexDirectory)
+                .validationOnApply { profilePathError(it.text)?.let(::error) }
+                .comment("Select the directory containing config.toml. Leave blank for the IDE profile.")
+        }
+        row("Claude Code profile:") {
+            textFieldWithBrowseButton(FileChooserDescriptorFactory.createSingleFolderDescriptor())
+                .bindText(profiles::claudeDirectory)
+                .validationOnApply { profilePathError(it.text)?.let(::error) }
+                .comment("Select the directory containing .claude.json. Leave blank for the IDE profile.")
+        }
+        onApply { service<TaigaAgentSkillInstaller>().installSelectedClaudeProfile() }
+    }
+}
+
+private fun profilePathError(text: String): String? =
+    try {
+        if (text.isBlank() || Path.of(text.trim()).isAbsolute) null else "Select an absolute directory path."
+    } catch (_: InvalidPathException) {
+        "Select a valid directory path."
+    }
 
 private const val PLUGINS_SETTINGS_ID = "preferences.pluginManager"
 private const val MCP_SETTINGS_ID = "com.intellij.mcpserver.settings"

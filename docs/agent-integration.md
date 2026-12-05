@@ -1,6 +1,7 @@
-# Taiga UI for coding agents
+# Standalone Taiga CLI for development and CI
 
-Select the Angular app with `--project` or MCP's `source`. Repeat for apps on different versions of Taiga UI.
+This guide covers the standalone distribution. WebStorm users can start from the [agent workflow](user-guide.md#use-taiga-ui-with-your-agent).
+Select the Angular app with `--project`. Repeat for apps on different versions of Taiga UI.
 
 ## Install the CLI
 

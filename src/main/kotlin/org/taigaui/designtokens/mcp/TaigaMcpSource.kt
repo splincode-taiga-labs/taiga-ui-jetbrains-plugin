@@ -3,6 +3,7 @@ package org.taigaui.designtokens.mcp
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.project
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VFileProperty
@@ -24,7 +25,11 @@ internal suspend fun taigaSourceResult(
     val project = currentCoroutineContext().project
 
     return try {
-        withContext(Dispatchers.IO) { action(project, project.taigaMcpSource(source)).toMcpResult() }
+        withContext(Dispatchers.IO) {
+            action(project, project.taigaMcpSource(source)).toMcpResult().also {
+                project.service<TaigaMcpSessionStatus>().successfulCall.set(true)
+            }
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: IllegalStateException) {

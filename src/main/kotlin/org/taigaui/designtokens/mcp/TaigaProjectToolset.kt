@@ -4,7 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.service
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -22,6 +24,7 @@ import org.taigaui.designtokens.releases.TaigaReleaseVersion
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import org.taigaui.designtokens.units.RemUnitConverter
+import java.nio.file.Path
 
 @Suppress("FunctionName", "unused")
 class TaigaProjectToolset : McpToolset {
@@ -36,7 +39,15 @@ class TaigaProjectToolset : McpToolset {
             val docs = project.service<TaigaDocsService>()
             val doctor = TaigaProjectDoctor(cdnIconCache = CdnIconCatalogCache(taigaIdeCacheRoot().resolve("icons")))
             val report = doctor.inspectWithSources(file.toNioPath(), docs::cacheStatusFor)
-            inspectProjectResult(report, service<TaigaDesignTokensSettings>().networkMode)
+            val result = inspectProjectResult(report, service<TaigaDesignTokensSettings>().networkMode)
+            val connection = taigaMcpConnectionName(Path.of(checkNotNull(project.basePath)), PathManager.getConfigDir())
+            JsonObject(
+                result +
+                    mapOf(
+                        "webStormConnection" to JsonPrimitive(connection),
+                        "webStormSession" to JsonPrimitive(project.service<TaigaMcpSessionStatus>().id),
+                    ),
+            )
         }
 
     @McpTool

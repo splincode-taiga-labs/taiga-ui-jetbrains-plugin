@@ -1,23 +1,28 @@
 # Taiga xUI Community user guide
 
-## MCP tools for coding agents
+## Use Taiga UI with your agent
+
+Install the plugin from Marketplace and open your project. The plugin installs the skill and its local tools
+for supported agents. Open your agent and ask for the UI you need.
+
+> Add a Taiga UI Save button with a loading state to the payroll app.
 
 ### Connect Codex or Claude Code
 
-1. Open your Angular or Nx workspace in WebStorm with the plugin installed.
-2. Choose **Tools → Taiga UI: Connect WebStorm MCP** and select Codex or Claude Code. The action is also available under **Settings → Tools → Taiga UI**. WebStorm must be able to find your agent's executable on its PATH.
-3. Restart your client from the workspace root and use the `taiga-webstorm-<project-name>-<id>` connection added for this project.
+If your agent already has access to the Taiga UI tools in WebStorm, start with your request. For a new connection,
+choose **Tools → Taiga UI: Connect WebStorm MCP**, select your agent, and reopen it from the workspace root.
+The same action is available under **Settings → Tools → Taiga UI**.
 
-The name is stable across port changes. Its ID distinguishes projects with the same folder name and different WebStorm profiles. When WebStorm restarts, a new agent session reads the latest port from that profile. If you configured an earlier build that placed the port in the connection name, use the connection action once to register the new name. If the connection action is unavailable, enable the bundled **MCP Server** plugin and use its [client setup](https://www.jetbrains.com/help/webstorm/mcp-server.html).
+The status below the button shows global skills, saved Taiga connections for the current project, and the WebStorm
+MCP server state. If your agent uses a separate configuration directory, choose it under **Advanced agent
+profiles**, apply, then use **Connect WebStorm MCP**. Leave the fields blank to use the default setup. After a
+successful project tool call the server row confirms that a Taiga tool was called in the current IDE session.
 
-### Try it in your terminal
+To check several connections from your agent, ask it to use the Taiga WebStorm skill to check all available
+Taiga connections and report the WebStorm session returned by each.
 
-Start `codex` or `claude` and paste this prompt. Replace the path with a file in your app.
-
-```text
-Add a Taiga UI Save button with a loading state to apps/payroll/src/app/settings.component.ts.
-Use Taiga UI tools via WebStorm MCP to check examples and imports, then run the Angular template check.
-```
+Connections are scoped to the current project and WebStorm profile. If the connection action is unavailable,
+enable the bundled **MCP Server** plugin and use its [client setup](https://www.jetbrains.com/help/webstorm/mcp-server.html).
 
 ```mermaid
 sequenceDiagram
@@ -31,29 +36,6 @@ sequenceDiagram
     IDE-->>Agent: Return the app-specific results
     Note over Agent: Edit the component and check the template
 ```
-
-### Save the workflow in your project
-
-Add this rule to your app repository's root `AGENTS.md` for Codex or `CLAUDE.md` for Claude Code.
-
-```markdown
-## Taiga UI
-
-Before editing Taiga UI code, use WebStorm MCP. Pass a project-relative TypeScript
-file from the target app as `source` to `taiga_ui_get_generation_context` and
-`taiga_ui_get_examples`. Check `verifiedExports` before adding imports.
-After editing, run the target app's Angular template check or build.
-If the Taiga UI tools are unavailable, say so.
-```
-
-For both clients, keep the rule in `AGENTS.md` and add `@AGENTS.md` on its own line in `CLAUDE.md`.
-Then a prompt as short as **“Add a Taiga UI Save button with a loading state”** can use the same workflow.
-
-For a reusable workflow across coding agents, copy the [Taiga UI MCP Agent Skill](../skills/taiga-ui-webstorm-mcp/SKILL.md)
-into a skill directory supported by your client. This optional skill also covers design-system review and migration;
-it does not install or configure an MCP server.
-[Codex project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) ·
-[Claude Code project instructions](https://code.claude.com/docs/en/memory)
 
 ### Why the file matters
 
@@ -385,6 +367,7 @@ The plugin is built against WebStorm 2025.3.6 and targets Java 21 bytecode. Comp
 
 [Architecture](ARCHITECTURE.md) · [Roadmap](roadmap.md) · [Local debugging](local-debugging.md) · [Releasing](releasing.md)
 
-## CLI and Agent Skills
+## Developer intelligence settings
 
-Open **Settings → Tools → Taiga UI → Documentation cache** to view or reload the active app's API catalog. Use **Export Agent Skills** to save the skill directories. The CLI works independently of WebStorm. See [installation and examples](agent-integration.md).
+Open **Settings → Tools → Taiga UI → Documentation cache** to view or reload the active app's API catalog.
+**Export Agent Skills** is available for other clients that import skill directories manually.

@@ -1,18 +1,22 @@
 ---
 name: taiga-ui-webstorm-mcp
-description: Use version-aware Taiga UI tools through JetBrains MCP when building or reviewing Angular UI, choosing imports, tokens or icons, or migrating Taiga UI 4 to 5 in Angular or Nx workspaces.
+description: Use whenever an Angular or Nx task involves Taiga UI, including adding or fixing components, forms, and dialogs, reviewing templates, checking imports, finding examples, using tokens or icons, and migrating from v4 to v5. Prefer the active project's Taiga tools in WebStorm and fall back to the bundled local lookup.
 ---
 
 # Taiga UI through WebStorm MCP
 
-Use the Taiga xUI Community plugin through the connected JetBrains MCP Server. No separate Taiga UI MCP server is required.
+Start with the Taiga xUI Community tools on the connected WebStorm MCP server for the target project. When multiple MCP servers are available, select the project's `taiga-webstorm-*` connection or its existing JetBrains MCP connection. Use a separate Taiga UI MCP server only when the user explicitly requests it.
 
 ## Start with the target app
 
 - Select a project-relative TypeScript file in the app being changed. In mixed v4/v5 monorepos, repeat discovery for each app.
 - Discover the exposed tools by their names below. Prefer direct typed calls when available. If the IDE exposes only `execute_tool`, inspect its advertised schema and pass a command such as `taiga_ui_get_generation_context --source 'apps/demo/app.ts'` plus the opened `projectPath` when supported. For list arguments use quoted JSON, for example `--names '["components/button"]'`. Do not enable hidden or disabled tools or bypass confirmation.
 - For API or generation work, call `taiga_ui_get_generation_context` with `source`. For diagnostics or source availability, call `taiga_ui_inspect_project` instead.
-- If the tools are unavailable, report that limitation and inspect installed declarations and existing project code. Do not silently substitute another major or assume that remote documentation is reachable.
+- For read-only lookup when MCP is unavailable or its results are incomplete, use the [bundled local helper](references/local-lookup.md). Inspect installed declarations and existing code for evidence that remains unavailable. Report limitations and confirm the installed major.
+
+## Check open WebStorm connections
+
+When asked to check WebStorm connections, call `taiga_ui_inspect_project` with `source: "."` through each configured Taiga WebStorm connection exposed to this agent session. With a multiplexed tool, inspect its advertised schema and select the target project for each call. Report the server name, `webStormConnection`, and `webStormSession` for each successful response. Compare the returned connection ID with the intended server when known. Distinct session IDs confirm distinct open projects or windows. If the client omits a connection or a call fails, report that entry as unverified, blocked only on an explicit denial. A local lookup cannot verify an agent's MCP access.
 
 ## Build or update UI
 
@@ -22,15 +26,20 @@ Use the Taiga xUI Community plugin through the connected JetBrains MCP Server. N
 4. For an existing binding, call `taiga_ui_api_at` with its file as `source`, 1-based `line` and 1-based UTF-16 `column`. Installed declarations take precedence over documented examples. Read `bindingComparison` when available: `documentedOnly` does not establish an installed binding, and `otherReceivers` lists known directives on the same element. Check unverified bindings before generating code.
 5. Follow local project conventions, make the smallest relevant edit, and run the target app's Angular template check or build.
 
+For forms or input controls, read [Angular forms with Taiga UI](references/angular-forms.md) before choosing a control or editing its bindings.
+For dialogs and overlay interactions, read [Dialogs, focus, and accessibility](references/dialogs-and-focus.md).
+
 For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_resolve_token` (`source`, `name`). Use `taiga_ui_match_color` with an existing stylesheet as `source` and a literal `color` to check exact matches. Do not choose an ambiguous token without checking its semantic purpose. Use `taiga_ui_search_icons` (`source`, `query`) to find available icons.
 
 ## Review or clean up a design system
 
+- Treat requests to check whether Taiga UI usage is correct as read-only reviews of the requested scope. Use `taiga-ui-review` when available. Otherwise, verify installed API and behavior against the affected app, check for duplicated state and unnecessary wrappers, and report findings with their impact and verification gaps.
+- When the user requests changes, fix confirmed issues with the smallest behavior-preserving edit. Rerun relevant checks and review the resulting diff before finishing. Repeat while material issues within the scope remain.
 - Call `taiga_ui_inspect_app` with the target app's `source` and `mode: "app"`. If the report is partial, do not claim the entire app is clean.
 - Inspect relevant files and use the project's existing checks to confirm findings.
-- For deprecated tokens in a stylesheet, use `taiga_ui_preview_deprecated_tokens` with `source`. Review the replacements before calling `taiga_ui_apply_deprecated_tokens` with the same source and returned revision. Respect IDE approval.
-- For incorrect imports in a TypeScript file, call `taiga_ui_preview_import_fixes`, then `taiga_ui_apply_import_fixes` with the same `source` and returned revision after review. Complex imports may still need the IDE quick fix.
-- For bulk color replacement, call `taiga_ui_preview_folder_colors` with `directory`. Show the proposed changes before calling `taiga_ui_apply_folder_colors` with the same directory and returned revision. The IDE requires approval. Do not bypass it or apply a stale preview.
+- When requested to fix deprecated tokens in a stylesheet, use `taiga_ui_preview_deprecated_tokens` with `source`. Review the replacements before calling `taiga_ui_apply_deprecated_tokens` with the same source and returned revision. Respect IDE approval.
+- When requested to fix incorrect imports in a TypeScript file, call `taiga_ui_preview_import_fixes`, then `taiga_ui_apply_import_fixes` with the same `source` and returned revision after review. Complex imports may still need the IDE quick fix.
+- When requested to replace colors in bulk, call `taiga_ui_preview_folder_colors` with `directory`. Show the proposed changes before calling `taiga_ui_apply_folder_colors` with the same directory and returned revision. The IDE requires approval. Do not bypass it or apply a stale preview.
 
 ## Migrate from v4 to v5
 

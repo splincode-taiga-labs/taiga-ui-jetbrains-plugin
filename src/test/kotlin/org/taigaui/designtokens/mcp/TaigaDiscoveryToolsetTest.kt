@@ -83,16 +83,20 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
     }
 
     fun testProjectReadRejectsAnEscapingPath() {
+        val session = project.service<TaigaMcpSessionStatus>()
         val result = tool("taiga_ui_inspect_project").callInProject(buildJsonObject { put("source", "../outside") })
 
         assertTrue(result.isError)
         assertTrue(result.toString().contains("inside the IDE project"))
+        assertFalse(session.successfulCall.get())
     }
 
     fun testProjectAndIconToolsUseTheSelectedMonorepoApp() {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)
         val path = root.toNioPath()
+        val session = project.service<TaigaMcpSessionStatus>()
+        assertFalse(session.successfulCall.get())
         writeApp(path.resolve("legacy"), "4.110.0", "legacy-search")
         writeApp(path.resolve("modern"), "5.34.1", "modern-search")
 
@@ -100,6 +104,9 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
             val args = buildJsonObject { put("source", app) }
             val doctor = tool("taiga_ui_inspect_project").callInProject(args).successData()
             assertEquals(version, doctor["version"]?.jsonPrimitive?.content)
+            assertTrue(doctor["webStormConnection"]?.jsonPrimitive?.content?.startsWith("taiga-webstorm-") == true)
+            assertEquals(session.id, doctor["webStormSession"]?.jsonPrimitive?.content)
+            assertTrue(session.successfulCall.get())
 
             val iconArgs =
                 buildJsonObject {

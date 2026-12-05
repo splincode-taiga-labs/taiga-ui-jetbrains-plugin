@@ -80,6 +80,13 @@ icon catalogs and migration inspection run with JVM dependencies. IDE adapters p
 active source, PSI and write confirmations. CLI reads use local data and refresh on explicit request.
 See [ADR 001](adr/001-developer-intelligence.md) and the [implementation status](developer-intelligence-plan.md).
 
+The plugin packages the CLI libraries inside the WebStorm MCP skill archive. Startup installs that skill from
+the packaged files and records the IDE's Java executable alongside its launchers. The installer stages only
+the WebStorm MCP skill and runs `npx skills@latest add` with `--global --all` when network access permits.
+The CLI stores the skill in the shared `~/.agents/skills` directory and links agent-specific directories to it.
+The direct copy fallback handles missing Codex and Claude Code skill directories, including the selected
+Claude Code profile. The launchers resolve their bundled files from the skill directory.
+
 ## Project Doctor
 
 The **Doctor** tab loads an on-demand package report for the active file, with the IDE project root as the fallback.
@@ -133,10 +140,19 @@ confirmation and before writing or starting the migration CLI. A CLI process tha
 lifecycle.
 
 The optional connection action registers the IDE's generated stdio launcher through Codex or Claude Code.
+With an explicit local profile directory it adds only the generated entry to that profile without invoking a
+client executable. Malformed files are rejected and writes replace the config atomically. Profile paths are
+machine-local settings. The selected Claude Code profile receives the bundled skill directly.
 Its name derives from the project path and IDE configuration directory. The launcher reads the active port
 from a file published atomically by that IDE profile and validates the publishing process's lifetime before
 starting the JetBrains runner. The registered environment still carries the project's path. A user-level file
 lock serializes registering connections from separate IDE processes. Claude Code uses local project scope.
+
+The settings view refreshes installed skill files, saved project connection entries and the local server state
+while visible. The checks read the IDE process environment and local configuration files off the EDT. Parsed
+registrations are cached until the profile or its configuration files change. Successful project-scoped tools
+mark observed access for the current IDE project session. Project inspection reports the connection name and
+an ephemeral project-session ID for matching responses to different WebStorm windows.
 
 Catalog documentation describes published APIs for the installed major. Source-position lookup resolves against actual
 installed declarations and identifies when a binding's type comes from those declarations. WebStorm supplies file

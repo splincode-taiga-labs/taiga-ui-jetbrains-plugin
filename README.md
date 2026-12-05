@@ -5,7 +5,7 @@ Offline-first developer intelligence for Taiga UI and AI agents.
 <!-- marketplace-description:start -->
 <p><strong>Taiga UI tooling for WebStorm.</strong> See resolved colors for design tokens, preview <code>@tui.*</code> icons, and browse Angular API cards as you code.</p>
 <p>Replace hard-coded colors with tokens, get rem-to-px hints and event completion, and check package versions with Project Doctor. Run Angular or Nx migrations from the project menu.</p>
-<p>Get version-matched Taiga UI 4 and 5 APIs and examples through the IDE, MCP or the standalone CLI. Export portable Agent Skills from Settings → Tools → Taiga UI. <a href="https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/blob/main/docs/agent-integration.md">CLI and agent setup</a></p>
+<p>Ask Codex or Claude Code to build or review Angular UI using the Taiga UI version installed in your project. The plugin installs the agent skill and its local tools when you open a project. <a href="https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/blob/main/docs/user-guide.md#connect-codex-or-claude-code">Connect your agent</a></p>
 <p>An independent community project, not affiliated with or endorsed by Taiga UI, Pineopticone, or T-Bank.</p>
 <!-- marketplace-description:end -->
 
@@ -40,12 +40,12 @@ Offline-first developer intelligence for Taiga UI and AI agents.
 
 </details>
 
-## CLI, MCP and Agent Skills
+## Use Taiga UI with your agent
 
-```bash
-taiga --offline --project apps/payments search input-number
-```
+Install the plugin from Marketplace and open your project. The plugin installs the Taiga UI skill and its local tools for Codex and Claude Code. If your agent needs an IDE connection, use **Tools → Taiga UI: Connect WebStorm MCP** once and reopen the agent.
 
-Use the versioned catalogs through the WebStorm API browser, CLI or MCP. Install portable skills for Codex, Claude Code, JetBrains Air and compatible agents. Use **Tools → Taiga UI: Copy Review Prompt** to start a version-aware Angular code review in your agent. [Installation and examples](docs/agent-integration.md)
+> Add a Taiga UI Save button with a loading state to the payments app.
+
+For code review, use **Tools → Taiga UI: Copy Review Prompt**. [Agent setup](docs/user-guide.md#connect-codex-or-claude-code)
 
 WebStorm **2025.3–2026.3.x** · [Settings](docs/user-guide.md#settings) · [Architecture](docs/ARCHITECTURE.md)

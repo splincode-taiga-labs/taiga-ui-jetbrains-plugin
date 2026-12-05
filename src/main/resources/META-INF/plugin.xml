@@ -65,6 +65,7 @@
     <extensions defaultExtensionNs="com.intellij">
         <notificationGroup id="Taiga UI Releases" displayType="NONE" isLogByDefault="true" />
         <postStartupActivity implementation="org.taigaui.designtokens.releases.TaigaReleaseStartupActivity" />
+        <postStartupActivity implementation="org.taigaui.designtokens.skills.TaigaAgentSkillStartupActivity" />
         <intentionAction>
             <className>org.taigaui.designtokens.completion.ReplaceColorWithTaigaTokenIntention</className>
             <category>Taiga UI</category>

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+skill_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+IFS= read -r taiga_java < "$skill_dir/runtime/java-path"
+exec "$taiga_java" -cp "$skill_dir/runtime/lib/*" org.taigaui.designtokens.cli.MainKt --offline "$@"

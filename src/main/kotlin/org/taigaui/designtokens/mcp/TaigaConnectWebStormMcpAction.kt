@@ -17,6 +17,7 @@ import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
+import java.io.IOException
 import java.nio.file.Path
 
 internal class TaigaConnectWebStormMcpAction : DumbAwareAction() {
@@ -74,11 +75,44 @@ private fun registerMcpClient(
     client: TaigaMcpClient,
     indicator: ProgressIndicator,
 ): String {
+    val root = Path.of(projectPath)
+    val profile = service<TaigaMcpProfiles>().directory(client)
+    return if (profile != null) {
+        registerSelectedProfile(root, projectPath, client, profile)
+    } else {
+        registerWithAgentCommand(root, projectPath, client, indicator)
+    }
+}
+
+private fun registerSelectedProfile(
+    root: Path,
+    projectPath: String,
+    client: TaigaMcpClient,
+    profile: Path,
+): String {
+    val (name, launcher) = createMcpLauncher(root, projectPath)
+    return try {
+        val added = registerTaigaMcpProfile(client, profile, root, name, launcher)
+        if (added) {
+            "Added $name. Restart ${client.displayName} to use the connection."
+        } else {
+            "${client.displayName} already has the $name connection."
+        }
+    } catch (_: IOException) {
+        throw ExecutionException("Could not update the selected ${client.displayName} profile.")
+    }
+}
+
+private fun registerWithAgentCommand(
+    root: Path,
+    projectPath: String,
+    client: TaigaMcpClient,
+    indicator: ProgressIndicator,
+): String {
     val executable =
         PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS(client.executableName)
             ?: throw ExecutionException("WebStorm could not find ${client.displayName} on PATH.")
 
-    val root = Path.of(projectPath)
     val (name, stdio) = createMcpLauncher(root, projectPath)
 
     fun run(arguments: List<String>): ProcessOutput =
