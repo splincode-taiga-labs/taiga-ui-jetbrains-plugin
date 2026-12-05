@@ -14,7 +14,8 @@ choose **Tools → Taiga UI: Connect WebStorm MCP**, select your agent, and reop
 The same action is available under **Settings → Tools → Taiga UI**.
 
 The status below the button shows global skills, saved Taiga connections for the current project, and the WebStorm
-MCP server state. If your agent uses a separate configuration directory, choose it under **Advanced agent
+MCP server state. Open **Skill details** to view the shared and Claude Code skill paths and any symlink targets.
+If your agent uses a separate configuration directory, choose it under **Advanced agent
 profiles**, apply, then use **Connect WebStorm MCP**. Leave the fields blank to use the default setup. After a
 successful project tool call the server row confirms that a Taiga tool was called in the current IDE session.
 
