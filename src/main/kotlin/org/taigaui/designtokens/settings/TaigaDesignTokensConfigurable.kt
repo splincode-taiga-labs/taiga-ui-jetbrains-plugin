@@ -105,11 +105,11 @@ private fun Panel.mcpAccess(settings: TaigaDesignTokensSettings) {
                     )
         }
         row {
-            checkBox("Allow project changes via MCP")
+            checkBox("Allow write operations via MCP")
                 .bindSelected(settings::allowMcpChanges)
                 .enabledIf(toolsEnabled.selected)
                 .comment(
-                    "Allow Taiga UI tools to apply color replacements and run migrations after confirmation.",
+                    "Allow Taiga UI tools to modify project files and run migrations after confirmation.",
                 )
         }
         val connect = ActionManager.getInstance().getAction("TaigaUI.ConnectWebStormMcp")

@@ -61,7 +61,7 @@ If your corporate MCP client connects and WebStorm returns the tools in `tools/l
 `Security Guardrail Triggered: Malicious MCP detected` before any invocation, ask the gateway owner to review the
 tools. Tool discovery confirms the local IDE connection, not gateway approval.
 
-For a read-only pilot, keep **Expose Taiga UI tools via MCP** enabled, turn off **Allow project changes via MCP**,
+For a read-only pilot, keep **Expose Taiga UI tools via MCP** enabled, turn off **Allow write operations via MCP**,
 and set **Network access** to **Offline only** in **Settings → Tools → Taiga UI**. This mode blocks outbound
 requests owned by the plugin. The local WebStorm MCP transport and the client's model connection have their own
 settings. Migration commands, when enabled and confirmed, use the Angular or Nx CLI's network configuration.
@@ -343,8 +343,10 @@ Open **Settings → Tools → Taiga UI** to configure the plugin for all project
 - **Show hover popup** displays a token's values and sources when you hover over a `var(--tui-…)` reference.
 - **Show API cards on hover** opens API cards over Taiga UI components, directives, pipes, and bindings. **Show Taiga UI Card** opens the card on demand.
 - **Expose Taiga UI tools via MCP** controls whether connected clients can use Taiga UI tools.
-- **Allow project changes via MCP** controls folder color replacements and migrations. Turn it off to give agents access to search, diagnostics, and previews. Changes still require confirmation when enabled.
+- **Allow write operations via MCP** controls applying color replacements, deprecated-token and import fixes, and running migrations. Both MCP checkboxes are enabled by default; changes still require confirmation. Turn off write operations to restrict Taiga UI MCP tools to search, diagnostics, and previews.
 - **Network access** controls the plugin's requests for documentation, CDN icons, and release information. **Cache first** allows manual documentation refreshes. **Online** allows automatic requests. **Offline only** uses installed, bundled, and cached data.
+
+Review requests remain read-only even when write operations are enabled. The [review skill](../skills/taiga-ui-review/SKILL.md) requires read-only tools and checks, but cannot enforce restrictions on the agent's own terminal or other tools. For enforced read-only review, use an agent sandbox and restrict its write-capable tools, including MCP writes.
 
 MCP access changes take effect for new calls after **Apply**. JetBrains MCP caches its tool list, so restart the IDE and reconnect the client if it still shows an old list.
 
