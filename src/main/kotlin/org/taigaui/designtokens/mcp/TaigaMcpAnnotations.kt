@@ -1,7 +1,5 @@
 package org.taigaui.designtokens.mcp
 
-import com.intellij.openapi.diagnostic.logger
-
 internal enum class TaigaMcpEffect(
     val changesProject: Boolean,
     val readOnly: Boolean,
@@ -60,32 +58,3 @@ internal val taigaMcpEffects =
         )
         register(TaigaMcpEffect.MIGRATION, "run_migration", "run_nx_migration_plan")
     }
-
-// The 253/261 SDK has no annotations property. The 262/263 descriptor supports
-// native ToolAnnotations, but the plugin must remain loadable on older IDEs.
-// Preserve every descriptor field (including the display description on 263).
-internal fun <T : Any> T.withTaigaMcpAnnotations(effect: TaigaMcpEffect): T {
-    val type = javaClass
-    val annotations = type.methods.firstOrNull { it.name == "getAnnotations" && it.parameterCount == 0 } ?: return this
-
-    return try {
-        val booleanType = Boolean::class.javaObjectType
-        val hints =
-            annotations.returnType
-                .getConstructor(String::class.java, booleanType, booleanType, booleanType, booleanType)
-                .newInstance(null, effect.readOnly, effect.destructive, null, effect.openWorld)
-        val fields =
-            listOf("getName", "getTitle", "getDescription") +
-                listOfNotNull(type.methods.firstOrNull { it.name == "getDisplayDescription" }?.name) +
-                listOf("getCategory", "getFullyQualifiedName", "getInputSchema", "getOutputSchema", "getAnnotations")
-        val getters = fields.map { type.getMethod(it) }
-        val values = getters.map { if (it == annotations) hints else it.invoke(this) }
-
-        type
-            .getConstructor(*getters.map { it.returnType }.toTypedArray())
-            .newInstance(*values.toTypedArray())
-    } catch (failure: ReflectiveOperationException) {
-        logger<TaigaMcpToolsProvider>().warn("Cannot attach native Taiga MCP tool annotations", failure)
-        this
-    }
-}
