@@ -31,6 +31,7 @@ import org.taigaui.designtokens.documentation.TaigaDocsSources
 import org.taigaui.designtokens.migration.TaigaMigrationRunner
 import org.taigaui.designtokens.releases.TaigaReleaseFeed
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
+import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import java.io.IOException
 import java.nio.file.Files
@@ -163,6 +164,9 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         Files.writeString(css, original)
         root.refresh(false, true)
 
+        assertTrue(service<TaigaDesignTokensSettings>().allowMcpChanges)
+        val file = requireNotNull(LocalFileSystem.getInstance().findFileByNioFile(css))
+        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
         val previewArgs = buildJsonObject { put("directory", ".") }
         val preview = tool("taiga_ui_preview_folder_colors").callInProject(previewArgs).successData()
         assertEquals(
@@ -173,6 +177,9 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
                 ?.jsonPrimitive
                 ?.content,
         )
+        assertEquals(original, document.text)
+        assertEquals(original, Files.readString(css))
+
         val apply = tool("taiga_ui_apply_folder_colors")
         val applyArgs = withRevision(preview)
         assertEquals(
@@ -183,9 +190,8 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
                 ?.jsonPrimitive
                 ?.content,
         )
-        val file = requireNotNull(LocalFileSystem.getInstance().findFileByNioFile(css))
-        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
         assertEquals(original, document.text)
+        assertEquals(original, Files.readString(css))
 
         WriteCommandAction.runWriteCommandAction(project) { document.setText(".card { color: #000; }") }
         val stale = apply.callInProject(applyArgs)
