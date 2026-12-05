@@ -15,7 +15,8 @@ internal enum class TaigaMcpEffect(
     ;
 
     // Cache refreshes can replace existing cached files. Never advertise them as additive.
-    val destructive: Boolean get() = !readOnly
+    val destructive: Boolean
+        get() = !readOnly
 }
 
 internal val taigaMcpEffects =
