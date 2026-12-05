@@ -140,14 +140,14 @@ internal fun claudeRegistration(
     name: String,
 ): McpRegistration {
     if (config == null) return McpRegistration.UNKNOWN
-    val projects = config["projects"] as? JsonObject ?: return McpRegistration.MISSING
+    val projects = config["projects"] as? JsonObject
     val normalized = paths.map { it.replace('\\', '/') }.toSet()
     val configured =
-        projects.any { (path, value) ->
+        projects?.any { (path, value) ->
             val servers = (value as? JsonObject)?.get("mcpServers") as? JsonObject
             path.replace('\\', '/') in normalized && servers?.get(name) is JsonObject
         }
-    return if (configured) McpRegistration.CONFIGURED else McpRegistration.MISSING
+    return if (configured == true) McpRegistration.CONFIGURED else McpRegistration.MISSING
 }
 
 private fun runningMcpServerStatus(): String =
