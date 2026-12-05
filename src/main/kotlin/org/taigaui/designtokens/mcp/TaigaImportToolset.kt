@@ -5,6 +5,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ReadAction
@@ -34,6 +37,7 @@ import org.taigaui.designtokens.imports.taigaPackageName
 @Suppress("FunctionName", "unused")
 class TaigaImportToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription("Preview simple incorrect Taiga UI imports using the installed exports. Does not change files.")
     suspend fun taiga_ui_preview_import_fixes(
         @McpDescription(TYPESCRIPT_SOURCE) source: String,
@@ -58,6 +62,7 @@ class TaigaImportToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = FALSE)
     @McpDescription("Apply import fixes after reviewing the diff and confirming in WebStorm. Preview first.")
     suspend fun taiga_ui_apply_import_fixes(
         @McpDescription(TYPESCRIPT_SOURCE) source: String,
