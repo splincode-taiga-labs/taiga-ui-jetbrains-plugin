@@ -112,9 +112,10 @@ detekt {
 // independently of the plugin's Java 25 compilation toolchain.
 tasks.withType<Detekt>().configureEach {
     jvmTarget = "21"
-    jdkHome.set(
-        javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.map { it.metadata.installationPath },
-    )
+    val analysisJdk = javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(21))
+    }
+    jdkHome.set(analysisJdk.map { it.metadata.installationPath })
 }
 
 val localIdePath = providers.gradleProperty("localIdePath").orNull
