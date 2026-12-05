@@ -1,6 +1,6 @@
 ---
 name: taiga-ui-webstorm-mcp
-description: Use whenever an Angular or Nx task involves Taiga UI, including adding or fixing components, reviewing templates, checking imports, finding examples, using tokens or icons, and migrating from v4 to v5. Prefer the active project's Taiga tools in WebStorm and fall back to the bundled local lookup.
+description: Use whenever an Angular or Nx task involves Taiga UI, including adding or fixing components and forms, reviewing templates, checking imports, finding examples, using tokens or icons, and migrating from v4 to v5. Prefer the active project's Taiga tools in WebStorm and fall back to the bundled local lookup.
 ---
 
 # Taiga UI through WebStorm MCP
@@ -25,6 +25,8 @@ When asked to check WebStorm connections, call `taiga_ui_inspect_project` with `
 3. Check `verifiedExports` and `exportVerification` before adding imports. If an export is unconfirmed, inspect installed declarations rather than treating documentation as proof of availability.
 4. For an existing binding, call `taiga_ui_api_at` with its file as `source`, 1-based `line` and 1-based UTF-16 `column`. Installed declarations take precedence over documented examples. Read `bindingComparison` when available: `documentedOnly` does not establish an installed binding, and `otherReceivers` lists known directives on the same element. Check unverified bindings before generating code.
 5. Follow local project conventions, make the smallest relevant edit, and run the target app's Angular template check or build.
+
+For forms or input controls, read [Angular forms with Taiga UI](references/angular-forms.md) before choosing a control or editing its bindings.
 
 For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_resolve_token` (`source`, `name`). Use `taiga_ui_match_color` with an existing stylesheet as `source` and a literal `color` to check exact matches. Do not choose an ambiguous token without checking its semantic purpose. Use `taiga_ui_search_icons` (`source`, `query`) to find available icons.
 
