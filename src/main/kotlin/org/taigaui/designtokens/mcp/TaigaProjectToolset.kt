@@ -4,6 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.service
 import kotlinx.serialization.json.JsonObject
@@ -29,6 +32,7 @@ import java.nio.file.Path
 @Suppress("FunctionName", "unused")
 class TaigaProjectToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Read Project Doctor's installed Taiga UI versions, mismatches, and available token, icon, and documentation sources. Does not change files or fetch documentation.",
     )
@@ -51,6 +55,7 @@ class TaigaProjectToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Run Taiga UI Project Doctor inspections for the selected Angular/Nx app, or inspect v4-to-v5 migration findings. Read-only and bounded to 500 source files.",
     )
@@ -94,6 +99,7 @@ class TaigaProjectToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = TRUE)
     @McpDescription(
         "Check the newest stable GitHub release in the installed Taiga UI major. Uses cached release information in Cache first and Offline only. Reports cache freshness. Does not post a notification.",
     )
@@ -121,6 +127,7 @@ class TaigaProjectToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Find icon names and Angular snippets from the same effective catalog as the Taiga UI icon browser. May load the configured catalog.",
     )
@@ -135,6 +142,7 @@ class TaigaProjectToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Convert a CSS rem value using the plugin's 16px root font size. Returns the exact decimal pixel value and a CSS snippet.",
     )
