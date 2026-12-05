@@ -17,7 +17,6 @@ internal fun taigaAgentSkillCommand(
             source.toString(),
             "--global",
             "--all",
-            "--copy",
         )
 }
 

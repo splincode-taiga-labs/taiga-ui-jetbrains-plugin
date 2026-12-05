@@ -82,7 +82,8 @@ See [ADR 001](adr/001-developer-intelligence.md) and the [implementation status]
 
 The plugin packages the CLI libraries inside the WebStorm MCP skill archive. Startup installs that skill from
 the packaged files and records the IDE's Java executable alongside its launchers. The installer stages only
-the WebStorm MCP skill and runs `npx skills@latest add` with `--global --all --copy` when network access permits.
+the WebStorm MCP skill and runs `npx skills@latest add` with `--global --all` when network access permits.
+The CLI stores the skill in the shared `~/.agents/skills` directory and links agent-specific directories to it.
 The direct copy fallback handles missing Codex and Claude Code skill directories, including the selected
 Claude Code profile. The launchers resolve their bundled files from the skill directory.
 

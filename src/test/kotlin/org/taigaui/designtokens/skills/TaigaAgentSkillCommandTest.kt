@@ -25,7 +25,6 @@ class TaigaAgentSkillCommandTest {
                 source.toString(),
                 "--global",
                 "--all",
-                "--copy",
             ),
             taigaAgentSkillCommand(source, windows = false),
         )
