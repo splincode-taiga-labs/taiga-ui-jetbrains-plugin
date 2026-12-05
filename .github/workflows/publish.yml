@@ -95,8 +95,8 @@ jobs:
               with:
                   distribution: temurin
                   java-version: |
-                      21
                       25
+                      21
 
             - name: Set up Gradle
               uses: gradle/actions/setup-gradle@v6
