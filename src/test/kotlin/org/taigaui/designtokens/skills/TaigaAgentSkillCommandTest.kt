@@ -12,10 +12,9 @@ class TaigaAgentSkillCommandTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
-    fun installsOnlyTheMcpSkillGloballyForBothAgents() {
+    fun installsTheStagedSkillGloballyForAllAgents() {
         val home = temporaryFolder.root.toPath()
         val source = home.resolve(SKILL_NAME)
-        val destinations = missingTaigaAgentSkills(home, home.resolve(".claude"))
 
         assertEquals(
             listOf(
@@ -24,34 +23,38 @@ class TaigaAgentSkillCommandTest {
                 "skills@latest",
                 "add",
                 source.toString(),
-                "--skill",
-                "taiga-ui-webstorm-mcp",
                 "--global",
-                "--yes",
+                "--all",
                 "--copy",
-                "--agent",
-                "codex",
-                "claude-code",
             ),
-            taigaAgentSkillCommand(source, destinations.keys, windows = false),
+            taigaAgentSkillCommand(source, windows = false),
         )
     }
 
     @Test
-    fun keepsExistingAgentSkillAndInstallsForTheMissingAgent() {
+    fun usesTheSameAllAgentsCommandOnWindows() {
+        val source = temporaryFolder.root.toPath().resolve(SKILL_NAME)
+
+        val command = taigaAgentSkillCommand(source, windows = true)
+
+        assertEquals(listOf("cmd.exe", "/d", "/c", "npx.cmd"), command.take(4))
+        assertEquals(taigaAgentSkillCommand(source, windows = false).drop(1), command.drop(4))
+    }
+
+    @Test
+    fun excludesExistingSkillsFromDirectCopyFallback() {
         val home = temporaryFolder.root.toPath()
         val claudeHome = home.resolve("custom-claude-config")
         Files.createDirectories(claudeHome.resolve("skills/taiga-ui-webstorm-mcp"))
 
-        val command =
-            taigaAgentSkillCommand(home.resolve(SKILL_NAME), missingTaigaAgentSkills(home, claudeHome).keys, true)
-
-        assertEquals(listOf("cmd.exe", "/d", "/c", "npx.cmd"), command.take(4))
-        assertEquals(listOf("--agent", "codex"), command.takeLast(2))
+        assertEquals(
+            mapOf("codex" to home.resolve(".agents/skills/$SKILL_NAME")),
+            missingTaigaAgentSkills(home, claudeHome),
+        )
     }
 
     @Test
-    fun skipsTheCommandWhenBothSkillDirectoriesExist() {
+    fun skipsDirectCopyWhenBothFallbackDirectoriesExist() {
         val home = temporaryFolder.root.toPath()
         val claudeHome = home.resolve(".claude")
         Files.createDirectories(home.resolve(".agents/skills/taiga-ui-webstorm-mcp"))

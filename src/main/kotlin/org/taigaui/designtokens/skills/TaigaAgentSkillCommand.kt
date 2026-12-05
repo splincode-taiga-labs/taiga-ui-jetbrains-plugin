@@ -6,7 +6,6 @@ import java.nio.file.Path
 
 internal fun taigaAgentSkillCommand(
     source: Path,
-    agents: Set<String>,
     windows: Boolean,
 ): List<String> {
     val npx = if (windows) listOf("cmd.exe", "/d", "/c", "npx.cmd") else listOf("npx")
@@ -16,13 +15,10 @@ internal fun taigaAgentSkillCommand(
             "skills@latest",
             "add",
             source.toString(),
-            "--skill",
-            SKILL_NAME,
             "--global",
-            "--yes",
+            "--all",
             "--copy",
-            "--agent",
-        ) + agents
+        )
 }
 
 internal fun missingTaigaAgentSkills(

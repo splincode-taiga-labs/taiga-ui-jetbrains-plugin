@@ -3,7 +3,7 @@
 ## Use Taiga UI with your agent
 
 Install the plugin from Marketplace and open your project. The plugin installs the skill and its local tools
-for Codex and Claude Code. Open your agent and ask for the UI you need.
+for supported agents. Open your agent and ask for the UI you need.
 
 > Add a Taiga UI Save button with a loading state to the payroll app.
 

@@ -81,9 +81,10 @@ active source, PSI and write confirmations. CLI reads use local data and refresh
 See [ADR 001](adr/001-developer-intelligence.md) and the [implementation status](developer-intelligence-plan.md).
 
 The plugin packages the CLI libraries inside the WebStorm MCP skill archive. Startup installs that skill from
-the packaged files and records the IDE's Java executable alongside its launchers. The installer uses a local
-source for `npx skills add` when network access permits, and copies missing skill directories directly when
-the CLI installer is unavailable. The launchers resolve their bundled files from the skill directory.
+the packaged files and records the IDE's Java executable alongside its launchers. The installer stages only
+the WebStorm MCP skill and runs `npx skills@latest add` with `--global --all --copy` when network access permits.
+The direct copy fallback handles missing Codex and Claude Code skill directories, including the selected
+Claude Code profile. The launchers resolve their bundled files from the skill directory.
 
 ## Project Doctor
 

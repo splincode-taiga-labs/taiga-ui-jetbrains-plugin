@@ -50,7 +50,6 @@ internal class TaigaAgentSkillInstaller(
             val home = taigaAgentHome(environment, windows)
             val claudeHome = taigaClaudeHome(environment, home, workingDirectory)
             val destinations = missingTaigaAgentSkills(home, claudeHome)
-            if (destinations.isEmpty()) return@launch
             try {
                 install(destinations, workingDirectory, windows)
             } catch (error: IOException) {
@@ -86,7 +85,7 @@ internal class TaigaAgentSkillInstaller(
                     ?: throw IOException("Missing Taiga UI skills archive.")
             val java = Path.of(System.getProperty("java.home"), "bin", if (windows) "java.exe" else "java")
             val source = archive.use { unpackTaigaAgentSkill(it, staging, java) }
-            if (useNpx) installWithNpx(taigaAgentSkillCommand(source, destinations.keys, windows), workingDirectory)
+            if (useNpx) installWithNpx(taigaAgentSkillCommand(source, windows), workingDirectory)
             destinations.values.forEach { destination ->
                 try {
                     copyMissingTaigaAgentSkill(source, destination)
