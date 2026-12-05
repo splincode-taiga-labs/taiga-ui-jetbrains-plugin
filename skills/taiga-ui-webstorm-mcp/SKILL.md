@@ -1,11 +1,11 @@
 ---
 name: taiga-ui-webstorm-mcp
-description: Build and review version-aware Taiga UI in Angular or Nx using WebStorm MCP and bundled local lookup. Use for components, imports, tokens, icons, and Taiga UI 4 to 5 migration.
+description: Use whenever an Angular or Nx task involves Taiga UI, including adding or fixing components, reviewing templates, checking imports, finding examples, using tokens or icons, and migrating from v4 to v5. Prefer the active project's Taiga tools in WebStorm and fall back to the bundled local lookup.
 ---
 
 # Taiga UI through WebStorm MCP
 
-Use the Taiga xUI Community plugin through the connected JetBrains MCP Server. No separate Taiga UI MCP server is required.
+Start with the Taiga xUI Community tools on the connected WebStorm MCP server for the target project. When multiple MCP servers are available, select the project's `taiga-webstorm-*` connection or its existing JetBrains MCP connection. Use a separate Taiga UI MCP server only when the user explicitly requests it.
 
 ## Start with the target app
 
