@@ -43,7 +43,11 @@ class TaigaCopyReviewPromptActionTest : BasePlatformTestCase() {
             check(generateSequence { zip.nextEntry }.any { it.name == path }) {
                 "The export archive is missing $path."
             }
-            zip.bufferedReader().readText().replace("\r\n", "\n").trim()
+            zip
+                .bufferedReader()
+                .readText()
+                .replace("\r\n", "\n")
+                .trim()
         }
     }
 }
