@@ -47,7 +47,7 @@ private fun runCommand(
     val flags = args.takeWhile { it != "--" }
     return when {
         flags.isEmpty() || "--help" in flags -> CliResponse(buildJsonObject { put("help", help) }, text = help)
-        flags.filterNot { it == "--json" } == listOf("--version") -> {
+        args.filterNot { it == "--json" || it == "--offline" } == listOf("--version") -> {
             val version = Properties()
             TaigaCli::class.java.getResourceAsStream("/taiga-cli.properties")?.use(version::load)
             val value = version.getProperty("version", "dev")

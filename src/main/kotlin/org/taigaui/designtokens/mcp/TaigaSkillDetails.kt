@@ -1,6 +1,7 @@
 package org.taigaui.designtokens.mcp
 
 import org.taigaui.designtokens.skills.bundledTaigaSkillNames
+import org.taigaui.designtokens.skills.isManagedTaigaSkill
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -10,13 +11,22 @@ internal fun taigaSkillDetails(
     names: List<String> = bundledTaigaSkillNames,
 ): String =
     buildString {
-        listOf("codex" to "Shared / Codex", "claude-code" to "Claude Code").forEachIndexed { index, (key, label) ->
+        listOf("shared" to "Shared Agent Skills", "claude-code" to "Claude Code").forEachIndexed {
+            index,
+            (key, label),
+            ->
             if (index > 0) appendLine()
             append(label)
             names.forEach { name ->
                 appendLine()
                 val path = paths.getValue(key).resolve(name)
-                val status = if (Files.isRegularFile(path.resolve("SKILL.md"))) "installed" else "missing"
+                val status =
+                    when {
+                        !Files.isRegularFile(path.resolve("SKILL.md")) -> "missing"
+                        Files.isSymbolicLink(path) -> "installed, linked"
+                        runCatching { isManagedTaigaSkill(path) }.getOrDefault(false) -> "installed, plugin-managed"
+                        else -> "installed, existing"
+                    }
                 appendSkillLocation("  $name ($status)", path)
             }
         }

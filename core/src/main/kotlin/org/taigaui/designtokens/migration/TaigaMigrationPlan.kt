@@ -1,7 +1,12 @@
 package org.taigaui.designtokens.migration
 
+import com.google.gson.JsonElement
+import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
 import org.taigaui.designtokens.packageinfo.PackageJsonReader
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -10,8 +15,8 @@ import java.util.HexFormat
 internal data class TaigaMigrationPlan(
     val root: Path,
     val cli: TaigaMigrationCli,
+    val script: Path,
 ) {
-    val script: Path = root.resolve("node_modules").resolve(cli.script)
     val migrationsFile: Path = root.resolve("migrations.json")
 
     suspend fun run(execute: suspend (List<String>) -> Unit) {
@@ -44,11 +49,10 @@ internal data class TaigaMigrationPlan(
 
 internal enum class TaigaMigrationCli(
     val command: String,
-    val script: String,
     val updateArguments: List<String>,
 ) {
-    ANGULAR("ng", "@angular/cli/bin/ng.js", listOf("update", CDK_TARGET)),
-    NX("nx", "nx/bin/nx.js", listOf("migrate", CDK_TARGET, "--interactive=false")),
+    ANGULAR("ng", listOf("update", CDK_TARGET)),
+    NX("nx", listOf("migrate", CDK_TARGET, "--interactive=false")),
 }
 
 internal fun prepareTaigaMigration(
@@ -105,9 +109,13 @@ internal fun resolveTaigaMigrationWorkspace(
                 Files.isRegularFile(it.resolve("nx.json")) || Files.isRegularFile(it.resolve("angular.json"))
             } ?: error("No Angular or Nx workspace was found above the selected folder.")
     val cli = if (Files.isRegularFile(workspace.resolve("nx.json"))) TaigaMigrationCli.NX else TaigaMigrationCli.ANGULAR
-    val plan = TaigaMigrationPlan(workspace, cli)
+    val script =
+        when (cli) {
+            TaigaMigrationCli.ANGULAR -> workspace.resolve("node_modules/@angular/cli/bin/ng.js")
+            TaigaMigrationCli.NX -> resolveNxBin(workspace.resolve("node_modules/nx"))
+        }
 
-    check(Files.isRegularFile(workspace.resolve("package.json")) && Files.isRegularFile(plan.script)) {
+    check(Files.isRegularFile(workspace.resolve("package.json")) && script != null && Files.isRegularFile(script)) {
         "Install the workspace dependencies first. The local ${cli.command} CLI is required."
     }
     check(
@@ -117,7 +125,33 @@ internal fun resolveTaigaMigrationWorkspace(
     ) {
         "The selected folder has its own Taiga UI installation. Select the root of its Angular or Nx workspace."
     }
-    return plan
+    return TaigaMigrationPlan(workspace, cli, script)
+}
+
+private fun resolveNxBin(packageRoot: Path): Path? {
+    val bin =
+        try {
+            JsonParser
+                .parseString(Files.readString(packageRoot.resolve("package.json")))
+                .takeIf(JsonElement::isJsonObject)
+                ?.asJsonObject
+                ?.get("bin")
+        } catch (_: IOException) {
+            null
+        } catch (_: JsonParseException) {
+            null
+        }
+    val entry = if (bin?.isJsonObject == true) bin.asJsonObject.get("nx") else bin
+    val executable = entry?.takeIf(JsonElement::isJsonPrimitive)?.asJsonPrimitive
+    val path = executable?.takeIf { it.isString }?.asString?.takeIf(String::isNotBlank) ?: return null
+    val relative =
+        try {
+            Path.of(path)
+        } catch (_: InvalidPathException) {
+            return null
+        }
+    if (relative.root != null) return null
+    return packageRoot.resolve(relative).normalize().takeIf { it.startsWith(packageRoot) }
 }
 
 internal fun Path.isRegularFileWithoutFollowingLinks(): Boolean = Files.isRegularFile(this, LinkOption.NOFOLLOW_LINKS)

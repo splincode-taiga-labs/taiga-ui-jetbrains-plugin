@@ -61,7 +61,7 @@ internal class TaigaMcpStatusReader(
         val claude = if (name == null || root == null) null else claudeStatus(root, name)
         return listOf(
             "WebStorm MCP · ${serverStatus()}",
-            agentLine(TaigaMcpClient.CODEX, codex, paths.getValue("codex")),
+            agentLine(TaigaMcpClient.CODEX, codex, paths.getValue("shared")),
             agentLine(TaigaMcpClient.CLAUDE, claude, paths.getValue("claude-code")),
         )
     }

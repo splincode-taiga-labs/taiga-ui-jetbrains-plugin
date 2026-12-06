@@ -136,7 +136,8 @@ class TaigaMigrationApprovalTest : HeavyPlatformTestCase() {
 
     fun testApprovedExistingNxPlanRunsOnlyTheSavedMigration() {
         val root = workspace("")
-        val nx = Files.createDirectories(root.resolve("node_modules/nx/bin"))
+        val nx = Files.createDirectories(root.resolve("node_modules/nx/dist/bin"))
+        Files.writeString(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./dist/bin/nx.js"}}""")
         Files.writeString(root.resolve("nx.json"), "{}")
         Files.writeString(
             nx.resolve("nx.js"),

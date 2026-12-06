@@ -81,8 +81,8 @@ See [ADR 001](adr/001-developer-intelligence.md) and the [implementation status]
 The WebStorm MCP skill bundles the CLI libraries and launchers. At startup, the installer records the IDE's Java executable and stages all bundled skills.
 
 - The installer synchronizes plugin-owned skills in the shared `~/.agents/skills` location without network or npm access.
-- Claude Code profiles receive symbolic links to the shared skills where possible, or managed copies where links are unavailable.
-- Existing unmarked directories and external links are preserved; the plugin updates only its own marked directories.
+- Agents that read the shared directory discover the bundle there. The installer uses symbolic links for Claude Code profiles, when supported by the file system and permissions.
+- The installer preserves unmarked directories and external links. It can adopt the exact WebStorm skill from the signed 0.11.0 release by content, excluding the machine-local Java path.
 - The launchers resolve their runtime from the installed skill directory.
 
 ## Project Doctor
@@ -104,7 +104,7 @@ inspections to WebStorm's batch inspection runner. WebStorm owns background anal
 and quick fixes. The temporary profile leaves the user's inspection profile unchanged.
 
 The Project view migration action resolves the nearest Angular or Nx CLI workspace above the selected folder and
-shows the workspace root before running the official v4 to v5 update. The project service serializes migrations and
+shows the workspace root before running the official v4 to v5 update. Nx resolves through the installed package's `bin` mapping and runs with the selected Node executable. The project service serializes migrations and
 runs the local CLI in the background. Nx generates and executes its migration plan in separate steps.
 The Run window streams CLI output and the IDE refreshes files after the process finishes or is cancelled.
 The saved-plan action resolves the same workspace, requires the Taiga UI v5 migration in its existing
@@ -140,7 +140,7 @@ lifecycle.
 The optional connection action registers the IDE's generated stdio launcher through Codex or Claude Code.
 With an explicit local profile directory it adds only the generated entry to that profile without invoking a
 client executable. Malformed files are rejected and writes replace the config atomically. Profile paths are
-machine-local settings. The selected Claude Code profile receives all bundled skills.
+machine-local settings. The selected Claude Code profile can reference the shared skills.
 Its name derives from the project path and IDE configuration directory. The launcher reads the active port
 from a file published atomically by that IDE profile and validates the publishing process's lifetime before
 starting the JetBrains runner. The registered environment still carries the project's path. A user-level file
@@ -165,7 +165,7 @@ Import cleanup shares the WrongTaigaUIImport inspection's installed-export resol
 package clauses, preserving aliases and type-only syntax; imports requiring a split or merge remain IDE quick fixes.
 
 The IDE's Copy Review Prompt action uses the body of the same bundled `taiga-ui-review` skill exported to agents
-and packaged with the CLI. The action only writes the instructions to the clipboard. Git diff selection and
+and packaged with the CLI. It appends the shared Angular UI validation gate from the same bundle and writes the instructions to the clipboard. Git diff selection and
 diagnostic calls run in the agent's workspace through the existing CLI, MCP, or local files.
 
 ## Network policy

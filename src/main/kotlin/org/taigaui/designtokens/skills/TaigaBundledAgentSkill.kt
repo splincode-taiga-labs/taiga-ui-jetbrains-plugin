@@ -35,7 +35,9 @@ internal fun unpackTaigaAgentSkills(
             .filterNot { it.isDirectory }
             .forEach { entry ->
                 val target = staging.resolve(entry.name).normalize()
-                if (!target.startsWith(staging) || target == staging) {
+                if (!target.startsWith(staging) ||
+                    target == staging
+                ) {
                     throw IOException("Invalid entry in the bundled Taiga UI skills.")
                 }
                 Files.createDirectories(target.parent)
@@ -71,18 +73,15 @@ internal fun syncTaigaAgentSkill(
     profileRoots.distinct().forEach { root ->
         val destination = root.resolve(source.fileName)
         if (destination.toAbsolutePath().normalize() == shared.toAbsolutePath().normalize()) return@forEach
-        if (Files.notExists(destination, NOFOLLOW_LINKS) && isManagedTaigaSkill(shared)) {
-            Files.createDirectories(root)
-            try {
-                Files.createSymbolicLink(destination, shared.toAbsolutePath().normalize())
-                return@forEach
-            } catch (_: UnsupportedOperationException) {
-                // Some file systems do not support symbolic links.
-            } catch (_: IOException) {
-                // Windows may require additional privileges to create symbolic links.
-            }
+        val exists = !Files.notExists(destination, NOFOLLOW_LINKS)
+        if (!Files.isRegularFile(shared.resolve("SKILL.md"))) return@forEach
+        if (exists && (!isManagedTaigaSkill(shared) || !isLegacyWebStormSkill(destination))) return@forEach
+
+        try {
+            replaceSkill(destination, exists) { Files.createSymbolicLink(it, shared.toAbsolutePath().normalize()) }
+        } catch (error: UnsupportedOperationException) {
+            throw IOException("The profile file system does not support skill symlinks: $root", error)
         }
-        syncManagedSkill(source, destination)
     }
 }
 
@@ -91,47 +90,51 @@ private fun syncManagedSkill(
     destination: Path,
 ) {
     val exists = !Files.notExists(destination, NOFOLLOW_LINKS)
-    if (exists && (!isManagedTaigaSkill(destination) || sameSkill(source, destination))) return
+    if (exists && !isManagedTaigaSkill(destination) && !isLegacyWebStormSkill(destination)) return
+    if (exists && sameSkill(source, destination)) return
 
+    replaceSkill(destination, exists) { replacement ->
+        if (!source.toFile().copyRecursively(replacement.toFile())) throw IOException("Could not stage Taiga UI skill.")
+        Files.writeString(replacement.resolve(OWNER_FILE), OWNER)
+    }
+}
+
+private fun replaceSkill(
+    destination: Path,
+    exists: Boolean,
+    stage: (Path) -> Unit,
+) {
     Files.createDirectories(destination.parent)
     val staging = Files.createTempDirectory(destination.parent, ".taiga-skill-")
     val replacement = staging.resolve("replacement")
     val backup = staging.resolve("previous")
     try {
-        if (!source.toFile().copyRecursively(replacement.toFile())) throw IOException("Could not stage Taiga UI skill.")
-        Files.writeString(replacement.resolve(OWNER_FILE), OWNER)
-        replaceSkill(replacement, destination, backup, exists)
+        stage(replacement)
+        if (exists) Files.move(destination, backup)
+        moveStagedSkill(replacement, destination, backup)
+        deleteSkillTree(backup)
     } finally {
         // Keep the previous version recoverable if rollback itself failed.
         if (Files.notExists(backup, NOFOLLOW_LINKS)) deleteSkillTree(staging)
     }
 }
 
-private fun replaceSkill(
+private fun moveStagedSkill(
     replacement: Path,
     destination: Path,
     backup: Path,
-    exists: Boolean,
 ) {
-    if (exists) Files.move(destination, backup)
     try {
         Files.move(replacement, destination)
     } catch (error: IOException) {
-        if (exists) restoreSkill(backup, destination, error)
+        if (Files.exists(backup, NOFOLLOW_LINKS)) {
+            try {
+                Files.move(backup, destination)
+            } catch (restore: IOException) {
+                error.addSuppressed(restore)
+            }
+        }
         throw error
-    }
-    deleteSkillTree(backup)
-}
-
-private fun restoreSkill(
-    backup: Path,
-    destination: Path,
-    error: IOException,
-) {
-    try {
-        Files.move(backup, destination)
-    } catch (restore: IOException) {
-        error.addSuppressed(restore)
     }
 }
 
@@ -153,7 +156,7 @@ private fun sameSkill(
         }
 }
 
-private fun skillEntries(root: Path): List<Path> =
+internal fun skillEntries(root: Path): List<Path> =
     Files.walk(root).use { paths ->
         paths
             .filter { it != root }

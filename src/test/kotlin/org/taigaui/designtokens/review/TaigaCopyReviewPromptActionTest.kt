@@ -12,7 +12,7 @@ import java.awt.datatransfer.StringSelection
 import java.util.zip.ZipInputStream
 
 class TaigaCopyReviewPromptActionTest : BasePlatformTestCase() {
-    fun testRegisteredActionCopiesExportedSkillInstructions() {
+    fun testRegisteredActionCopiesExportedSkillAndValidationGate() {
         val action = requireNotNull(ActionManager.getInstance().getAction("TaigaUI.CopyReviewPrompt"))
         val context = DataContext { id -> project.takeIf { id == CommonDataKeys.PROJECT.name } }
         val event = AnActionEvent.createFromAnAction(action, null, ActionPlaces.UNKNOWN, context)
@@ -28,19 +28,26 @@ class TaigaCopyReviewPromptActionTest : BasePlatformTestCase() {
             assertTrue(copied.startsWith("# Review Angular and Taiga UI changes"))
             assertTrue(copied.contains("Review is strictly read-only unless the user explicitly requests fixes."))
             assertTrue(copied.contains("even when MCP write operations are enabled."))
-            assertEquals(exportedSkill().replace("\r\n", "\n").substringAfter("\n---\n").trim(), copied)
+            val review = exportedSkillFile("taiga-ui-review/SKILL.md")
+            val body = review.substringAfter("\n---\n", missingDelimiterValue = "").trim()
+            val gate = exportedSkillFile("taiga-ui/references/angular-ui-validation.md")
+            assertEquals("$body\n\n$gate", copied)
         } finally {
             clipboard.setContents(original ?: StringSelection(""))
         }
     }
 
-    private fun exportedSkill(): String {
+    private fun exportedSkillFile(path: String): String {
         val resource = requireNotNull(javaClass.getResourceAsStream("/taiga-agent-skills.zip"))
         return ZipInputStream(resource).use { zip ->
-            check(generateSequence { zip.nextEntry }.any { it.name == "taiga-ui-review/SKILL.md" }) {
-                "The export archive is missing the review skill."
+            check(generateSequence { zip.nextEntry }.any { it.name == path }) {
+                "The export archive is missing $path."
             }
-            zip.bufferedReader().readText()
+            zip
+                .bufferedReader()
+                .readText()
+                .replace("\r\n", "\n")
+                .trim()
         }
     }
 }

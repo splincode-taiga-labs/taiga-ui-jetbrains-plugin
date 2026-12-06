@@ -9,7 +9,7 @@ Use Gradle's `runIde` to test the current plugin in an isolated WebStorm sandbox
 - the real project already containing `node_modules/@taiga-ui/design-tokens`;
 - an absolute path to that project.
 
-The plugin runtime does not require Node.js. Run `npm ci` in this repository if you need the pinned real-package tests before starting the sandbox; Node.js is also needed for the npx-based skill installer.
+The bundled skills install from the plugin ZIP. Node.js is needed for the pinned npm fixture tests and for running a project's Angular or Nx CLI. Run `npm ci` in this repository before running the root package fixture tests.
 
 ## Open a real project in the downloaded sandbox WebStorm
 

@@ -21,7 +21,66 @@ The Build workflow runs Kotlin style, Gradle tests, packaging, Plugin Verifier a
 The CDN-only icon workflow is covered by `CdnIconCatalogCacheTest` and `CdnIconOfflineAcceptanceTest`.
 These tests use isolated temporary caches and a fake fetcher; they do not verify reachability of the real CDN.
 
+The standalone CLI matrix exercises both supported launcher types. The Angular UI fixtures use strict Angular
+template compilation, installed declaration resolution, TestBed and Chromium. Run
+`npm run install:fixtures --prefix test-fixtures` and `npm ci --prefix test-fixtures/angular-ui-validation`,
+then install the test browser with `node test-fixtures/angular-ui-validation/node_modules/playwright/cli.js install chromium --only-shell`.
+Run `npm test --prefix test-fixtures/angular-ui-validation` with these dependencies already installed. Use
+`CHROMIUM_PATH` to select an existing compatible Chromium. The fixtures are synthetic and use Angular 22.2.6,
+TypeScript 6.0.3 and Taiga UI 4.69.0, with the repo's existing v5 fixture used for the cross-major control.
+
 Run the Build workflow on the actual release candidate. Do not substitute a previous green build.
+
+## WebStorm 2026.3.1 acceptance with tclaude
+
+Reported setup: plugin 0.11.0, Angular 22.2.6, Nx 23.2.1, TypeScript 6.0.3 and Taiga UI 4.69.0.
+
+| Category                      | Observed evidence                                                                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Plugin defect                 | The Nx installation exposes `dist/bin/nx.js`, while migration inspection in the CLI and both MCP endpoints assumed `bin/nx.js`.                                    |
+| Plugin defect                 | The bundled launcher prefixes `--offline`. The CLI interpreted `--version` without a value as a documentation option after that prefix.                            |
+| Plugin defect                 | Only `taiga-ui-webstorm-mcp` was found in the user environment. The 0.11.0 extractor selects only that directory even when the archive includes five skills.       |
+| Environment or evidence limit | Only one installed Taiga major was exercised. The harness results expose no per-call timings, descriptor sizes, or cold-start network trace.                       |
+| Model output                  | The MCP-assisted generation selected the correct Taiga API. The generated component still failed strict Angular compilation because an Angular import was missing. |
+| Confirmed capability          | Connected read-only lookups returned generation guidance, package context, API search, documented API and examples for the installed v4 app.                       |
+| Pending gates                 | Repeat clean installation and upgrade in WebStorm and recheck all three migration entry points against real Nx 23. See the connected and interactive gates below.  |
+
+### MCP lookup cost
+
+| Context             | Calls | Wall time |
+| ------------------- | ----: | --------: |
+| Packages only       |    13 |  49.353 s |
+| Skills and CLI      |    16 |  47.894 s |
+| Skills, CLI and MCP |    33 |  92.596 s |
+
+Each row is one harness session. These totals combine discovery, model work and tool calls. No timing is attributed
+to any one layer. The accepted observation is higher call count and time in this MCP session.
+
+`get_generation_context` repeats installed package names and can include up to 4,000 characters each of general
+guidance and common mistakes. `read_api` and `get_examples` can overlap on the documented example, but example
+export verification and installed binding evidence are separate. Cache discovery per connection and reuse app/API
+results within the same dependency context. For a known API, use a targeted example or installed binding first.
+For discovery by section ID, compare the existing compact search option at the same query and limit.
+
+For a connected run, use `scripts/benchmark-intelligence.py` with the same app path and MCP source.
+It records descriptor and schema sizes, the cost of one discovery, generation-context bytes per field,
+full and compact search response sizes, and the known-API vs discovery workflow. It measures serialized payloads
+and tool round trips, independently of model generation. To measure exact repeat lookups in a harness session,
+collect a trace with tool names and normalized arguments and count repeated tuples for the same project and connection.
+
+Local measurements used UTF-8 compact JSON and excluded protocol envelopes and model context.
+
+| Sample                                                                                  |                                                                Size |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------: |
+| 24 Taiga descriptors from the signed 0.11.0 plugin, reflected with WebStorm 2025.3.6    |               19,831 bytes, including 14,318 bytes of input schemas |
+| Generation context for the public v4.69 fixture                                         | 3,620 bytes, including 3,217 bytes of checklist and common mistakes |
+| Full and compact search for `button`, limit 5, in the same fixture                      |                   1,925 and 1,197 bytes, with identical section IDs |
+| Four CLI lookups for discovery vs. one lookup for a known section, public v4.93 fixture |                                                 6,200 and 777 bytes |
+
+The local schema measurement used JetBrains reflection outside a connected session. Repeating discovery for
+unchanged tool exposure can resend this payload. The compact search omits symbols, selectors and summaries;
+use it for section lookup and keep full binding, export and composition checks. Connected round-trip and
+repeat-lookup measurements remain pending.
 
 ## Connected IDE checks
 
@@ -30,16 +89,20 @@ Use the oldest and newest supported WebStorm builds available for testing; consu
 `pluginVerifierIdeVersions` in [gradle.properties](../gradle.properties). Record unavailable features as
 not supported only after checking that IDE build. A skipped or unsupported case is not a pass.
 
-| Scenario                              | Required evidence                                                           | Result  |
-| ------------------------------------- | --------------------------------------------------------------------------- | ------- |
-| Direct SSE, full exposure             | 24 descriptors, both app versions, verified button exports                  | Not run |
-| Direct Streamable HTTP, full exposure | Same assertions with HTTP session                                           | Not run |
-| Direct read-only exposure             | 19 descriptors; mutation tools absent                                       | Not run |
-| Router-only exposure where supported  | No direct Taiga descriptors; eight routed smoke tool types succeed          | Not run |
-| Offline cold start on Linux           | Bundled provenance, zero instrumented plugin HTTP dispatches, network trace | Not run |
-| Offline warm start                    | Same-major disk cache provenance, zero plugin HTTP dispatches               | Not run |
-| JetBrains Air where supported         | Agent reads both app contexts and verified exports through IDE MCP          | Not run |
-| Optional MCP dependency disabled      | Editor completion, contextual cards, API browser and Doctor usable          | Not run |
+| Scenario                                 | Required evidence                                                                                       | Result  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------- |
+| Direct SSE, full exposure                | 24 descriptors, both app versions, verified button exports                                              | Not run |
+| Direct Streamable HTTP, full exposure    | Same assertions with HTTP session                                                                       | Not run |
+| Direct read-only exposure                | 19 descriptors; mutation tools absent                                                                   | Not run |
+| Router-only exposure where supported     | No direct Taiga descriptors; eight routed smoke tool types succeed                                      | Not run |
+| Offline cold start on Linux              | Bundled provenance, zero instrumented plugin HTTP dispatches, network trace                             | Not run |
+| Offline warm start                       | Same-major disk cache provenance, zero plugin HTTP dispatches                                           | Not run |
+| Clean IDE install and upgrade            | All five skills in the shared directory, profile symlinks, working launchers and preserved user entries | Not run |
+| Other supported harnesses and transports | Repeat discovery, invocation and permission checks (including registered stdio)                         | Not run |
+| Interactive confirmations and Undo/Redo  | Reject and accept mutations in a disposable app, verify diff, Undo and Redo                             | Not run |
+| Connected mixed v4/v5 workspace          | Both apps return correct installed versions, exports and composition evidence                           | Not run |
+| JetBrains Air where supported            | Agent reads both app contexts and verified exports through IDE MCP                                      | Not run |
+| Optional MCP dependency disabled         | Editor completion, contextual cards, API browser and Doctor usable                                      | Not run |
 
 Repeat relevant checks for each IDE build and record the actual result rather than overwriting the matrix
 with a single aggregate pass. For an isolated run, use a fresh IDE process and cache appropriate to the case.
