@@ -10,6 +10,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.ToolWindow
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.testFramework.replaceService
 import com.intellij.ui.SearchTextField
@@ -17,7 +18,6 @@ import com.intellij.ui.SimpleColoredComponent
 import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.content.ContentFactory
 import com.intellij.ui.treeStructure.Tree
-import com.intellij.util.ui.UIUtil
 import org.taigaui.designtokens.documentation.TaigaDocsCache
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocsSources
@@ -244,7 +244,7 @@ internal fun await(
     val deadline = System.nanoTime() + 10_000_000_000L
 
     while (System.nanoTime() < deadline) {
-        UIUtil.dispatchAllInvocationEvents()
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
         if (condition()) {
             return
         }
