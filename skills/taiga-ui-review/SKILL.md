@@ -20,7 +20,8 @@ Review is strictly read-only unless the user explicitly requests fixes.
 
 1. Review the requested component, feature, diff, commit, or PR. If no scope was supplied, review the staged and unstaged tracked changes against `HEAD` in the current repository. Read changed files, their callers, and applicable project instructions for context. If there is no diff, report that.
 2. Map changed files and affected shared libraries to their Angular or Nx apps. Resolve the installed Taiga UI packages separately for each affected app using `taiga --offline --project APP inspect-project --json`, `taiga_ui_inspect_project` with a project-relative `source` in that app, or local manifests and package declarations. Treat manifest ranges as declared requirements when the installed version is unavailable.
-3. Verify new imports, inputs, outputs, required bindings, and projected content against installed exports, declarations, and existing usages. Use `taiga_ui_api_at` for a changed binding when available. Use `taiga --offline --project APP api SECTION_ID` or `taiga_ui_read_api` for version-matched documentation. Documented APIs alone do not prove availability in the installed minor version.
+3. Apply the [Angular UI validation gate](../taiga-ui/references/angular-ui-validation.md), included below when copied from the IDE. Use the installed contract to verify each proposed finding.
+4. Look for relevant review skills already available to the agent in the project or user skill locations. Apply them within the same scope and read-only constraints. Merge findings about the same underlying issue, retaining the strongest evidence and affected locations.
 
 ## Behavior and maintainability
 
@@ -37,7 +38,9 @@ Trace ownership of form/UI state and the lifetime of providers, subscriptions, a
 
 ## Verification and report
 
-Run the existing checks that cover the changed behavior. A template check covers bindings and types. Use a component or browser check for relevant runtime behavior such as form values, dismissal, or focus. Report which affected apps, paths, and checks were covered and which remain unverified. Follow the read-only review rules above.
+Before stating that code compiles, fails compilation, or works at runtime, obtain evidence for the relevant app, configuration and scenario. Try to disprove each finding with a counterexample, such as a receiver inherited from a host directive or an existing test that reaches the claimed failure. When evidence is missing, record the observation and the check needed to confirm it.
+
+Distinguish confirmed defects from recommendations that improve maintainability without a demonstrated failure. Keep unverified observations with the verification gaps. Report which apps, paths and checks were covered.
 
 Report actionable findings in priority order. For each finding include:
 

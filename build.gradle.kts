@@ -90,8 +90,9 @@ val agentSkillsZip =
 
 tasks.processResources {
     from(agentSkillsZip)
-    from("skills/taiga-ui-review/SKILL.md") {
-        into("agent-skills/taiga-ui-review")
+    from("skills") {
+        include("taiga-ui-review/SKILL.md", "taiga-ui/references/angular-ui-validation.md")
+        into("agent-skills")
     }
 }
 

@@ -11,7 +11,8 @@ Start with the Taiga xUI Community tools on the connected WebStorm MCP server fo
 
 - Select a project-relative TypeScript file in the app being changed. In mixed v4/v5 monorepos, repeat discovery for each app.
 - Discover the exposed tools by their names below. Prefer direct typed calls when available. If the IDE exposes only `execute_tool`, inspect its advertised schema and pass a command such as `taiga_ui_get_generation_context --source 'apps/demo/app.ts'` plus the opened `projectPath` when supported. For list arguments use quoted JSON, for example `--names '["components/button"]'`. Do not enable hidden or disabled tools or bypass confirmation.
-- For API or generation work, call `taiga_ui_get_generation_context` with `source`. For diagnostics or source availability, call `taiga_ui_inspect_project` instead.
+- Discover descriptors once per connection and reuse lookup results for the same app, installed packages and API. Refresh discovery if the connection or exposed tools change.
+- Use `taiga_ui_get_generation_context` once per app when you need broad guidance, or `taiga_ui_inspect_project` for diagnostics or source availability. For a known API, start with the targeted example or installed binding.
 - For read-only lookup when MCP is unavailable or its results are incomplete, use the [bundled local helper](references/local-lookup.md). Inspect installed declarations and existing code for evidence that remains unavailable. Report limitations and confirm the installed major.
 
 ## Check open WebStorm connections
@@ -21,10 +22,10 @@ When asked to check WebStorm connections, call `taiga_ui_inspect_project` with `
 ## Build or update UI
 
 1. Call `taiga_ui_get_examples` with the same TypeScript `source` and up to ten relevant API names in `names`.
-2. Use `taiga_ui_search_api` with `source` and `query` to discover unknown APIs. Use the returned `sectionId` with `taiga_ui_read_api` for inputs and outputs.
+2. Use `taiga_ui_search_api` with a focused query and small limit to discover unknown APIs. Set `compact: true` when you only need a section ID. Call `taiga_ui_read_api` with that ID when inputs or outputs still need documentation.
 3. Check `verifiedExports` and `exportVerification` before adding imports. If an export is unconfirmed, inspect installed declarations rather than treating documentation as proof of availability.
 4. For an existing binding, call `taiga_ui_api_at` with its file as `source`, 1-based `line` and 1-based UTF-16 `column`. Installed declarations take precedence over documented examples. Read `bindingComparison` when available: `documentedOnly` does not establish an installed binding, and `otherReceivers` lists known directives on the same element. Check unverified bindings before generating code.
-5. Follow local project conventions, make the smallest relevant edit, and run the target app's Angular template check or build.
+5. Follow local project conventions, make the smallest relevant edit, and apply the [Angular UI validation gate](../taiga-ui/references/angular-ui-validation.md).
 
 For forms or input controls, read [Angular forms with Taiga UI](references/angular-forms.md) before choosing a control or editing its bindings.
 For dialogs and overlay interactions, read [Dialogs, focus, and accessibility](references/dialogs-and-focus.md).
@@ -33,7 +34,7 @@ For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_reso
 
 ## Review or clean up a design system
 
-- Treat requests to check whether Taiga UI usage is correct as read-only reviews of the requested scope. Use `taiga-ui-review` when available. Otherwise, verify installed API and behavior against the affected app, check for duplicated state and unnecessary wrappers, and report findings with their impact and verification gaps.
+- Treat requests to check whether Taiga UI usage is correct as read-only reviews of the requested scope. Use `taiga-ui-review` when available. Otherwise, apply the Angular UI validation gate without writing to the project, check for duplicated state and unnecessary wrappers, and report findings with their impact and verification gaps.
 - When the user requests changes, fix confirmed issues with the smallest behavior-preserving edit. Rerun relevant checks and review the resulting diff before finishing. Repeat while material issues within the scope remain.
 - Call `taiga_ui_inspect_app` with the target app's `source` and `mode: "app"`. If the report is partial, do not claim the entire app is clean.
 - Inspect relevant files and use the project's existing checks to confirm findings.
@@ -46,7 +47,7 @@ For styling, use `taiga_ui_search_tokens` (`source`, `query`) and `taiga_ui_reso
 1. Read `taiga_ui_get_migration_guide` for the app's `source`. This intentionally uses the v5 guide even for a v4 app.
 2. For a new migration, call `taiga_ui_inspect_migration` with the workspace `directory`. For a saved Nx plan, call `taiga_ui_inspect_nx_migration_plan` instead. Do not regenerate an existing plan or rerun already applied steps without reviewing the implications.
 3. After reviewing the plan with the user, call the corresponding `taiga_ui_run_migration` or `taiga_ui_run_nx_migration_plan` with the same directory and returned revision. Respect the IDE's confirmation and any read-only restriction.
-4. Inspect the installed versions again, then call `taiga_ui_inspect_app` with `mode: "migration"` for the upgraded app. Run its build and tests and report unresolved findings or partial results.
+4. Inspect the installed versions again, then call `taiga_ui_inspect_app` with `mode: "migration"` for the upgraded app. Apply the Angular UI validation gate and report unresolved findings or partial results.
 
 ## Offline and permissions
 

@@ -7,7 +7,7 @@ internal fun taigaAgentSkillPaths(
     claudeHome: Path,
 ): Map<String, Path> =
     mapOf(
-        "codex" to home.resolve(".agents/skills"),
+        "shared" to home.resolve(".agents/skills"),
         "claude-code" to claudeHome.resolve("skills"),
     )
 

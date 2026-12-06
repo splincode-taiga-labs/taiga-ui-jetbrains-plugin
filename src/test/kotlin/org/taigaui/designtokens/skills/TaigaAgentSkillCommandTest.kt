@@ -14,7 +14,7 @@ class TaigaAgentSkillCommandTest {
         val home = temporaryFolder.root.toPath()
         val claude = home.resolve("custom-claude")
         assertEquals(
-            mapOf("codex" to home.resolve(".agents/skills"), "claude-code" to claude.resolve("skills")),
+            mapOf("shared" to home.resolve(".agents/skills"), "claude-code" to claude.resolve("skills")),
             taigaAgentSkillPaths(home, claude),
         )
         assertEquals(claude, taigaClaudeHome(mapOf("CLAUDE_CONFIG_DIR" to claude.toString()), home, home))

@@ -14,7 +14,11 @@ from time import perf_counter
 from mcp_client import connect
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL_FILES = [ROOT / "skills/taiga-ui/SKILL.md", ROOT / "skills/taiga-ui/references/tools.md"]
+SKILL_FILES = [
+    ROOT / "skills/taiga-ui/SKILL.md",
+    ROOT / "skills/taiga-ui/references/tools.md",
+    ROOT / "skills/taiga-ui/references/angular-ui-validation.md",
+]
 TOOLS = {
     "search": "search_api",
     "api": "read_api",
@@ -42,8 +46,8 @@ def cli_call(args, executable, operation, query):
     return encode(words), json.loads(result.stdout), len(result.stdout)
 
 
-def mcp_call(session, source, operation, query):
-    arguments = {"source": source}
+def mcp_call(session, source, operation, query, **options):
+    arguments = {"source": source, **options}
     if operation in {"search", "tokens", "icons"}:
         arguments["query"] = query
     elif operation == "api":
@@ -78,6 +82,8 @@ def sample(transport, scenario, args, skills, tokenizer):
         section = call("search", args.component)["matches"][0]["sectionId"]
         call("api", section)
         call("examples", section)
+    elif scenario == "known_api":
+        call("examples", args.section)
     else:
         call(scenario, query_for(scenario, args))
     elapsed = (perf_counter() - start) * 1000
@@ -103,7 +109,7 @@ def percentile(values, probability):
 
 def measure(transport, args, skills, tokenizer):
     rows = {}
-    for scenario in (*TOOLS, "generation_workflow"):
+    for scenario in (*TOOLS, "generation_workflow", "known_api"):
         first, data = sample(transport, scenario, args, skills, tokenizer)
         repeats = [sample(transport, scenario, args, skills, tokenizer)[0] for _ in range(args.iterations)]
         rows[scenario] = dict(data, first_ms=round(first, 3), p50_ms=percentile(repeats, .5),
@@ -175,6 +181,17 @@ def main():
         with connect(args.endpoint, transport=args.transport) as session:
             session.initialize()
             report["mcp_session_init_ms"] = round((perf_counter() - start) * 1000, 3)
+            start = perf_counter()
+            tools = list(session.list_tools().values())
+            taiga = [tool for tool in tools if tool["name"].startswith("taiga_ui_")]
+            report["mcp_discovery"] = {
+                "ms": round((perf_counter() - start) * 1000, 3),
+                "all_tools": len(tools),
+                "taiga_tools": len(taiga),
+                "descriptor_bytes": len(encode(tools)),
+                "taiga_descriptor_bytes": len(encode(taiga)),
+                "taiga_input_schema_bytes": sum(len(encode(tool["inputSchema"])) for tool in taiga),
+            }
 
             def mcp(operation, query):
                 return mcp_call(session, args.source, operation, query)
@@ -184,6 +201,12 @@ def main():
                 raise ValueError("Set the IDE to Offline only before benchmarking.")
             report["mcp"] = measure(mcp, args, False, tokenizer)
             report["skills_mcp"] = measure(mcp, args, True, tokenizer)
+            report["mcp_context_field_bytes"] = {key: len(encode(value)) for key, value in mcp("context", None)[1].items()}
+            _, full, full_bytes = mcp("search", args.component)
+            _, compact, compact_bytes = mcp_call(session, args.source, "search", args.component, compact=True)
+            if [item["sectionId"] for item in full["matches"]] != [item["sectionId"] for item in compact["matches"]]:
+                raise ValueError("Compact search changed the matching section IDs.")
+            report["mcp_search_response_bytes"] = {"full": full_bytes, "compact": compact_bytes}
             verify_contract(cli, mcp, args)
             after = mcp("inspect", None)[1]
             report["mcp_plugin_network_requests"] = {

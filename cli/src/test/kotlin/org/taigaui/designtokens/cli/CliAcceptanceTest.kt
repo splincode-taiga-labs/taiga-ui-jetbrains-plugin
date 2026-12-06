@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNoException
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -18,6 +19,7 @@ import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.availableTaigaCli
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -143,7 +145,11 @@ class CliAcceptanceTest {
     @Test
     fun `invalid arguments and unavailable data produce distinct exits`() {
         assertEquals(0, call("--help").code)
-        assertEquals(0, call("--version").code)
+        val version = call("--version")
+        assertEquals(0, version.code)
+        assertTrue(version.data.string("version").isNotBlank())
+        assertEquals(version, call("--offline", "--version"))
+        assertEquals(2, call("--version", "--", "unexpected").code)
         assertEquals(2, call("search", "--limit", "0").code)
         assertEquals(2, call("search", "--version", "6").code)
         assertEquals(2, call("search", "--version").code)
@@ -172,9 +178,14 @@ class CliAcceptanceTest {
     fun `migration inspection previews commands without running the local CLI`() {
         val app = app("legacy", "4.110.0")
         write(app.resolve("nx.json"), "{}")
-        write(app.resolve("node_modules/nx/bin/nx.js"), "throw 'must not execute';")
+        write(app.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./dist/bin/nx.js"}}""")
+        write(app.resolve("node_modules/nx/dist/bin/nx.js"), "throw 'must not execute';")
+        write(app.resolve("node_modules/.bin/nx.cmd"), "@exit /b 99")
+        write(app.resolve("node_modules/.bin/nx"), "exit 99")
         packageVersion(app, "cdk", "4.110.0")
-        val preview = call("migration", "inspect", "--project", app.toString())
+        val source = app.resolve("apps/payroll/src/main.ts")
+        write(source, "")
+        val preview = call("migration", "inspect", "--project", source.toString())
         assertEquals(0, preview.code)
         assertEquals("available", preview.data.string("status"))
         assertEquals(
@@ -185,9 +196,41 @@ class CliAcceptanceTest {
         )
         val plan = app.resolve("migrations.json")
         assertFalse(Files.exists(plan))
+        write(plan, """{"migrations":[{"package":"@taiga-ui/cdk","name":"updateToV5","version":"5.0.0"}]}""")
+        val existing = call("migration", "inspect", "--project", source.toString())
+        assertEquals(0, existing.code)
+        assertEquals("existing", existing.data.string("status"))
         write(plan, "{invalid")
         assertEquals(1, call("migration", "inspect", "--project", app.toString()).code)
         assertEquals("{invalid", Files.readString(plan))
+
+        Files.delete(plan)
+        Files.delete(app.resolve("node_modules/nx/package.json"))
+        val missing = call("migration", "inspect", "--project", source.toString())
+        assertEquals(1, missing.code)
+        assertTrue(missing.data.string("message").contains("local nx CLI"))
+    }
+
+    @Test
+    fun `migration resolves a symlinked Nx package from its installed bin metadata`() {
+        val app = app("pnpm", "4.110.0")
+        write(app.resolve("nx.json"), "{}")
+        packageVersion(app, "cdk", "4.110.0")
+        val nx = app.resolve("node_modules/.pnpm/nx/node_modules/nx")
+        write(nx.resolve("package.json"), """{"bin":"./bin/nx.js"}""")
+        write(nx.resolve("bin/nx.js"), "")
+        val link = app.resolve("node_modules/nx")
+        try {
+            Files.createSymbolicLink(link, link.parent.relativize(nx))
+        } catch (error: IOException) {
+            assumeNoException(error)
+        } catch (error: UnsupportedOperationException) {
+            assumeNoException(error)
+        }
+
+        val preview = call("migration", "inspect", "--project", app.toString())
+        assertEquals(0, preview.code)
+        assertEquals("nx", preview.data.string("cli"))
     }
 
     @Test
@@ -302,7 +345,7 @@ class CliAcceptanceTest {
         val stdout = ByteArrayOutputStream()
         val stderr = ByteArrayOutputStream()
         val flags =
-            if (command.contentEquals(arrayOf("--version"))) {
+            if (command.filterNot { it == "--offline" } == listOf("--version")) {
                 listOf("--json")
             } else {
                 listOf("--json", "--offline", "--cache-dir", cache.toString())

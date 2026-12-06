@@ -31,6 +31,7 @@ jobs:
                   cache-dependency-path: |
                       package-lock.json
                       test-fixtures/package-lock.json
+                      test-fixtures/angular-ui-validation/package-lock.json
 
             - name: Install root npm fixture
               run: npm ci
@@ -43,6 +44,13 @@ jobs:
 
             - name: Install Taiga UI version workspaces
               run: npm run install:fixtures --prefix test-fixtures
+
+            - name: Verify Angular UI validation fixtures
+              working-directory: test-fixtures/angular-ui-validation
+              run: |
+                  npm ci --no-audit --no-fund
+                  node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+                  npm test
 
             - name: Verify pnpm workspace frozen install
               working-directory: test-fixtures/package-manager-workspaces/pnpm-workspaces
@@ -338,6 +346,12 @@ jobs:
             - name: Smoke test Windows launcher
               if: runner.os == 'Windows'
               run: .\cli\build\install\taiga\bin\taiga.bat --offline search button --version 5 --limit 1
+            - name: Set up Python
+              uses: actions/setup-python@v5
+              with:
+                  python-version: '3.12'
+            - name: Verify the bundled Agent Skill launcher
+              run: python scripts/test_skill_launcher.py
             - name: Upload CLI and coverage
               uses: actions/upload-artifact@v4
               with:

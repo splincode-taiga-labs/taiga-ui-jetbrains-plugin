@@ -20,9 +20,9 @@ class TaigaSkillDetailsTest {
         val skill = Files.createDirectories(shared.resolve("taiga-ui-review"))
         Files.writeString(skill.resolve("SKILL.md"), "review")
 
-        val details = taigaSkillDetails(mapOf("codex" to shared, "claude-code" to claude), listOf("taiga-ui-review"))
+        val details = taigaSkillDetails(mapOf("shared" to shared, "claude-code" to claude), listOf("taiga-ui-review"))
 
-        assertTrue(details.contains("taiga-ui-review (installed): $skill"))
+        assertTrue(details.contains("taiga-ui-review (installed, existing): $skill"))
         assertTrue(details.contains("taiga-ui-review (missing): ${claude.resolve("taiga-ui-review")}"))
     }
 
@@ -39,7 +39,7 @@ class TaigaSkillDetailsTest {
             assumeNoException(error)
         }
 
-        val details = taigaSkillDetails(mapOf("codex" to shared, "claude-code" to claude), listOf("taiga-ui-review"))
+        val details = taigaSkillDetails(mapOf("shared" to shared, "claude-code" to claude), listOf("taiga-ui-review"))
 
         assertTrue(details.contains("Symlink target: $target"))
         assertTrue(details.contains("taiga-ui-review (missing): $link"))

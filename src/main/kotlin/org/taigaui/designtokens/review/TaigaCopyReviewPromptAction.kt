@@ -22,15 +22,16 @@ internal class TaigaCopyReviewPromptAction : DumbAwareAction() {
 }
 
 private val reviewPrompt: String by lazy {
-    val resource = TaigaCopyReviewPromptAction::class.java.getResourceAsStream("/agent-skills/taiga-ui-review/SKILL.md")
-    checkNotNull(resource) { "Missing bundled Taiga UI review skill." }
-        .bufferedReader()
-        .useLines { lines ->
-            lines
-                .drop(1)
-                .dropWhile { it != "---" }
-                .drop(1)
-                .joinToString("\n")
-                .trim()
-        }.also { check(it.isNotBlank()) { "The bundled Taiga UI review skill has no instructions." } }
+    val review =
+        bundledInstructions(
+            "taiga-ui-review/SKILL.md",
+        ).substringAfter("\n---\n", missingDelimiterValue = "").trim()
+    check(review.isNotBlank()) { "The bundled Taiga UI review skill has no instructions." }
+    val gate = bundledInstructions("taiga-ui/references/angular-ui-validation.md")
+    "$review\n\n$gate"
 }
+
+private fun bundledInstructions(path: String): String =
+    checkNotNull(TaigaCopyReviewPromptAction::class.java.getResourceAsStream("/agent-skills/$path")) {
+        "Missing bundled Taiga UI instructions: $path"
+    }.bufferedReader().use { it.readText().trim().replace("\r\n", "\n") }
