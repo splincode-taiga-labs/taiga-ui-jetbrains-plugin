@@ -6,10 +6,10 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.event.EditorMouseEvent
 import com.intellij.openapi.editor.event.EditorMouseEventArea
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.ui.components.JBLabel
-import com.intellij.util.ui.UIUtil
 import org.taigaui.designtokens.visiblePopupStub
 import java.awt.Component
 import java.awt.Container
@@ -326,7 +326,7 @@ class EventPluginsHoverPopupControllerTest : BasePlatformTestCase() {
         fieldName: String,
     ): Any? {
         repeat(500) {
-            UIUtil.dispatchAllInvocationEvents()
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
             readPrivateField(target, fieldName)?.let { return it }
             Thread.sleep(10)
         }
@@ -340,7 +340,7 @@ class EventPluginsHoverPopupControllerTest : BasePlatformTestCase() {
         expectedNull: Boolean,
     ): Any? {
         repeat(300) {
-            UIUtil.dispatchAllInvocationEvents()
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
             val value = readPrivateField(target, fieldName)
             val matched = if (expectedNull) value == null else value != null
 
