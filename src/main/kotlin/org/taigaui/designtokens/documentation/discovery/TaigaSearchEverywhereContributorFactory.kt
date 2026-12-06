@@ -2,9 +2,8 @@
 
 package org.taigaui.designtokens.documentation.discovery
 
-import com.intellij.ide.actions.searcheverywhere.FoundItemDescriptor
+import com.intellij.ide.actions.searcheverywhere.SearchEverywhereContributor
 import com.intellij.ide.actions.searcheverywhere.SearchEverywhereContributorFactory
-import com.intellij.ide.actions.searcheverywhere.WeightedSearchEverywhereContributor
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.util.ProgressIndicatorUtils
@@ -25,7 +24,7 @@ import javax.swing.ListCellRenderer
 internal class TaigaSearchEverywhereContributorFactory : SearchEverywhereContributorFactory<TaigaApiEntry> {
     override fun isAvailable(project: Project?): Boolean = project != null
 
-    override fun createContributor(initEvent: AnActionEvent): WeightedSearchEverywhereContributor<TaigaApiEntry> {
+    override fun createContributor(initEvent: AnActionEvent): SearchEverywhereContributor<TaigaApiEntry> {
         val project = requireNotNull(initEvent.project)
 
         return TaigaSearchEverywhereContributor(project, taigaApiSource(project))
@@ -36,7 +35,7 @@ internal class TaigaSearchEverywhereContributorFactory : SearchEverywhereContrib
 private class TaigaSearchEverywhereContributor(
     project: Project,
     source: Path?,
-) : WeightedSearchEverywhereContributor<TaigaApiEntry> {
+) : SearchEverywhereContributor<TaigaApiEntry> {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val catalog = scope.future { source?.let { loadTaigaApiCatalog(project, it) } }
 
@@ -52,10 +51,10 @@ private class TaigaSearchEverywhereContributor(
 
     override fun isShownInSeparateTab(): Boolean = true
 
-    override fun fetchWeightedElements(
+    override fun fetchElements(
         pattern: String,
         progressIndicator: ProgressIndicator,
-        consumer: Processor<in FoundItemDescriptor<TaigaApiEntry>>,
+        consumer: Processor<in TaigaApiEntry>,
     ) {
         if (pattern.isBlank()) {
             return
@@ -66,7 +65,7 @@ private class TaigaSearchEverywhereContributor(
         for (match in snapshot.search(pattern, progressIndicator::checkCanceled)) {
             progressIndicator.checkCanceled()
 
-            if (!consumer.process(FoundItemDescriptor(match.entry, match.weight))) {
+            if (!consumer.process(match.entry)) {
                 break
             }
         }
