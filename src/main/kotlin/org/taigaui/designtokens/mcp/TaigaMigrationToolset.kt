@@ -4,6 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.mcpserver.project
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -30,6 +33,7 @@ import java.nio.file.Path
 @Suppress("FunctionName", "unused")
 class TaigaMigrationToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription("Preview a new official Taiga UI v4 to v5 migration in the selected Angular or Nx workspace.")
     suspend fun taiga_ui_inspect_migration(
         @McpDescription(MIGRATION_DIRECTORY) directory: String,
@@ -51,6 +55,7 @@ class TaigaMigrationToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Start the official Taiga UI v4 to v5 migration after the user approves in WebStorm. " +
             "May install dependencies and edit workspace files. Inspect first. Returns status and bounded CLI output.",
@@ -72,6 +77,7 @@ class TaigaMigrationToolset : McpToolset {
     }
 
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Read the existing Taiga UI v4 to v5 Nx plan. Returns the workspace, plan path, ordered steps, and plan revision.",
     )
@@ -114,6 +120,7 @@ class TaigaMigrationToolset : McpToolset {
     }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Run the complete saved Nx plan after the user approves it in WebStorm. " +
             "May install dependencies, edit workspace files, and rerun applied steps. " +

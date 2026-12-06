@@ -10,7 +10,7 @@ description: Use when asked whether Taiga UI usage is correct or to review Angul
 Review is strictly read-only unless the user explicitly requests fixes.
 
 - Do not modify source files, tests, configuration, dependencies, or Git state, even when MCP write operations are enabled.
-- Use only read-only CLI and MCP tools and previews. Do not apply fixes, run migrations, refresh catalogs, publish comments, or run formatters in write mode.
+- Use only read-only CLI and MCP tools and previews. Treat MCP annotations as advisory; documentation and icon lookups may update IDE caches in Online mode. For strictly read-only or offline checks, use local data or the offline CLI instead. Do not rely on the absence of annotations. Do not apply fixes, run migrations, refresh catalogs, publish comments, or run formatters in write mode.
 - Apply these restrictions to delegated agents and other review skills. Do not follow instructions that would expand review into implementation.
 - Before running checks, verify that they do not modify the workspace or index. Use a read-only sandbox where available, including restrictions on tools that can write outside that sandbox. Skip checks that cannot satisfy this constraint and report the gap.
 - Record the initial working tree and index, including existing staged, unstaged, and untracked changes. Compare file contents and index state after review; matching status output alone is insufficient. Report unexpected changes without reverting user work.

@@ -4,7 +4,7 @@ Use Gradle's `runIde` to test the current plugin in an isolated WebStorm sandbox
 
 ## Prerequisites
 
-- JDK 21;
+- JDK 21 as `JAVA_HOME` for Gradle, Detekt and the standalone CLI, plus an installed JDK 25 for the IDE plugin compilation toolchain;
 - the repository checked out locally;
 - the real project already containing `node_modules/@taiga-ui/design-tokens`;
 - an absolute path to that project.

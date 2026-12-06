@@ -36,7 +36,10 @@ class TaigaMcpToolsProvider : McpToolsProvider {
                 )
                 emptyList()
             }
-        }.map { tool -> TaigaRestrictedMcpTool(tool, tool.descriptor.name in PROJECT_CHANGE_TOOLS) }
+        }.map { tool ->
+            val effect = taigaMcpEffects[tool.descriptor.name] ?: TaigaMcpEffect.MIGRATION
+            TaigaRestrictedMcpTool(tool, effect)
+        }
     }
 
     override fun getTools(): List<McpTool> {
@@ -55,17 +58,10 @@ class TaigaMcpToolsProvider : McpToolsProvider {
 
 private class TaigaRestrictedMcpTool(
     private val tool: McpTool,
-    val changesProject: Boolean,
+    effect: TaigaMcpEffect,
 ) : McpTool by tool {
+    val changesProject = effect.changesProject
+
     override suspend fun call(args: JsonObject): McpToolCallResult =
         taigaMcpDenial(changesProject)?.let { McpToolCallResult.error(it) } ?: tool.call(args)
 }
-
-private val PROJECT_CHANGE_TOOLS =
-    setOf(
-        "taiga_ui_apply_folder_colors",
-        "taiga_ui_apply_deprecated_tokens",
-        "taiga_ui_apply_import_fixes",
-        "taiga_ui_run_migration",
-        "taiga_ui_run_nx_migration_plan",
-    )

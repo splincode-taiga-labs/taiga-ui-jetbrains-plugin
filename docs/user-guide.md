@@ -92,6 +92,10 @@ with the IDE and plugin versions and the gateway error reference, if available.
 
 ### MCP tool reference
 
+All supported WebStorm versions expose native MCP read-only, destructive and open-world hints for Taiga tools.
+
+Local diagnostics and previews are marked read-only; release lookup may contact GitHub. Documentation and icon lookup can refresh IDE caches in Online mode, so their hints conservatively describe possible cache writes. This is separate from project write access: only Apply and Run tools can change project files, and they still require confirmation. Annotations are advisory, not authorization or an offline guarantee.
+
 | Area                                  | MCP tools                                                                              |
 | ------------------------------------- | -------------------------------------------------------------------------------------- |
 | Project Doctor and releases           | `taiga_ui_inspect_project`, `taiga_ui_check_release`                                   |
@@ -354,16 +358,15 @@ To enable or disable **Taiga xUI Community**, go to **Settings → Plugins → I
 
 ## Compatibility
 
-The plugin supports **WebStorm 2025.3 through 2026.3.x** (IntelliJ Platform builds `253` through `263.*`).
+The plugin supports **WebStorm 2026.2 through 2026.3.x** (IntelliJ Platform builds `262.8665.259` through `263.*`).
 
 CI runs JetBrains Plugin Verifier against:
 
-- **WebStorm 2025.3** — the minimum supported IDE;
-- **WebStorm 2026.1.5** — the earlier supported major version;
-- **WebStorm 2026.2.3** — the previous major version;
+- **WebStorm 2026.2** — the minimum supported IDE;
+- **WebStorm 2026.2.3** — a later patch of the previous major version;
 - **WebStorm 2026.3** — the latest supported major version, including build `WS-263.7307.202`.
 
-The plugin is built against WebStorm 2025.3.6 and targets Java 21 bytecode. Compatibility with new IDE major versions is checked by the JetBrains Plugin Verifier before publication.
+The plugin is built against WebStorm 2026.2 and targets Java 25 bytecode. The standalone CLI still targets Java 21. Compatibility with new IDE major versions is checked by the JetBrains Plugin Verifier before publication.
 
 ## Development
 

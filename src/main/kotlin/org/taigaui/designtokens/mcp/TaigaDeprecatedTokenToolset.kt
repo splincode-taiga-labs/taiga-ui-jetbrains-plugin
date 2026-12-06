@@ -4,6 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
@@ -32,6 +35,7 @@ import java.util.HexFormat
 @Suppress("FunctionName", "unused")
 class TaigaDeprecatedTokenToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Preview explicit replacements for deprecated Taiga UI token references in one stylesheet. Does not change files.",
     )
@@ -58,6 +62,7 @@ class TaigaDeprecatedTokenToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = FALSE)
     @McpDescription(
         "Apply deprecated token replacements after reviewing the exact diff and confirming in WebStorm. Preview first.",
     )

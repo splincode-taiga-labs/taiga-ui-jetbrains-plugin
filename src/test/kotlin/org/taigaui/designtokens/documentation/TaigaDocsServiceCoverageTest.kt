@@ -1,6 +1,5 @@
 package org.taigaui.designtokens.documentation
 
-import com.intellij.ide.actions.searcheverywhere.FoundItemDescriptor
 import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -208,13 +207,13 @@ class TaigaDocsServiceCoverageTest : BasePlatformTestCase() {
 
             val first =
                 withContext(Dispatchers.Default) {
-                    val results = mutableListOf<FoundItemDescriptor<TaigaApiEntry>>()
+                    val results = mutableListOf<TaigaApiEntry>()
 
-                    contributor.fetchWeightedElements("Input", EmptyProgressIndicator()) { result ->
+                    contributor.fetchElements("Input", EmptyProgressIndicator()) { result ->
                         results.add(result)
                         false
                     }
-                    results.single().item
+                    results.single()
                 }
             val entryWithSummary = first.copy(entity = first.entity.copy(description = "Text entry"))
             val renderer =

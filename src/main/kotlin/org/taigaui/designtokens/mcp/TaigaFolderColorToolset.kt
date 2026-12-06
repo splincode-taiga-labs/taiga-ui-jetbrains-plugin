@@ -4,6 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.progress.ProgressIndicator
@@ -26,6 +29,7 @@ import java.util.HexFormat
 @Suppress("FunctionName", "unused")
 class TaigaFolderColorToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Preview which CSS, Less and SCSS files would change in a folder when replacing colors with Taiga UI tokens.",
     )
@@ -43,6 +47,7 @@ class TaigaFolderColorToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = FALSE)
     @McpDescription(
         "Apply the folder color replacements after the user reviews the exact diff and approves it in WebStorm. " +
             "The changes can be undone together in the IDE. Preview first.",

@@ -15,10 +15,10 @@ import com.intellij.openapi.progress.util.ProgressIndicatorBase
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import com.intellij.util.ui.UIUtil
 import org.taigaui.designtokens.resolution.CssLiteralColor
 import java.nio.file.Files
 import java.nio.file.Path
@@ -374,7 +374,7 @@ class ReplaceColorWithTaigaTokenIntentionTest : BasePlatformTestCase() {
         current: () -> T,
     ) {
         repeat(500) {
-            UIUtil.dispatchAllInvocationEvents()
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
             if (current() == expected) return
 

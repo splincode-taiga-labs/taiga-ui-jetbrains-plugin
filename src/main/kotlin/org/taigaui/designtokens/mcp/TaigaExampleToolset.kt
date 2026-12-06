@@ -4,6 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -25,6 +28,7 @@ import org.taigaui.designtokens.imports.verifyTaigaExports
 @Suppress("FunctionName", "unused")
 class TaigaExampleToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = FALSE, destructiveHint = TRUE, openWorldHint = TRUE)
     @McpDescription(
         "Read documented Taiga UI examples for up to ten API names in the selected app. " +
             "Use a source file to check documented exports against installed packages. " +

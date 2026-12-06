@@ -4,6 +4,9 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue.FALSE
+import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.components.service
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -20,6 +23,7 @@ import org.taigaui.designtokens.resolution.CssLiteralColor
 @Suppress("FunctionName", "unused")
 class TaigaTokenToolset : McpToolset {
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Search project and installed Taiga UI design token names. Distinguishes effective tokens, project overrides, and catalog-only names.",
     )
@@ -39,6 +43,7 @@ class TaigaTokenToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Resolve a named Taiga UI token for the selected workspace. Returns the Token Explorer's values, contexts, source declarations and reference chains, including unresolved states.",
     )
@@ -99,6 +104,7 @@ class TaigaTokenToolset : McpToolset {
         }
 
     @McpTool
+    @McpToolHints(readOnlyHint = TRUE, destructiveHint = FALSE, openWorldHint = FALSE)
     @McpDescription(
         "Find exact Taiga UI token matches for a CSS color in an existing stylesheet using the plugin's color quick fix rules. Returns all matches, including ambiguous matches.",
     )
