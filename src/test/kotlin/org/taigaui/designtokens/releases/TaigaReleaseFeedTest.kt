@@ -196,8 +196,14 @@ class TaigaReleaseFeedTest {
 
             mode = TaigaNetworkMode.OFFLINE_ONLY
             val restarted = TaigaReleaseFeed()
-            assertEquals(TaigaReleaseLookup(expected, "fresh"), restarted.lookup(5, fetch, network = network, cache = cache))
-            assertEquals(expected, restarted.lookup(5, fetch, network = network, explicit = true, cache = cache).version)
+            assertEquals(
+                TaigaReleaseLookup(expected, "fresh"),
+                restarted.lookup(5, fetch, network = network, cache = cache),
+            )
+            assertEquals(
+                expected,
+                restarted.lookup(5, fetch, network = network, explicit = true, cache = cache).version,
+            )
             assertNull(restarted.lookup(4, fetch, network = network, cache = cache).version)
             assertEquals(1, calls)
         }

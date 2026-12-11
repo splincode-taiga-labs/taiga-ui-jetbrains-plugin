@@ -46,7 +46,8 @@ internal class TaigaReleaseFeed {
         clock: TimeSource = TimeSource.Monotonic,
         network: TaigaNetworkAccess? = if (fetch == null) taigaNetworkAccess() else null,
         explicit: Boolean = false,
-        cache: TaigaReleaseCache? = if (fetch == null) TaigaReleaseCache(taigaIdeCacheRoot().resolve("releases")) else null,
+        cache: TaigaReleaseCache? =
+            if (fetch == null) TaigaReleaseCache(taigaIdeCacheRoot().resolve("releases")) else null,
     ): TaigaReleaseLookup =
         mutex.withLock {
             if (!cacheLoaded && cache != null) {
