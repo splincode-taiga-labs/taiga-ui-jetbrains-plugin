@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("audit", Path(__file__).with_name("audit-mcp-workspace.py"))
@@ -136,6 +137,40 @@ class WorkspaceAuditTest(unittest.TestCase):
         result = audit.audit(session, self.cases, "4.69.0")
         self.assertEqual(result["tools"]["inspect_migration"]["status"], "FAIL")
         self.assertNotIn("/private/project", str(result))
+
+    def test_explicit_project_path_scopes_all_advertised_calls(self):
+        session = Session({"convert_rem": {"css": "20px"}, "inspect_app": {"findings": [], "partial": False}})
+        descriptors = session.list_tools()
+        for name in ("inspect_project", "inspect_app"):
+            descriptors[audit.PREFIX + name]["inputSchema"]["properties"] = {"projectPath": {"type": "string"}}
+        session.list_tools = lambda: descriptors
+        path = "/test workspace"
+        with patch.object(session, "call", wraps=session.call) as calls:
+            result = audit.audit(session, self.cases, "4.69.0", project_path=path)
+        for name, args in (call.args for call in calls.call_args_list):
+            if name == audit.PREFIX + "convert_rem":
+                self.assertNotIn("projectPath", args)
+            else:
+                self.assertEqual(args["projectPath"], path)
+        self.assertEqual(session.calls.count("inspect_project"), 2)
+        self.assertEqual(result["tools"]["inspect_app"]["status"], "PASS")
+        self.assertNotIn(path, str(result))
+
+    def test_target_project_error_is_not_reported_as_missing_counters(self):
+        session = Session({"convert_rem": {"css": "20px"}})
+        error = audit.McpToolError("taiga_ui_inspect_project", {
+            "content": [{"type": "text", "text": "Unable to determine the target project: /private/workspace"}],
+        })
+        doctor = session.call(audit.PREFIX + "inspect_project", {"source": "app.ts"})
+        for responses, reason in (
+            ([error], "target_project_unresolved"),
+            ([doctor, {"css": "20px"}, error], "final_target_project_unresolved"),
+        ):
+            with self.subTest(reason=reason), patch.object(session, "call", side_effect=responses):
+                result = audit.audit(session, self.cases, "4.69.0")
+                self.assertEqual(result["status"], "failed")
+                self.assertEqual(result["reason"], reason)
+                self.assertNotIn("/private/workspace", str(result))
 
     def test_docs_version_mismatch_is_failure(self):
         result = {"installedVersion": "4.69.0", "documentation": {"available": True, "major": 5}, "matches": [1]}

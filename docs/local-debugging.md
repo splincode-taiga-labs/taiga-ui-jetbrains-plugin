@@ -141,6 +141,13 @@ python3 scripts/run-mcp-sandbox.py '<HTTP Stream URL>' --transport http
 ```
 
 The same flag is supported by the descriptor exporter, standalone smoke runner and Linux offline runner.
+For a directly exposed tool that cannot resolve the target project, add
+`--project-path '<opened IDE project root>'` to `scripts/smoke-mcp.py` or `scripts/audit-mcp-workspace.py`.
+Use the absolute project root as opened by WebStorm, not the app subdirectory or source file.
+The runners forward it only when the direct tool advertises a string `projectPath`. Without the option,
+calls are unchanged. Router-only project selection remains separate. Published smoke/audit results do not
+include the explicit path or raw tool error text; inspect local logs and traces before sharing them.
+
 SSE remains the default. The small test client supports the negotiated 2025 request/response protocol,
 JSON and per-request SSE responses, and optional HTTP session IDs. It does not implement unsolicited server
 requests, asynchronous GET streams, resume, or newer stateless protocol revisions.

@@ -6,7 +6,7 @@ import http.client
 import json
 from pathlib import PurePosixPath
 
-from mcp_client import connect
+from mcp_client import DirectProjectSession, McpToolError, connect
 
 PREFIX = "taiga_ui_"
 COUNTERS = {"documentation", "iconCatalog", "iconPreview", "releases"}
@@ -92,7 +92,7 @@ def verdict(name, result, version):
     return ("PASS", "checked") if checks[name]() else ("FAIL", "unexpected_result")
 
 
-def audit(session, cases, expected_version, exposure="any", assert_no_plugin_requests=False):
+def audit(session, cases, expected_version, exposure="any", assert_no_plugin_requests=False, project_path=None):
     info = session.initialize()
     tools = session.list_tools()
     exposed = {name[len(PREFIX):] for name in tools if name.startswith(PREFIX)}
@@ -118,6 +118,7 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
         report["reason"] = "descriptor_schema_missing"
         return report
 
+    session = DirectProjectSession(session, tools, project_path)
     source = cases["inspect_project"]["source"]
     if "inspect_project" not in exposed:
         report["reason"] = "inspect_project_missing"
@@ -135,6 +136,10 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
             report["reason"] = "installed_version_mismatch"
             return report
         before = read_counters(doctor)
+    except McpToolError as error:
+        report["status"] = "failed"
+        report["reason"] = error.reason
+        return report
     except (ValueError, KeyError, TypeError):
         report["status"] = "failed"
         report["reason"] = "doctor_or_counters_unavailable"
@@ -156,6 +161,8 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
             try:
                 result = session.call(PREFIX + name, args)
                 status, reason = verdict(name, result, version)
+            except McpToolError as error:
+                status, reason = "FAIL", error.reason
             except (ValueError, KeyError, TypeError, AttributeError):
                 status, reason = "FAIL", "tool_error_or_invalid_response"
         report["tools"][name] = {"status": status, "reason": reason}
@@ -172,6 +179,10 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
             report["status"] = "failed"
             report["reason"] = "policy_version_or_counters_changed"
             return report
+    except McpToolError as error:
+        report["status"] = "failed"
+        report["reason"] = "final_" + error.reason
+        return report
     except (ValueError, KeyError, TypeError):
         report["status"] = "failed"
         report["reason"] = "final_doctor_or_counters_unavailable"
@@ -195,6 +206,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("endpoint", help="Local MCP URL from WebStorm")
     parser.add_argument("--transport", choices=["sse", "http"], default="sse")
+    parser.add_argument("--project-path", help="Opened IDE project path for direct calls when advertised")
     parser.add_argument("--source", required=True, type=relative_path, help="TypeScript source with a Taiga binding")
     parser.add_argument("--stylesheet", required=True, type=relative_path)
     parser.add_argument("--directory", required=True, type=relative_path, help="App directory for folder preview")
@@ -212,7 +224,8 @@ def main():
     try:
         with connect(args.endpoint, transport=args.transport) as session:
             cases = probes(args.source, args.stylesheet, args.directory, args.line, args.column, args.migration_directory)
-            result = audit(session, cases, args.expected_version, args.exposure, args.assert_no_plugin_requests)
+            result = audit(session, cases, args.expected_version, args.exposure, args.assert_no_plugin_requests,
+                           args.project_path)
         result["transport"] = args.transport
         print(json.dumps(result, indent=2))
         return {"passed": 0, "failed": 1, "incomplete": 2}[result["status"]]

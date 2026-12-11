@@ -123,7 +123,14 @@ python3 scripts/audit-mcp-workspace.py '<local MCP URL>' \
     --line 10 --column 20 --expected-version 4.69.0
 ```
 
-Use `--transport http` for Streamable HTTP and `--migration-directory .` when the Nx workspace root differs from
+Use `--transport http` for Streamable HTTP. If direct discovery succeeds but the IDE cannot determine the
+target project, pass `--project-path '<opened IDE project root>'` (an absolute path on the IDE host).
+The audit forwards it only to tools advertising a string `projectPath` and keeps source/directory arguments
+project-relative. A target resolution error is reported as `target_project_unresolved` (or
+`final_target_project_unresolved` for the final Doctor check), without copying server error text or the local path.
+Do not publish raw MCP traces or local IDE logs without reviewing them for sensitive paths.
+
+Use `--migration-directory .` when the Nx workspace root differs from
 the app directory. The audit checks all 19 read-only tool types, records unexposed tools,
 and never invokes the five mutation tools. The report contains statuses rather than returned source or migration data.
 Exit 0 means all read-only probes passed; exit 1 means a failed check or protocol error; exit 2 means incomplete.

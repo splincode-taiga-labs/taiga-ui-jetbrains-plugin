@@ -28,6 +28,40 @@ def request_path(address):
     return f"{path}?{address.query}" if address.query else path
 
 
+class McpToolError(ValueError):
+    """Expose a stable diagnostic without copying server messages into reports."""
+
+    def __init__(self, name, result):
+        items = result.get("content") or []
+        self.reason = "tool_error"
+        if any(
+            isinstance(item, dict) and item.get("type") == "text"
+            and isinstance(item.get("text"), str)
+            and "unable to determine the target project" in item["text"].lower()
+            for item in items
+        ):
+            self.reason = "target_project_unresolved"
+        hint = " Unable to determine the target project; check --project-path and the advertised schema." if self.reason == "target_project_unresolved" else ""
+        super().__init__(f"{name} returned a tool error.{hint}")
+
+
+class DirectProjectSession:
+    """Pass an explicit IDE project only to tools that advertise a string projectPath."""
+
+    def __init__(self, session, tools, project_path):
+        self.session = session
+        self.tools = tools
+        self.project_path = project_path
+
+    def call(self, name, arguments):
+        if self.project_path is not None:
+            schema = self.tools.get(name, {}).get("inputSchema") or {}
+            project = (schema.get("properties") or {}).get("projectPath") or {}
+            if project.get("type") == "string":
+                arguments = {**arguments, "projectPath": self.project_path}
+        return self.session.call(name, arguments)
+
+
 class McpSession:
     def __init__(self, events, post_address, timeout=60):
         self.events = events
@@ -95,7 +129,7 @@ class McpSession:
     def call(self, name, arguments):
         result = self.send("tools/call", {"name": name, "arguments": arguments})
         if result.get("isError"):
-            raise ValueError(f"{name} returned a tool error.")
+            raise McpToolError(name, result)
         structured = result.get("structuredContent")
         if not isinstance(structured, dict):
             # Older transports may serialize the structured result as a text content item.
