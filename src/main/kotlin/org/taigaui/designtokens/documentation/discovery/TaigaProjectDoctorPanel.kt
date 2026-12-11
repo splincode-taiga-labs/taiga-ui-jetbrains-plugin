@@ -80,9 +80,10 @@ internal class TaigaProjectDoctorPanel(
     private var releaseJob: Job? = null
     private var releaseUrl: String? = null
     private val checkUpdates = ActionLink("Check for updates") { checkRelease() }
-    private val viewRelease = ActionLink("View release") { releaseUrl?.let { BrowserUtil.browse(it) } }.apply {
-        isVisible = false
-    }
+    private val viewRelease =
+        ActionLink("View release") { releaseUrl?.let { BrowserUtil.browse(it) } }.apply {
+            isVisible = false
+        }
     private var cdnJob: Job? = null
     private val checkCdn = ActionLink("Check CDN") { probeCdn() }
     private val openDocs =

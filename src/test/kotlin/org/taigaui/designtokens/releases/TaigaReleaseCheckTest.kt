@@ -21,7 +21,7 @@ class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
         root.refresh(false, true)
 
         checkRelease(
-            latestFor = { error("Unexpected release lookup") },
+            lookup = { error("Unexpected release lookup") },
             notify = { fail("Unexpected notification") },
         )
     }
@@ -31,14 +31,23 @@ class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
         val majors = mutableListOf<Int>()
 
         checkRelease(
-            latestFor = { major ->
+            lookup = { major ->
                 majors.add(major)
-                null
+                TaigaReleaseLookup(null, "unavailable")
             },
             notify = { fail("Unexpected notification") },
         )
 
         assertEquals(listOf(5), majors)
+    }
+
+    fun testStaleReleaseNeverTriggersANotification() {
+        installTaiga()
+
+        checkRelease(
+            lookup = { TaigaReleaseLookup(requireNotNull(TaigaReleaseVersion.parse("5.35.0")), "stale") },
+            notify = { fail("Stale release must not notify") },
+        )
     }
 
     fun testWorkspaceUpdateIsDeliveredOnlyOnce() {
@@ -53,9 +62,9 @@ class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
             properties.unsetValue(key)
             repeat(2) {
                 checkRelease(
-                    latestFor = { major ->
+                    lookup = { major ->
                         assertEquals(5, major)
-                        available
+                        TaigaReleaseLookup(available, "fresh")
                     },
                     notify = { delivered.add(it) },
                 )
@@ -82,13 +91,13 @@ class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
     }
 
     private fun checkRelease(
-        latestFor: suspend (Int) -> TaigaReleaseVersion?,
+        lookup: suspend (Int) -> TaigaReleaseLookup,
         notify: (Notification) -> Unit,
     ) {
         PlatformTestUtil.waitForFuture(
             AppExecutorUtil.getAppExecutorService().submit(
                 Callable {
-                    runBlocking { project.service<TaigaReleaseNotifications>().checkRelease(latestFor, notify) }
+                    runBlocking { project.service<TaigaReleaseNotifications>().checkRelease(lookup, notify) }
                 },
             ),
         )

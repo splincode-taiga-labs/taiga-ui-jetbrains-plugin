@@ -79,6 +79,7 @@ class TaigaProjectDoctorPanelTest : BasePlatformTestCase() {
             assertFalse(migration.isEnabled)
             assertFalse(openManifest.isEnabled)
             assertFalse(copy.isEnabled)
+            assertFalse(panel.descendants().filterIsInstance<ActionLink>().single { it.text == "Check for updates" }.isEnabled)
         } finally {
             workspace.toFile().deleteRecursively()
         }
@@ -114,6 +115,8 @@ class TaigaProjectDoctorPanelTest : BasePlatformTestCase() {
             assertTrue(labels.any { it.startsWith("Documentation: v5") })
             val docs = panel.descendants().filterIsInstance<ActionLink>().single { it.text == "Open documentation" }
             assertTrue(docs.isVisible)
+            assertTrue(panel.descendants().filterIsInstance<ActionLink>().single { it.text == "Check for updates" }.isEnabled)
+            assertFalse(panel.descendants().filterIsInstance<ActionLink>().single { it.text == "View release" }.isVisible)
 
             panel.packages.selectedIndex = 1
             assertTrue(manifest.isEnabled)

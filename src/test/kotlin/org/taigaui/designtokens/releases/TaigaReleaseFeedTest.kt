@@ -10,6 +10,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.TaigaNetworkMode
+import java.nio.file.Files
+import java.time.Duration
+import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -204,8 +207,8 @@ class TaigaReleaseFeedTest {
         runBlocking {
             val cache = TaigaReleaseCache(temporaryFolder.newFolder("stale-release").toPath())
             val expected = version("4.110.0")
-            val old = java.time.Instant.now().minus(java.time.Duration.ofHours(8))
-            cache.write(mapOf(4 to expected), old)
+            val old = Instant.now().minus(Duration.ofHours(8))
+            assertTrue(cache.write(mapOf(4 to expected), old))
             val feed = TaigaReleaseFeed()
             val network = TaigaNetworkAccess { TaigaNetworkMode.ONLINE }
 
@@ -214,6 +217,21 @@ class TaigaReleaseFeedTest {
                 feed.lookup(4, { emptyMap() }, network = network, cache = cache),
             )
             assertEquals(old, cache.read()?.retrievedAt)
+        }
+
+    @Test
+    fun corruptReleaseCacheIsUnavailableOfflineWithoutFetching() =
+        runBlocking {
+            val root = temporaryFolder.newFolder("invalid-release").toPath()
+            val cache = TaigaReleaseCache(root)
+            Files.writeString(root.resolve("stable-releases.json"), "{not json")
+            val network = TaigaNetworkAccess { TaigaNetworkMode.OFFLINE_ONLY }
+            val feed = TaigaReleaseFeed()
+
+            assertEquals(
+                TaigaReleaseLookup(null, "unavailable"),
+                feed.lookup(4, { error("Offline request") }, network = network, explicit = true, cache = cache),
+            )
         }
 
     private fun version(value: String): TaigaReleaseVersion = requireNotNull(TaigaReleaseVersion.parse(value))
