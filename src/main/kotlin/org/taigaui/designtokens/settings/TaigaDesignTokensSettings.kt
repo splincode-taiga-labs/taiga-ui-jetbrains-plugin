@@ -62,7 +62,7 @@ internal class TaigaDesignTokensSettings :
         }
 
     internal class SettingsState : BaseState() {
-        var networkMode by enum(TaigaNetworkMode.CACHE_FIRST)
+        var networkMode by enum(TaigaNetworkMode.ONLINE)
         var showCompletionPreview by property(true)
         var showHoverPopup by property(true)
         var exposeMcpTools by property(true)

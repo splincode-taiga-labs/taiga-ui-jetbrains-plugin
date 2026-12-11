@@ -171,9 +171,11 @@ diagnostic calls run in the agent's workspace through the existing CLI, MCP, or 
 ## Network policy
 
 **Settings | Tools | Taiga UI** controls the plugin-owned outbound requests for documentation, the T-Bank icon
-catalog and SVG previews, and the GitHub release feed. **Cache first** is the default: background work reads
-local sources and existing caches, and an explicit API documentation reload can request a fresh snapshot.
-**Online** allows automatic requests. **Offline only** also blocks explicit refreshes.
+catalog and SVG previews, and the GitHub release feed. **Online** is the default and allows automatic requests.
+It does not guarantee a fresh response for every lookup: installed, bundled and cached data remain usable.
+In **Cache first**, background work reads local sources and existing caches, and an explicit API documentation
+reload can request a fresh snapshot. **Offline only** also blocks explicit refreshes.
+An explicitly persisted network mode is retained; settings without a saved mode use the new Online default.
 The shared request guard checks the policy at the transport boundary, cancels admitted requests when the mode changes,
 and blocks subsequent mirror attempts while requests are disabled. Release polling subscribes to policy changes and
 runs only in Online mode. Existing successful cache entries remain usable across policy changes.

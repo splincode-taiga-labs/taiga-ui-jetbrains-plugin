@@ -153,7 +153,7 @@ Open **Taiga UI** on the right-hand tool window bar to browse components, direct
 
 When the IDE project contains multiple supported Taiga UI installations, the **API** tab offers a project selector under the search field. Each option shows the installed version and its project path relative to the workspace root. Choose a project to keep browsing its API while editing files elsewhere, or select **Auto (current file)** to follow the editor. Click **Reload** after changing workspace dependencies.
 
-Open the **Taiga UI** tab in Search Everywhere (press **Shift** twice) to search the API for the active file. Search Everywhere and the API tab in Auto use the project root when no file is selected. Taiga UI 4 and 5 documentation is available from built-in snapshots on a fresh offline installation. Choose **Cache first**, **Online**, or **Offline only** in **Settings | Tools | Taiga UI**.
+Open the **Taiga UI** tab in Search Everywhere (press **Shift** twice) to search the API for the active file. Search Everywhere and the API tab in Auto use the project root when no file is selected. Taiga UI 4 and 5 documentation is available from built-in snapshots on a fresh offline installation. Choose **Online** (default), **Cache first**, or **Offline only** in **Settings | Tools | Taiga UI**.
 
 ## Project Doctor
 
@@ -350,7 +350,7 @@ Open **Settings → Tools → Taiga UI** to configure the plugin for all project
 - **Show API cards on hover** opens API cards over Taiga UI components, directives, pipes, and bindings. **Show Taiga UI Card** opens the card on demand.
 - **Expose Taiga UI tools via MCP** controls whether connected clients can use Taiga UI tools.
 - **Allow write operations via MCP** controls applying color replacements, deprecated-token and import fixes, and running migrations. Both MCP checkboxes are enabled by default; changes still require confirmation. Turn off write operations to restrict Taiga UI MCP tools to search, diagnostics, and previews.
-- **Network access** controls the plugin's requests for documentation, CDN icons, and release information. **Cache first** allows manual documentation refreshes. **Online** allows automatic requests. **Offline only** uses installed, bundled, and cached data.
+- **Network access** controls the plugin's requests for documentation, CDN icons, and release information. **Online** is the default and allows automatic requests and release notifications; cached data may still be used. **Cache first** avoids background requests and allows manual documentation refreshes. **Offline only** blocks even explicit plugin network requests. Previously persisted choices are retained. Profiles without a stored network mode, including those that relied on the former Cache first default, now use Online. Select Cache first or Offline only explicitly if you need to avoid automatic requests.
 
 Review requests remain read-only even when write operations are enabled. The [review skill](../skills/taiga-ui-review/SKILL.md) requires read-only tools and checks, but cannot enforce restrictions on the agent's own terminal or other tools. For enforced read-only review, use an agent sandbox and restrict its write-capable tools, including MCP writes.
 
