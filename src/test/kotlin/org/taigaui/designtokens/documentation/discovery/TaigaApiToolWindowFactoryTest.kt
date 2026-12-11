@@ -91,7 +91,9 @@ class TaigaApiToolWindowFactoryTest : BasePlatformTestCase() {
             val open = panel.button("Open Documentation")
 
             await("API categories") { tree.model.getChildCount(tree.model.root) == 2 }
-            assertTrue(panel.descendants().filterIsInstance<JLabel>().any { it.text == "Taiga UI 5.18.0" })
+            val versionLabel = panel.descendants().filterIsInstance<JLabel>().single { it.text == "Taiga UI 5.18.0" }
+            assertTrue(versionLabel.toolTipText.contains("Documentation: DISK_CACHE"))
+            assertTrue(versionLabel.toolTipText.contains("not an exact release snapshot"))
 
             val root = tree.model.root
             val category = tree.model.getChild(root, 0)

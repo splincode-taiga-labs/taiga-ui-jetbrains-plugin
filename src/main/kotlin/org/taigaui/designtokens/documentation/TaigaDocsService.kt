@@ -182,6 +182,7 @@ internal class TaigaDocsService(
 
     private companion object {
         val CONTEXT_MAX_AGE = 30.seconds
-        val PACKAGE_FILES = setOf("package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", ".pnp.cjs", ".pnp.data.json")
+        val PACKAGE_FILES =
+            setOf("package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", ".pnp.cjs", ".pnp.data.json")
     }
 }

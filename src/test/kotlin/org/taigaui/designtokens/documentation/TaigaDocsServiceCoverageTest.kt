@@ -5,6 +5,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
@@ -69,36 +70,59 @@ class TaigaDocsServiceCoverageTest : BasePlatformTestCase() {
     fun testInstalledUpgradeInvalidatesContextWithoutDiscardingMajorCatalog() =
         runBlocking {
             val root = Files.createTempDirectory("taiga-docs-upgrade")
-            val service = project.service<TaigaDocsService>()
+            val docs = project.service<TaigaDocsService>()
             val settings = service<TaigaDesignTokensSettings>()
             val previousMode = settings.networkMode
+            val cache = TaigaDocsCache(taigaIdeCacheRoot().resolve("documentation"))
+            val v4 = requireNotNull(TaigaDocsSources.forMajor(4))
+            val original = cache.read(v4)
 
             try {
                 settings.networkMode = TaigaNetworkMode.OFFLINE_ONLY
+                assertTrue(
+                    cache.write(
+                        v4,
+                        """
+                        # components/Future
+                        - **Package**: CORE
+                        - **Version**: 4.70.0
+                        Introduced in 4.70.0.
+                        """.trimIndent(),
+                    ),
+                )
+                docs.clearMemory()
                 val file = createApp(root, "4.69.0", "kit")
                 val source = file.toNioPath()
                 val manifest = root.resolve("node_modules/@taiga-ui/core/package.json")
-                val first = requireNotNull(service.snapshotFor(source))
+                val installed = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(manifest))
+                val first = requireNotNull(docs.snapshotFor(source))
+                assertNotNull(first.index.findBySectionId("components/future"))
+                assertNull(first.findBySectionId("components/future"))
 
                 Files.writeString(root.resolve("package.json"), """{"dependencies":{"@taiga-ui/core":"4.70.0"}}""")
-                service.invalidatePackageContexts(listOf(root.resolve("package.json")))
-                assertEquals("4.69.0", service.snapshotFor(source)?.projectContext?.version)
+                docs.invalidatePackageContexts(listOf(root.resolve("package.json")))
+                assertEquals("4.69.0", docs.snapshotFor(source)?.projectContext?.version)
 
-                Files.writeString(manifest, """{"name":"@taiga-ui/core","version":"4.70.0"}""")
-                service.invalidatePackageContexts(listOf(manifest))
-                assertNull(service.cachedSnapshotFor(source))
-                val minor = requireNotNull(service.snapshotFor(source))
+                WriteAction.run<RuntimeException> {
+                    installed.setBinaryContent("""{"name":"@taiga-ui/core","version":"4.70.0"}""".toByteArray())
+                }
+                assertNull(docs.cachedSnapshotFor(source))
+                val minor = requireNotNull(docs.snapshotFor(source))
                 assertEquals("4.70.0", minor.projectContext.version)
                 assertSame(first.index, minor.index)
+                assertNotNull(minor.findBySectionId("components/future"))
 
-                Files.writeString(manifest, """{"name":"@taiga-ui/core","version":"5.0.0"}""")
-                service.invalidatePackageContexts(listOf(manifest))
-                val major = requireNotNull(service.snapshotFor(source))
+                WriteAction.run<RuntimeException> {
+                    installed.setBinaryContent("""{"name":"@taiga-ui/core","version":"5.0.0"}""".toByteArray())
+                }
+                assertNull(docs.cachedSnapshotFor(source))
+                val major = requireNotNull(docs.snapshotFor(source))
                 assertEquals("5.0.0", major.projectContext.version)
                 assertEquals(5, major.index.source.majorVersion)
                 assertEquals(4, first.index.source.majorVersion)
             } finally {
-                service.clearMemory()
+                docs.clearMemory()
+                restoreDocs(cache, v4, original)
                 settings.networkMode = previousMode
                 root.toFile().deleteRecursively()
             }
