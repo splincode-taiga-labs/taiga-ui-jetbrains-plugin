@@ -59,15 +59,15 @@ internal class TaigaDocsService(
     }
 
     internal fun invalidatePackageContexts(paths: Collection<Path>) {
-        if (paths.any { path ->
-                path.fileName?.toString() in PACKAGE_FILES ||
-                    path.any { segment -> segment.toString() == "@taiga-ui" } ||
-                    path.fileName?.toString() == "node_modules"
-            }
-        ) {
+        if (paths.any(::isPackageChange)) {
             clearContexts()
         }
     }
+
+    private fun isPackageChange(path: Path): Boolean =
+        path.fileName?.toString() in PACKAGE_FILES ||
+            path.any { segment -> segment.toString() == "@taiga-ui" } ||
+            path.fileName?.toString() == "node_modules"
 
     suspend fun snapshotFor(sourceFile: Path): TaigaDocsSnapshot? {
         val context = detectContext(sourceFile) ?: return null

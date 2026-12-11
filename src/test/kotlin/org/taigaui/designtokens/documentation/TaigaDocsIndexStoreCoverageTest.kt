@@ -4,11 +4,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -19,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.taigaui.designtokens.settings.TaigaNetworkAccess
+import org.taigaui.designtokens.settings.TaigaNetworkMode
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
 import java.time.Duration
@@ -27,8 +31,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import org.taigaui.designtokens.settings.TaigaNetworkAccess
-import org.taigaui.designtokens.settings.TaigaNetworkMode
+import java.util.concurrent.atomic.AtomicReference
 
 class TaigaDocsIndexStoreCoverageTest {
     @get:Rule
@@ -226,7 +229,7 @@ class TaigaDocsIndexStoreCoverageTest {
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val cache = TaigaDocsCache(temporaryFolder.newFolder("lifecycle").toPath())
-            val clock = java.util.concurrent.atomic.AtomicReference(Instant.now())
+            val clock = AtomicReference(Instant.now())
             var mode = TaigaNetworkMode.CACHE_FIRST
             val calls = AtomicInteger()
             val started = CompletableDeferred<Unit>()
@@ -256,9 +259,8 @@ class TaigaDocsIndexStoreCoverageTest {
                 withTimeout(5_000) { started.await() }
                 assertEquals(1, calls.get())
                 release.countDown()
-                // Explicit refresh joins the in-flight attempt if it has not completed yet.
                 withTimeout(5_000) {
-                    while (store.cached(source) !== initial) delay(10)
+                    requireNotNull(scope.coroutineContext[Job]).children.toList().joinAll()
                 }
                 repeat(10) { assertSame(initial, store.indexFor(source)) }
                 assertEquals(1, calls.get())
@@ -271,6 +273,44 @@ class TaigaDocsIndexStoreCoverageTest {
                 }
                 assertEquals(2, calls.get())
                 assertSame(initial, store.cached(source))
+            } finally {
+                release.countDown()
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `missing catalog shares cold refresh and backs off after failure`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val clock = AtomicReference(Instant.now())
+            val calls = AtomicInteger()
+            val started = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            val repository =
+                TaigaDocsRepository(
+                    fetcher = TaigaDocsFetcher {
+                        calls.incrementAndGet()
+                        started.complete(Unit)
+                        assertTrue(release.await(5, TimeUnit.SECONDS))
+                        null
+                    },
+                    cache = TaigaDocsCache(temporaryFolder.newFolder("cold-failure").toPath()),
+                )
+            val store = TaigaDocsIndexStore(scope, repository, clock::get)
+
+            try {
+                val lookup = async { store.indexFor(source) }
+                withTimeout(5_000) { started.await() }
+                val manual = async(start = CoroutineStart.UNDISPATCHED) { store.refresh(source) }
+                release.countDown()
+                assertNull(lookup.await())
+                assertNull(manual.await())
+                repeat(5) { assertNull(store.indexFor(source)) }
+                assertEquals(1, calls.get())
+                clock.updateAndGet { it.plus(Duration.ofMinutes(16)) }
+                assertNull(store.indexFor(source))
+                assertEquals(2, calls.get())
             } finally {
                 release.countDown()
                 scope.cancel()

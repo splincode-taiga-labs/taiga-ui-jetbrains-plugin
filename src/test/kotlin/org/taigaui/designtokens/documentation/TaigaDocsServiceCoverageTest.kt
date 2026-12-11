@@ -23,6 +23,8 @@ import org.taigaui.designtokens.documentation.discovery.TaigaApiEntry
 import org.taigaui.designtokens.documentation.discovery.TaigaSearchEverywhereContributorFactory
 import org.taigaui.designtokens.documentation.discovery.loadTaigaApiCatalog
 import org.taigaui.designtokens.documentation.discovery.taigaApiSource
+import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
+import org.taigaui.designtokens.settings.TaigaNetworkMode
 import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import java.lang.reflect.Proxy
 import java.net.URI
@@ -68,11 +70,11 @@ class TaigaDocsServiceCoverageTest : BasePlatformTestCase() {
         runBlocking {
             val root = Files.createTempDirectory("taiga-docs-upgrade")
             val service = project.service<TaigaDocsService>()
-            val settings = com.intellij.openapi.components.service<org.taigaui.designtokens.settings.TaigaDesignTokensSettings>()
+            val settings = service<TaigaDesignTokensSettings>()
             val previousMode = settings.networkMode
 
             try {
-                settings.networkMode = org.taigaui.designtokens.settings.TaigaNetworkMode.OFFLINE_ONLY
+                settings.networkMode = TaigaNetworkMode.OFFLINE_ONLY
                 val file = createApp(root, "4.69.0", "kit")
                 val source = file.toNioPath()
                 val manifest = root.resolve("node_modules/@taiga-ui/core/package.json")

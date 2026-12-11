@@ -43,6 +43,8 @@ internal class TaigaDocsRepository(
 
     fun allowsAutomaticRefresh(): Boolean = network.allowsRequest()
 
+    fun allowsExplicitRefresh(): Boolean = network.allowsRequest(explicit = true)
+
     fun loadCached(source: TaigaDocsSource): TaigaDocsLoadResult? =
         cache
             .read(source)
@@ -56,7 +58,7 @@ internal class TaigaDocsRepository(
                 TaigaDocsLoadResult(
                     index = index,
                     origin = TaigaDocsLoadOrigin.DISK_CACHE,
-                    refreshRecommended = !cache.isFresh(source, CACHE_FRESHNESS),
+                    refreshRecommended = !cache.isFresh(source, TAIGA_DOCS_FRESHNESS),
                 )
             }
 
@@ -84,7 +86,7 @@ internal class TaigaDocsRepository(
     fun invalidate(source: TaigaDocsSource): Boolean = cache.invalidate(source)
 }
 
-private val CACHE_FRESHNESS: Duration = Duration.ofHours(6)
+internal val TAIGA_DOCS_FRESHNESS: Duration = Duration.ofHours(6)
 
 private class HttpTaigaDocsFetcher : TaigaDocsFetcher {
     private val client =
