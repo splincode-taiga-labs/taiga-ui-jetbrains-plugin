@@ -60,6 +60,22 @@ class McpClientTest(unittest.TestCase):
                 self.assertEqual(caught.exception.reason, reason)
                 self.assertNotIn("/private/workspace", str(caught.exception))
 
+    def test_migration_setup_diagnostics_are_tool_specific(self):
+        for name, message, reason in (
+            ("inspect_migration", "This workspace already has a migrations.json file.",
+             "new_migration_requires_no_saved_plan"),
+            ("inspect_nx_migration_plan", "No existing migrations.json was found in this Nx workspace.",
+             "saved_nx_migration_plan_missing"),
+            ("inspect_nx_migration_plan", "migrations.json does not contain the Taiga UI v4 to v5 migration.",
+             "saved_nx_migration_plan_missing_taiga_step"),
+        ):
+            result = {"content": [{"type": "text", "text": message + " /private/project"}]}
+            with self.subTest(name=name, reason=reason):
+                error = McpToolError("taiga_ui_" + name, result)
+                self.assertEqual(error.reason, reason)
+                self.assertNotIn("/private/project", str(error))
+                self.assertEqual(McpToolError("taiga_ui_inspect_app", result).reason, "tool_error")
+
     def test_direct_project_path_is_optional_and_schema_aware(self):
         session = McpSession(None, None)
         tools = {

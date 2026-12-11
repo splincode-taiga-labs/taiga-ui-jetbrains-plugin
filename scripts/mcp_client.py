@@ -32,15 +32,25 @@ class McpToolError(ValueError):
     """Expose a stable diagnostic without copying server messages into reports."""
 
     def __init__(self, name, result):
-        items = result.get("content") or []
+        messages = [
+            item["text"].lower() for item in (result.get("content") or [])
+            if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)
+        ]
         self.reason = "tool_error"
-        if any(
-            isinstance(item, dict) and item.get("type") == "text"
-            and isinstance(item.get("text"), str)
-            and "unable to determine the target project" in item["text"].lower()
-            for item in items
-        ):
+        if any("unable to determine the target project" in message for message in messages):
             self.reason = "target_project_unresolved"
+        elif name == "taiga_ui_inspect_migration" and any(
+            "this workspace already has a migrations.json file." in message for message in messages
+        ):
+            self.reason = "new_migration_requires_no_saved_plan"
+        elif name == "taiga_ui_inspect_nx_migration_plan" and any(
+            "no existing migrations.json was found in this nx workspace." in message for message in messages
+        ):
+            self.reason = "saved_nx_migration_plan_missing"
+        elif name == "taiga_ui_inspect_nx_migration_plan" and any(
+            "migrations.json does not contain the taiga ui v4 to v5 migration." in message for message in messages
+        ):
+            self.reason = "saved_nx_migration_plan_missing_taiga_step"
         message = f"{name} returned a tool error."
         if self.reason == "target_project_unresolved":
             message += " Unable to determine the target project; check --project-path and the advertised schema."

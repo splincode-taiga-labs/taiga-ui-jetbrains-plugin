@@ -14,8 +14,15 @@ MUTATIONS = {"apply_folder_colors", "apply_deprecated_tokens", "apply_import_fix
              "run_migration", "run_nx_migration_plan"}
 
 
-def probes(source, stylesheet, directory, line, column, migration_directory=None):
+MIGRATION_SETUP_ERRORS = {
+    "inspect_migration": {"new_migration_requires_no_saved_plan"},
+    "inspect_nx_migration_plan": {"saved_nx_migration_plan_missing", "saved_nx_migration_plan_missing_taiga_step"},
+}
+
+
+def probes(source, stylesheet, directory, line, column, migration_directory=None, nx_migration_plan_directory=None):
     migration_directory = migration_directory or directory
+    nx_migration_plan_directory = nx_migration_plan_directory or migration_directory
     return {
         "inspect_project": {"source": source},
         "get_generation_context": {"source": source},
@@ -35,7 +42,7 @@ def probes(source, stylesheet, directory, line, column, migration_directory=None
         "preview_deprecated_tokens": {"source": stylesheet},
         "get_migration_guide": {"source": source},
         "inspect_migration": {"directory": migration_directory},
-        "inspect_nx_migration_plan": {"directory": migration_directory},
+        "inspect_nx_migration_plan": {"directory": nx_migration_plan_directory},
     }
 
 
@@ -163,8 +170,11 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
                 result = session.call(PREFIX + name, args)
                 status, reason = verdict(name, result, version)
             except McpToolError as error:
-                status, reason = "FAIL", (error.reason if error.reason == "target_project_unresolved"
-                                          else "tool_error_or_invalid_response")
+                if error.reason in MIGRATION_SETUP_ERRORS.get(name, set()):
+                    status, reason = "UNAVAILABLE", error.reason
+                else:
+                    status, reason = "FAIL", (error.reason if error.reason == "target_project_unresolved"
+                                              else "tool_error_or_invalid_response")
             except (ValueError, KeyError, TypeError, AttributeError):
                 status, reason = "FAIL", "tool_error_or_invalid_response"
         report["tools"][name] = {"status": status, "reason": reason}
@@ -213,7 +223,10 @@ def main():
     parser.add_argument("--source", required=True, type=relative_path, help="TypeScript source with a Taiga binding")
     parser.add_argument("--stylesheet", required=True, type=relative_path)
     parser.add_argument("--directory", required=True, type=relative_path, help="App directory for folder preview")
-    parser.add_argument("--migration-directory", type=relative_path, help="Workspace root, defaults to --directory")
+    parser.add_argument("--migration-directory", type=relative_path,
+                        help="New migration workspace root; also the saved-plan fallback (defaults to --directory)")
+    parser.add_argument("--nx-migration-plan-directory", type=relative_path,
+                        help="Separate Nx workspace root with a saved Taiga v4 to v5 plan (defaults to --migration-directory or --directory)")
     parser.add_argument("--line", required=True, type=int)
     parser.add_argument("--column", required=True, type=int)
     parser.add_argument("--expected-version", required=True)
@@ -226,7 +239,8 @@ def main():
         parser.error("Use 1-based line and UTF-16 column.")
     try:
         with connect(args.endpoint, transport=args.transport) as session:
-            cases = probes(args.source, args.stylesheet, args.directory, args.line, args.column, args.migration_directory)
+            cases = probes(args.source, args.stylesheet, args.directory, args.line, args.column,
+                           args.migration_directory, args.nx_migration_plan_directory)
             result = audit(session, cases, args.expected_version, args.exposure, args.assert_no_plugin_requests,
                            args.project_path)
         result["transport"] = args.transport
