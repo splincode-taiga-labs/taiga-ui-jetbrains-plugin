@@ -78,16 +78,25 @@ private fun Panel.networkAccess(settings: TaigaDesignTokensSettings) {
     group("Network access") {
         buttonsGroup {
             row {
-                radioButton("Cache first (default)", TaigaNetworkMode.CACHE_FIRST)
-                    .comment("Use local data. Download documentation only when you refresh it manually.")
+                radioButton("Online (default)", TaigaNetworkMode.ONLINE)
+                    .comment(
+                        "Allows automatic documentation downloads and release checks, including notifications. " +
+                            "Cached data may still be used.",
+                    )
             }
             row {
-                radioButton("Online", TaigaNetworkMode.ONLINE)
-                    .comment("Allow automatic requests for documentation, CDN icons, and release information.")
+                radioButton("Cache first", TaigaNetworkMode.CACHE_FIRST)
+                    .comment(
+                        "Uses local data without background requests. " +
+                            "Refresh documentation manually when you need an update.",
+                    )
             }
             row {
                 radioButton("Offline only", TaigaNetworkMode.OFFLINE_ONLY)
-                    .comment("Use installed, bundled, and cached data, even when you refresh documentation.")
+                    .comment(
+                        "Uses installed, bundled, and cached data without plugin network requests. " +
+                            "Suitable for restricted or offline environments.",
+                    )
             }
         }.bind(settings::networkMode)
     }

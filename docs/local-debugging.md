@@ -257,12 +257,17 @@ CI tests the isolation checks and trace parser, not a real isolated WebStorm lau
    the oldest and newest supported IDE builds. Disable the optional **MCP Server** plugin and confirm the Taiga UI
    editor, API browser and Doctor still work.
 
-**Cache first** is the default. It uses local data for automatic operations, including MCP calls. The API tab's
-**Reload** and an explicit card refresh can update the documentation cache. **Online** also enables automatic
-documentation refresh, uncached CDN icons and previews, and GitHub release polling. **Offline only** uses cached or
-bundled data even when the user clicks Reload. Cached release and remote icon data are available within the running IDE
-session when previously fetched. Missing remote-only data appears as unavailable. The network policy governs the plugin's
+**Online** is the default. It allows automatic documentation downloads, uncached CDN icons and previews,
+and GitHub release polling and notifications. It can still serve cached or bundled data. An already loaded
+documentation index does not automatically recheck its age on every lookup; use the API tab's **Reload**
+or an explicit card refresh when necessary. **Cache first** uses local data for automatic operations, including MCP
+calls, and permits explicit documentation refreshes. **Offline only** uses cached or bundled data even when the
+user clicks Reload. Missing remote-only data appears as unavailable. The network policy governs the plugin's
 data access. An AI client may still require an online model connection, and an external documentation link opens in the browser.
+
+For the default and persistence smoke, use a fresh IDE profile without a saved network mode. Confirm that
+Online is selected; apply Cache first or Offline only, reopen Settings, and restart the IDE to verify that the
+chosen mode is retained. A profile relying on the old implicit Cache first default has no persisted mode to retain.
 
 ### Update bundled documentation
 

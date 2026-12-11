@@ -1,5 +1,8 @@
 package org.taigaui.designtokens.settings
 
+import com.intellij.util.xmlb.XmlSerializer
+import org.jdom.Element
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,6 +17,38 @@ class TaigaDesignTokensSettingsTest {
         assertTrue(settings.showApiCardsOnHover)
         assertTrue(settings.exposeMcpTools)
         assertTrue(settings.allowMcpChanges)
+    }
+
+    @Test
+    fun `uses online when no network mode has been saved`() {
+        val settings = TaigaDesignTokensSettings()
+
+        assertEquals(TaigaNetworkMode.ONLINE, settings.networkMode)
+        assertEquals(TaigaNetworkMode.ONLINE, settings.networkAccess.modes.value)
+        assertTrue(settings.networkAccess.allowsRequest())
+
+        val emptyState = XmlSerializer.deserialize(Element("state"), TaigaDesignTokensSettings.SettingsState::class.java)
+        settings.loadState(emptyState)
+
+        assertEquals(TaigaNetworkMode.ONLINE, settings.networkMode)
+        assertTrue(settings.networkAccess.allowsRequest())
+    }
+
+    @Test
+    fun `preserves saved network choices across settings reload`() {
+        for (mode in TaigaNetworkMode.entries) {
+            val settings = TaigaDesignTokensSettings()
+            settings.networkMode = mode
+            val xml = XmlSerializer.serialize(settings.state)
+            val restored = TaigaDesignTokensSettings()
+
+            restored.loadState(XmlSerializer.deserialize(xml, TaigaDesignTokensSettings.SettingsState::class.java))
+
+            assertEquals(mode, restored.networkMode)
+            assertEquals(mode, restored.networkAccess.modes.value)
+            assertEquals(mode == TaigaNetworkMode.ONLINE, restored.networkAccess.allowsRequest())
+            assertEquals(mode != TaigaNetworkMode.OFFLINE_ONLY, restored.networkAccess.allowsRequest(explicit = true))
+        }
     }
 
     @Test
