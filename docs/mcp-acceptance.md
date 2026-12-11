@@ -134,11 +134,27 @@ project-relative. A target resolution error is reported as `target_project_unres
 `final_target_project_unresolved` for the final Doctor check), without copying server error text or the local path.
 Do not publish raw MCP traces or local IDE logs without reviewing them for sensitive paths.
 
-Use `--migration-directory .` when the Nx workspace root differs from
-the app directory. The audit checks all 19 read-only tool types, records unexposed tools,
-and never invokes the five mutation tools. The report contains statuses rather than returned source or migration data.
+Use `--migration-directory` to select the workspace for new migration inspection (defaults to `--directory`).
+Use `--nx-migration-plan-directory` to select a separate workspace for saved Nx plan inspection (defaults to
+`--migration-directory`, then `--directory`, preserving existing invocations).
+
+For a complete Nx audit, prepare two independent workspace roots within the same opened IDE project
+before running the audit:
+
+- `--migration-directory nx/fresh`: local Nx CLI, installed Taiga UI CDK v4, no `migrations.json`.
+- `--nx-migration-plan-directory nx/saved`: local Nx CLI and an existing valid `migrations.json` containing
+  the `@taiga-ui/cdk` `updateToV5` step with a v5 version.
+
+Both paths are project-relative and must resolve to different Nx workspace roots, not merely two folders
+in the same Nx workspace. The audit does not generate, remove, archive or execute migration plans.
+
+The audit checks all 19 read-only tool types, records unexposed tools, and never invokes the five mutation tools.
+The report contains statuses rather than returned source or migration data.
 Exit 0 means all read-only probes passed; exit 1 means a failed check or protocol error; exit 2 means incomplete.
-A missing saved Nx plan or uncached icon/release data can prevent a complete pass.
+Known migration setup errors are reported as `UNAVAILABLE` with
+`new_migration_requires_no_saved_plan`, `saved_nx_migration_plan_missing` or
+`saved_nx_migration_plan_missing_taiga_step`. Other tool errors remain failures. Missing setup never counts as PASS.
+Uncached icon/release data can also prevent a complete pass.
 Use `--exposure full` to require all 24 descriptors, or `--exposure read-only` to require exactly the
 19 read-only descriptors and reject visible mutation tools. Both modes also require input schemas and reject
 unexpected Taiga descriptors before invoking any tool. The default `--exposure any` permits partial discovery.
