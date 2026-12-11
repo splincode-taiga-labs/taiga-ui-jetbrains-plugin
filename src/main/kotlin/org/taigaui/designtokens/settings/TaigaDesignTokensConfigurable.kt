@@ -80,8 +80,8 @@ private fun Panel.networkAccess(settings: TaigaDesignTokensSettings) {
             row {
                 radioButton("Online (default)", TaigaNetworkMode.ONLINE)
                     .comment(
-                        "Allows automatic documentation and icon downloads, release checks, and update notifications. " +
-                            "Cached data may still be used.",
+                        "Allows automatic documentation and icon downloads, " +
+                            "release checks, and update notifications. Cached data may still be used.",
                     )
             }
             row {
