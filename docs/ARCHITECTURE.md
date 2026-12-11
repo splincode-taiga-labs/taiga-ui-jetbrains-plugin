@@ -389,228 +389,176 @@ The explicit loading/unavailable status popup captures a disposable host-documen
 
 Refresh captures its original target marker before launching resolution, then reads the marker position and document generation inside the committed smart-mode background read action. Typing while indexing/loading therefore produces a fresh snapshot of that target. Publishing still rechecks the captured document/API context and request identity. Native completion uses Angular's installed directive metadata from the completion symbol's PSI contexts, including pointer-based lookup items without a linked PSI element and offline API; ordinary types and pipes retain the existing PSI fallback.
 
-The bounded action-context stamp check acquire…6020 tokens truncated…from built-in snapshots on a fresh offline installation. Choose **Cache first**, **Online**, or **Offline only** in **Settings | Tools | Taiga UI**.
+The bounded action-context stamp check acquires a read lock for its PSI/document state access. This also applies to callbacks queued with Swing `invokeLater`, which do not inherit an IntelliJ read/write-intent lock. The check performs no discovery, parsing or filesystem scanning.
 
-## Project Doctor
+## CSS unit helpers
 
-Open **Taiga UI → Doctor** to see installed packages and their versions for the active file. The tab flags differences
-within the Taiga UI release family and shows independently versioned packages in the same list. In a monorepo, open a
-file from the application you want to check. Select a package and click **Open package.json** to inspect its installed
-manifest. Click **Reload** after installing or updating dependencies.
+CSS unit helpers are intentionally stateless editor features. They do not participate in token discovery, project graphs, caches, or package resolution.
 
-The Doctor tab also shows which installed packages provide design tokens, the configured icon source, and the
-documentation cache status for the active Taiga UI version. Open the corresponding documentation directly from the tab.
+The `rem` inlay feature:
 
-Click **Analyze App** to run the Taiga UI inspections for the active application. WebStorm groups wrong-package imports,
-unknown or deprecated design tokens, and invalid event modifiers in its inspection results. Select a finding to jump to
-the source and use the existing quick fix when one is available.
+- runs for standalone CSS, Less, and SCSS files and for stylesheet PSI injected into JavaScript/TypeScript hosts such as Angular component `styles` template literals;
+- uses one CSS-language registration for CSS dialects, avoiding duplicate hints in Less/SCSS where those languages inherit from CSS;
+- maps injected stylesheet offsets back to the host editor before placing inlays;
+- recognizes literal `rem` dimensions in stylesheet source text;
+- converts literals with the fixed browser-default assumption `1rem = 16px`;
+- ignores matching text inside comments and strings;
+- groups multiple `rem` values from the same declaration line into one hint;
+- renders through IntelliJ's declarative inlay-hints API after the declaration semicolon, using text-without-background presentation and without changing file contents.
 
-To upgrade from Taiga UI 4, right-click a workspace folder in the Project view and select **Taiga UI → Run v4 to v5 Migration**.
-Confirm the workspace directory to run the official Angular CLI or Nx migration. Follow the output in the **Run** window.
-The workspace must have Taiga UI CDK 4 and its local CLI installed.
+Future local unit conversions should stay in this subsystem unless they require project-specific configuration or discovery.
 
-If Nx has already generated a plan, use **Taiga UI → Run Existing Nx Migration Plan** to review and run
-`migrations.json` for the workspace. Nx runs the entire file. Steps that already ran may run again.
+## Icon subsystem
 
-With WebStorm's MCP Server enabled, a connected agent can inspect the saved plan and run it after you confirm in the
-IDE. The [MCP tools](#mcp-tools-for-coding-agents) also expose project diagnostics, API lookup, tokens, and icons.
+Icon completion and icon hover share one catalog service and one SVG renderer.
 
-With Taiga UI 5 installed, click **Analyze v4 to v5 Migration** to review the remaining findings. The results
-include migration TODOs, remaining `@taiga-ui/legacy` imports, deprecated design tokens, and wrong-package imports.
-Select a finding to open the source. The guide is available in the Doctor tab and in the migration inspection descriptions.
+Public and proprietary catalogs are mutually exclusive. The CDN is only a proprietary fallback when local `tds-icons` is unavailable.
 
-Click **Copy Report** in the Doctor tab to copy a Markdown summary of installed packages, version mismatches, and source
-status. It contains no local file paths, so it can be shared in an issue or team chat.
+```mermaid
+flowchart LR
+    Editor["JS / TS / HTML / Angular"]
+    Completion["Icon completion"]
+    Hover["Icon hover"]
+    Catalog["Icon catalog service"]
 
-## Taiga UI release notifications
+    Public["@taiga-ui/icons"]
+    Proprietary["@taiga-ui/tds-icons"]
+    Cdn["T-Bank CDN"]
 
-WebStorm's **Notifications** tool window shows when a newer stable release is available for the Taiga UI major version
-used by your active workspace. Select **View release on GitHub** to see the release notes. Manage these entries under
-**Settings → Appearance & Behavior → Notifications → Taiga UI Releases**.
+    Renderer["SVG renderer"]
+    Preview["64×64 HiDPI preview"]
 
-## TypeScript imports
+    Editor --> Completion
+    Editor --> Hover
 
-When a named import uses the wrong Taiga UI package, press **Alt+Enter** on the highlighted symbol to move it to the package that exports it. Suggestions use the packages installed for the current file and are available when exactly one package exports the symbol.
+    Completion --> Catalog
+    Hover --> Catalog
 
-## Design tokens
+    Catalog -->|"public project"| Public
+    Catalog -->|"proprietary + local"| Proprietary
+    Catalog -->|"proprietary fallback"| Cdn
 
-### Token Explorer
-
-Open **Taiga UI → Tokens** and search by token name. Select a result to see its resolved values, color previews,
-project overrides, and reference chains. Use the source icon beside a value to open its declaration, or **Copy var()**
-to copy a CSS reference. The list follows the active file's Taiga UI scope and marks names that are only known to the
-catalog. Use **Reload** after editing styles or installing packages while staying in the same file.
-
-### Replace a color with a token
-
-Put the caret on a standalone hex, `rgb()`, or `rgba()` value in CSS, Less, or SCSS and press **Alt+Enter**. Choose
-**Replace with var(…)** or select a token from the list when several share the color. The action uses the active
-project's token values and offers matches that resolve to the same color across Taiga UI themes and platforms.
-Internal `--tui-const-*` tokens are excluded from suggestions.
-
-Right-click a folder in the **Project** tree and choose **Taiga UI → Replace Colors with Taiga UI Tokens** to process
-CSS, Less, and SCSS files in that folder and its subfolders. Select a file in the preview to inspect its diff and click
-**Apply Changes** to update the stylesheets. A single exact match replaces the color. When several tokens match, the
-preview shows a CSS comment with the options beside the original color. **Cancel** discards the preview. Undo reverts
-all edits from the run together.
-
-### Completion
-
-Inside CSS, Less, and SCSS `var(...)` expressions, typing `--tui-` opens WebStorm's native completion with design-token names from installed Taiga UI packages and project styles.
-
-```css
-.button {
-    color: var(--tui-text-primary);
-}
+    Catalog --> Renderer
+    Renderer --> Preview
 ```
 
-The selected completion item shows a side preview with the effective value, platform/theme variants, and a color swatch when applicable. Deprecated tokens remain discoverable but are visually marked as deprecated.
+Current source precedence is part of the product contract:
 
-### Hover preview
+1. public project → installed `@taiga-ui/icons`;
+2. proprietary project with installed `@taiga-ui/tds-icons` → local proprietary icons;
+3. proprietary project without local `tds-icons` → T-Bank CDN fallback.
 
-Hovering a complete Taiga UI token reference shows its resolved values and sources.
+For proprietary CDN requests, the plugin tries `cdn.tbank.ru` first, then `cdn.tbank-online.com`, then `cdn.t-bank-app.ru`. This order applies to both `data.json` catalog loading and individual SVG previews. Unavailable, unsuccessful, or invalid catalog responses and unreadable SVGs trigger the next CDN; unrelated remote URLs are never rewritten. Local icons and public-project resolution are unchanged.
 
-The popup can display:
+The icon subsystem is independent from the token-resolution graph.
 
-- effective desktop/mobile and light/dark values;
-- color previews;
-- project overrides and installed-package values;
-- reference chains for tokens that use other `var(...)` values;
-- deprecation details and an explicit replacement when the installed token source provides one;
-- navigation to the source declaration.
+### Visual icon browser
 
-### Unknown-token inspection
+The Tools → Taiga UI: Browse Icons action opens a project-aware Swing dialog. It resolves the current editor file (or the project root), then consumes an immutable `IconCatalog` snapshot through `IconCompletionService.catalogFor()`. The browser does not scan icon directories or fetch CDN data itself: it reuses the completion cache, freshness/invalidation rules, and public/proprietary precedence.
 
-Unknown `--tui-*` references are highlighted in CSS, Less, and SCSS.
+Cold catalog loads notify the dialog through a weak refresh callback; package discovery and loading happen on an IO dispatcher. The dialog renders only the visible grid cells, with a small parallelism limit, using the shared `IconSvgPreviewRenderer` implementation; remote SVG access and SVG conversion stay off EDT. Render jobs are canceled when the viewport, search, or dialog lifetime changes. Copy and editor insert actions operate only on selected names from the active catalog.
 
-```css
-.demo {
-    color: var(--tui-text-primry);
-}
+## TypeScript import inspection
+
+The local TypeScript inspection checks named imports from Taiga UI package root entry points. It discovers visible package roots in the editor file's ancestor `node_modules` directories, keeping the nearest installation of each package. It delegates module and symbol resolution to WebStorm, including package exports and declaration re-exports. An alternative must resolve inside the expected installed package. Inspections with multiple viable alternatives or without a reliable resolution stay silent.
+
+Resolution runs during the IDE's inspection pass. The quick fix edits the import through the IDE's quick-fix write command and verifies that the source and package-resolution context still match the inspected snapshot before writing.
+
+## Background loading and caching
+
+Completion and inspection must not perform expensive discovery on the UI path.
+
+Token and icon services follow the same cold-cache pattern: return an already usable snapshot when possible, warm missing data in the background, and restart the editor feature only if its context is still valid.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Feature as Editor feature
+    participant Cache as Cached project service
+    participant Background as Background worker
+    participant Sources as Data sources
+    participant Lookup as WebStorm lookup / daemon
+
+    User->>Feature: Request completion or inspection
+    Feature->>Cache: Request current snapshot
+
+    alt Snapshot is ready
+        Cache-->>Feature: Current data
+    else Cache is cold or invalidated
+        Cache-->>Feature: Last usable data or empty result
+        Cache->>Background: Warm in background
+        Background->>Sources: Scan / build graph / fetch if needed
+        Sources-->>Background: Fresh data
+        Background->>Cache: Publish fresh snapshot
+        Cache->>Feature: Restart if editor context still matches
+    end
+
+    Feature->>Lookup: Update native editor UI
+    Lookup-->>User: Suggestions or fresh highlighting
 ```
 
-When a safe match exists, the plugin offers a `Replace with ...` quick fix. Ambiguous or distant names remain warnings without an unsafe automatic replacement.
+### Cache and threading rules
 
-### Deprecated-token inspection
+- Cache monitors protect cache bookkeeping only.
+- Expensive graph construction, filesystem scanning, PSI extraction, network requests, SVG loading, and rendering stay outside synchronized sections.
+- Cold completion warming and selected-item resolution run off the UI thread.
+- Token completion may reuse a stale-but-valid name snapshot while a refresh is in progress.
+- Unknown-token inspection requires a fresh strict snapshot before reporting warnings.
+- Rebuilds are lazy after invalidation.
+- Concurrent cache misses for the same logical source should be coalesced rather than performing duplicate work.
 
-When an installed or project token declaration is explicitly documented with `@deprecated`, usages are marked as deprecated in CSS, Less, and SCSS. If the metadata names exactly one replacement `--tui-*` token, the plugin offers a `Replace with ...` quick fix.
+### Performance diagnostics
 
-Replacement names are read from the token source metadata for the installed project version; the plugin does not infer migration targets by fuzzy matching. A project-defined override suppresses package deprecation for the same token name unless the local declaration is itself explicitly deprecated.
+Performance diagnostics are an opt-in, telemetry-free cross-cutting helper. They are disabled by default and do not change cache, resolution, or icon-source behavior.
 
-### Project overrides
+When the `taiga.design.tokens.performanceDiagnostics` JVM system property is enabled, the plugin records call counts and elapsed time for package scanning, project graph building, PSI extraction, index composition, value resolution, and icon catalog loading. Measurements stay in process and are also written to the IDE log for before/after comparisons.
 
-Token completion and value previews include reachable project CSS/Less/SCSS declarations in addition to installed Taiga UI packages.
+The diagnostics package contains no token or icon domain state. Token, PSI, project, and icon code may report measurements to it without introducing dependencies between the token and icon subsystems.
 
-Project overrides are shown separately from package values so it is clear which value is effectively applied.
-
-## CSS units
-
-### `rem` to `px` inlay hints
-
-CSS, Less, and SCSS declarations with literal `rem` values show their pixel equivalents as unobtrusive editor hints using the browser default root size of `16px`. The same hints are shown for CSS injected into Angular component `styles` template literals.
-
-```css
-gap: 1rem;             16px
-min-width: 21rem;      336px
-```
-
-Angular template style bindings with numeric `rem` literals show the same conversion next to the binding value:
-
-```html
-<tui-icon [style.font-size.rem]="1" />
-<!-- editor hint: 16px -->
-<tui-icon [style.border-width.rem]="0.25" />
-<!-- editor hint: 4px -->
-```
-
-Dynamic expressions such as `[style.width.rem]="size"` are not evaluated. Multiple `rem` values on the same stylesheet declaration are shown in source order. Inlay hints are visual editor decorations and do not modify the source file.
-
-## Icons
-
-### `@tui.*` completion
-
-Inside JavaScript, TypeScript, HTML, and Angular templates, typing `@tui.` opens native completion with icon names available to the current project.
-
-```ts
-const arrow = '@tui.a-arrow-down';
-const flag = '@tui.flags.ab';
-```
-
-```html
-<button iconStart="@tui.fancy.medium.info-circle">Save</button>
-<button [iconStart]="'@tui.fancy.medium.info-circle'">Save</button>
-```
-
-Nested icon directories become dot-separated names. For example:
+## Package boundaries
 
 ```text
-@taiga-ui/icons/src/flags/ab.svg
-→ @tui.flags.ab
+org.taigaui.designtokens
+├── diagnostics    opt-in telemetry-free performance measurements shared by independent subsystems
+├── index          immutable declaration/index contracts
+├── packageinfo    installed package discovery and style scanning
+├── resolution     var() parsing, candidate selection, recursive resolution, and grouping
+├── psi            IntelliJ CSS/SCSS/Less PSI adapter
+├── project        package/project graph orchestration, caches, invalidation, and resolution entry point
+├── completion     token completion, strict inspection names, native lookup integration, and selected-item preview
+├── units          stateless CSS unit parsing, conversion, injected-style mapping, and declarative inlay presentation
+├── icons          @tui.* completion, local/remote catalogs, SVG preview rendering, and icon hover
+├── imports        TypeScript package inspection and PSI import quick fix
+└── documentation  token-reference scanning, hover controller, Swing model, and Swing popup
 ```
 
-### Public and proprietary icons
+Dependencies point inward:
 
-For public projects, icon names come from the installed `@taiga-ui/icons` package.
+- `completion` consumes the project-level token service;
+- `documentation` contains both the independent Taiga docs enrichment pipeline and token-hover UI that consumes the token service;
+- `project` orchestrates `packageinfo`, `index`, `resolution`, and `psi`;
+- `resolution` depends on immutable contracts from `index`;
+- `psi` adapts IntelliJ Platform syntax trees into index declarations;
+- `units` stays independent from project-data services and contains only local editor transformations;
+- `icons` does not depend on the token-resolution graph;
+- `diagnostics` contains no domain state and can be used by independent subsystems without coupling them together.
 
-When `@taiga-ui/proprietary` is installed, the plugin uses proprietary icons instead:
+## Architectural rules
 
-1. installed `@taiga-ui/tds-icons` when available;
-2. otherwise the T-Bank design-token icon catalog as a fallback.
+When extending the plugin:
 
-Successful CDN catalogs are cached on disk in the IDE system directory, outside the project.
-In **Online**, icon lookup refreshes an expired catalog after 15 minutes; a failed refresh retains the last valid snapshot.
-**Cache first** and **Offline only** can search a previously cached catalog without fetching it.
-Use **Refresh catalog** in the icon browser to populate or update the cache explicitly in Cache first or Online.
-Offline only blocks remote refresh.
-Project Doctor reports the CDN disk cache's freshness, icon count and retrieval timestamp without probing the network.
-The cache contains catalog metadata, not downloaded SVG previews.
+- keep token, icon, and remote documentation domain models separate;
+- keep installed package metadata authoritative over remote documentation for API availability and source-changing actions;
+- prefer immutable indexes/snapshots at service boundaries;
+- keep IntelliJ UI integration at the outer layer;
+- keep stateless local editor transformations out of project-data services;
+- keep expensive work off EDT;
+- preserve the distinction between broad token-name discovery and strict effective-value resolution;
+- prefer precise invalidation over global refreshes;
+- do not introduce a generic abstraction unless at least two concrete subsystems clearly benefit from it;
+- preserve current resolution semantics and icon source precedence unless a product change explicitly requires otherwise.
 
-### Icon preview
+## Related documents
 
-Selecting an `@tui.*` completion item shows its SVG preview beside the completion list.
-
-Hovering a complete icon reference shows the same preview after a short delay. The preview is HiDPI-aware and remains sharp on Retina displays.
-
-## Project-aware discovery
-
-Tokens and icons come from the nearest installed packages and reachable project styles. Apps in a monorepo can use different Taiga UI versions without changing plugin settings.
-
-## Settings
-
-Open **Settings → Tools → Taiga UI** to configure the plugin for all projects in the IDE.
-
-![Taiga UI settings in WebStorm, including design token previews, API cards, network access, and MCP controls](../demo/public/screens/plugin-settings.webp)
-
-- **Show completion preview** displays resolved values and color swatches beside the selected design-token suggestion.
-- **Show hover popup** displays a token's values and sources when you hover over a `var(--tui-…)` reference.
-- **Show API cards on hover** opens API cards over Taiga UI components, directives, pipes, and bindings. **Show Taiga UI Card** opens the card on demand.
-- **Expose Taiga UI tools via MCP** controls whether connected clients can use Taiga UI tools.
-- **Allow write operations via MCP** controls applying color replacements, deprecated-token and import fixes, and running migrations. Both MCP checkboxes are enabled by default; changes still require confirmation. Turn off write operations to restrict Taiga UI MCP tools to search, diagnostics, and previews.
-- **Network access** controls the plugin's requests for documentation, CDN icons, and release information. **Cache first** allows manual documentation refreshes. **Online** allows automatic requests. **Offline only** uses installed, bundled, and cached data.
-
-Review requests remain read-only even when write operations are enabled. The [review skill](../skills/taiga-ui-review/SKILL.md) requires read-only tools and checks, but cannot enforce restrictions on the agent's own terminal or other tools. For enforced read-only review, use an agent sandbox and restrict its write-capable tools, including MCP writes.
-
-MCP access changes take effect for new calls after **Apply**. JetBrains MCP caches its tool list, so restart the IDE and reconnect the client if it still shows an old list.
-
-To enable or disable **Taiga xUI Community**, go to **Settings → Plugins → Installed**. The **Open Plugins settings** link opens the Plugins page. Use **Open MCP Server settings** to manage AI client connections and, where available, use **Exposed Tools** to manage individual Taiga UI tools.
-
-## Compatibility
-
-The plugin supports **WebStorm 2026.2 through 2026.3.x** (IntelliJ Platform builds `262.8665.259` through `263.*`).
-
-CI runs JetBrains Plugin Verifier against:
-
-- **WebStorm 2026.2** — the minimum supported IDE;
-- **WebStorm 2026.2.3** — a later patch of the previous major version;
-- **WebStorm 2026.3** — the latest supported major version, including build `WS-263.7307.202`.
-
-The plugin is built against WebStorm 2026.2 and targets Java 25 bytecode. The standalone CLI still targets Java 21. Compatibility with new IDE major versions is checked by the JetBrains Plugin Verifier before publication.
-
-## Development
-
-[Architecture](ARCHITECTURE.md) · [Roadmap](roadmap.md) · [Local debugging](local-debugging.md) · [Releasing](releasing.md)
-
-## Developer intelligence settings
-
-Open **Settings → Tools → Taiga UI → Documentation cache** to view or reload the active app's API catalog.
-**Export Agent Skills** provides the portable skills for manual installation. See [CLI and skill setup](agent-integration.md#install-agent-skills).
+- [`roadmap.md`](roadmap.md) — implementation roadmap and remaining production work;
+- [`local-debugging.md`](local-debugging.md) — local sandbox, debugger, logs, and real-project testing.
