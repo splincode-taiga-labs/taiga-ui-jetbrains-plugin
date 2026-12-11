@@ -14,6 +14,7 @@ internal data class TaigaWorkspaceApp(
     val directory: String,
     val version: String,
     val major: Int,
+    val packageScopeIdentity: String,
 )
 
 internal data class TaigaWorkspaceReport(
@@ -28,6 +29,7 @@ internal data class TaigaWorkspaceReport(
 internal fun inspectTaigaWorkspace(
     source: Path,
     projectRoot: Path? = null,
+    checkCancelled: () -> Unit = {},
 ): TaigaWorkspaceReport {
     val path = source.toAbsolutePath().normalize()
     val folder = path.takeIf(Files::isDirectory) ?: path.parent ?: return TaigaWorkspaceReport(path, emptyList(), false)
@@ -36,16 +38,17 @@ internal fun inspectTaigaWorkspace(
             ?: generateSequence(folder, Path::getParent).firstOrNull(::isWorkspaceRoot)
             ?: folder
     val detector = TaigaUiVersionDetector()
-    val finder = TaigaAppFinder(root)
+    val finder = TaigaAppFinder(root, checkCancelled)
     finder.readAngularProjects()
     Files.walkFileTree(root, emptySet(), 6, finder)
 
     val apps =
         finder.directories
             .mapNotNull { candidate ->
+                checkCancelled()
                 detector.detect(candidate)?.let { context ->
                     val directory = root.relativize(candidate).joinToString("/").ifEmpty { "." }
-                    TaigaWorkspaceApp(directory, context.version, context.majorVersion)
+                    TaigaWorkspaceApp(directory, context.version, context.majorVersion, context.packageScopeIdentity)
                 }
             }.sortedBy(TaigaWorkspaceApp::directory)
     return TaigaWorkspaceReport(root, apps, finder.partial)
@@ -56,6 +59,7 @@ private fun isWorkspaceRoot(path: Path): Boolean =
 
 private class TaigaAppFinder(
     private val root: Path,
+    private val checkCancelled: () -> Unit,
 ) : SimpleFileVisitor<Path>() {
     val directories = linkedSetOf<Path>()
     var partial = false
@@ -83,8 +87,9 @@ private class TaigaAppFinder(
     override fun preVisitDirectory(
         dir: Path,
         attrs: BasicFileAttributes,
-    ): FileVisitResult =
-        when {
+    ): FileVisitResult {
+        checkCancelled()
+        return when {
             dir != root && isExcluded(dir) -> FileVisitResult.SKIP_SUBTREE
             ++visitedDirectories > 2_000 || directories.size >= 200 -> {
                 partial = true
@@ -92,6 +97,7 @@ private class TaigaAppFinder(
             }
             else -> FileVisitResult.CONTINUE
         }
+    }
 
     override fun visitFile(
         file: Path,
