@@ -41,8 +41,10 @@ class McpToolError(ValueError):
             for item in items
         ):
             self.reason = "target_project_unresolved"
-        hint = " Unable to determine the target project; check --project-path and the advertised schema." if self.reason == "target_project_unresolved" else ""
-        super().__init__(f"{name} returned a tool error.{hint}")
+        message = f"{name} returned a tool error."
+        if self.reason == "target_project_unresolved":
+            message += " Unable to determine the target project; check --project-path and the advertised schema."
+        super().__init__(message)
 
 
 class DirectProjectSession:
@@ -55,9 +57,11 @@ class DirectProjectSession:
 
     def call(self, name, arguments):
         if self.project_path is not None:
-            schema = self.tools.get(name, {}).get("inputSchema") or {}
-            project = (schema.get("properties") or {}).get("projectPath") or {}
-            if project.get("type") == "string":
+            schema = self.tools.get(name, {}).get("inputSchema")
+            properties = schema.get("properties") if isinstance(schema, dict) else None
+            project = properties.get("projectPath") if isinstance(properties, dict) else None
+            kind = project.get("type") if isinstance(project, dict) else None
+            if kind == "string" or (isinstance(kind, list) and "string" in kind):
                 arguments = {**arguments, "projectPath": self.project_path}
         return self.session.call(name, arguments)
 

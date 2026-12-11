@@ -64,9 +64,11 @@ class McpClientTest(unittest.TestCase):
         session = McpSession(None, None)
         tools = {
             "scoped": {"inputSchema": {"properties": {"projectPath": {"type": "string"}}}},
+            "nullable": {"inputSchema": {"properties": {"projectPath": {"type": ["string", "null"]}}}},
             "unscoped": {"inputSchema": {"properties": {"rem": {"type": "string"}}}},
             "unknown": {},
             "wrong_type": {"inputSchema": {"properties": {"projectPath": {"type": "integer"}}}},
+            "malformed": {"inputSchema": {"properties": {"projectPath": True}}},
         }
         args = {"source": "app.ts"}
         for path in (None, "/test workspace"):
@@ -74,7 +76,7 @@ class McpClientTest(unittest.TestCase):
                 with self.subTest(path=path, name=name):
                     with patch.object(session, "call") as call:
                         DirectProjectSession(session, tools, path).call(name, args)
-                        expected = {**args, "projectPath": path} if path and name == "scoped" else args
+                        expected = {**args, "projectPath": path} if path and name in {"scoped", "nullable"} else args
                         call.assert_called_once_with(name, expected)
         self.assertEqual(args, {"source": "app.ts"})
 

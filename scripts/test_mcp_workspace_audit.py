@@ -1,7 +1,7 @@
 import importlib.util
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("audit", Path(__file__).with_name("audit-mcp-workspace.py"))
 audit = importlib.util.module_from_spec(spec)
@@ -161,10 +161,15 @@ class WorkspaceAuditTest(unittest.TestCase):
         error = audit.McpToolError("taiga_ui_inspect_project", {
             "content": [{"type": "text", "text": "Unable to determine the target project: /private/workspace"}],
         })
+        other_error = audit.McpToolError("taiga_ui_inspect_project", {
+            "content": [{"type": "text", "text": "Other error in /private/workspace"}],
+        })
         doctor = session.call(audit.PREFIX + "inspect_project", {"source": "app.ts"})
         for responses, reason in (
             ([error], "target_project_unresolved"),
             ([doctor, {"css": "20px"}, error], "final_target_project_unresolved"),
+            ([other_error], "doctor_or_counters_unavailable"),
+            ([doctor, {"css": "20px"}, other_error], "final_doctor_or_counters_unavailable"),
         ):
             with self.subTest(reason=reason), patch.object(session, "call", side_effect=responses):
                 result = audit.audit(session, self.cases, "4.69.0")

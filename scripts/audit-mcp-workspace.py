@@ -138,7 +138,8 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
         before = read_counters(doctor)
     except McpToolError as error:
         report["status"] = "failed"
-        report["reason"] = error.reason
+        report["reason"] = (error.reason if error.reason == "target_project_unresolved"
+                            else "doctor_or_counters_unavailable")
         return report
     except (ValueError, KeyError, TypeError):
         report["status"] = "failed"
@@ -162,7 +163,8 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
                 result = session.call(PREFIX + name, args)
                 status, reason = verdict(name, result, version)
             except McpToolError as error:
-                status, reason = "FAIL", error.reason
+                status, reason = "FAIL", (error.reason if error.reason == "target_project_unresolved"
+                                          else "tool_error_or_invalid_response")
             except (ValueError, KeyError, TypeError, AttributeError):
                 status, reason = "FAIL", "tool_error_or_invalid_response"
         report["tools"][name] = {"status": status, "reason": reason}
@@ -181,7 +183,8 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
             return report
     except McpToolError as error:
         report["status"] = "failed"
-        report["reason"] = "final_" + error.reason
+        report["reason"] = ("final_target_project_unresolved" if error.reason == "target_project_unresolved"
+                            else "final_doctor_or_counters_unavailable")
         return report
     except (ValueError, KeyError, TypeError):
         report["status"] = "failed"
