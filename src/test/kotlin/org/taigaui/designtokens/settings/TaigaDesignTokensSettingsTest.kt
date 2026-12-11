@@ -27,7 +27,8 @@ class TaigaDesignTokensSettingsTest {
         assertEquals(TaigaNetworkMode.ONLINE, settings.networkAccess.modes.value)
         assertTrue(settings.networkAccess.allowsRequest())
 
-        val emptyState = XmlSerializer.deserialize(Element("state"), TaigaDesignTokensSettings.SettingsState::class.java)
+        val emptyState =
+            XmlSerializer.deserialize(Element("state"), TaigaDesignTokensSettings.SettingsState::class.java)
         settings.loadState(emptyState)
 
         assertEquals(TaigaNetworkMode.ONLINE, settings.networkMode)

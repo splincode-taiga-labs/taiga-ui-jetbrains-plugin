@@ -262,8 +262,9 @@ and GitHub release polling and notifications. It can still serve cached or bundl
 documentation index does not automatically recheck its age on every lookup; use the API tab's **Reload**
 or an explicit card refresh when necessary. **Cache first** uses local data for automatic operations, including MCP
 calls, and permits explicit documentation refreshes. **Offline only** uses cached or bundled data even when the
-user clicks Reload. Missing remote-only data appears as unavailable. The network policy governs the plugin's
-data access. An AI client may still require an online model connection, and an external documentation link opens in the browser.
+user clicks Reload. Cached release and remote icon data are available within the running IDE session when previously
+fetched. Missing remote-only data appears as unavailable. The network policy governs the plugin's data access.
+An AI client may still require an online model connection, and an external documentation link opens in the browser.
 
 For the default and persistence smoke, use a fresh IDE profile without a saved network mode. Confirm that
 Online is selected; apply Cache first or Offline only, reopen Settings, and restart the IDE to verify that the

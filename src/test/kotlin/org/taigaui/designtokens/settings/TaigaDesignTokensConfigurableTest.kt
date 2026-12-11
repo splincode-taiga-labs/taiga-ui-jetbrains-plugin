@@ -98,11 +98,13 @@ class TaigaDesignTokensConfigurableTest : BasePlatformTestCase() {
         val offline = requireNotNull(choices["Offline only"])
 
         assertTrue(online.isSelected)
-        for ((mode, choice) in listOf(
-            TaigaNetworkMode.CACHE_FIRST to cacheFirst,
-            TaigaNetworkMode.OFFLINE_ONLY to offline,
-            TaigaNetworkMode.ONLINE to online,
-        )) {
+        val selections =
+            listOf(
+                TaigaNetworkMode.CACHE_FIRST to cacheFirst,
+                TaigaNetworkMode.OFFLINE_ONLY to offline,
+                TaigaNetworkMode.ONLINE to online,
+            )
+        for ((mode, choice) in selections) {
             val previous = settings.networkMode
             choice.doClick()
             assertEquals(previous, settings.networkMode)
@@ -143,13 +145,15 @@ class TaigaDesignTokensConfigurableTest : BasePlatformTestCase() {
                     ?.replace(Regex("\\s+"), " ")
                     ?.trim()
             }
-        for (expected in listOf(
-            "Allows automatic documentation downloads and release checks, including notifications. " +
-                "Cached data may still be used.",
-            "Uses local data without background requests. Refresh documentation manually when you need an update.",
-            "Uses installed, bundled, and cached data without plugin network requests. " +
-                "Suitable for restricted or offline environments.",
-        )) {
+        val expectedHelp =
+            listOf(
+                "Allows automatic documentation and icon downloads, release checks, and update notifications. " +
+                    "Cached data may still be used.",
+                "Uses local data without background requests. Refresh documentation manually when you need an update.",
+                "Uses installed, bundled, and cached data without plugin network requests. " +
+                    "Suitable for restricted or offline environments.",
+            )
+        for (expected in expectedHelp) {
             assertTrue("Missing network help text: $expected", helpText.any { expected in it })
         }
     }
