@@ -102,7 +102,7 @@ internal class TaigaDocsService(
         val index =
             TaigaDocsSources
                 .forMajor(context.majorVersion)
-                ?.let(indexStore::cachedForLookup)
+                ?.let { indexStore.cached(it, refreshIfNeeded = true) }
                 ?: return null
 
         return TaigaDocsSnapshot(context, index)
@@ -119,7 +119,7 @@ internal class TaigaDocsService(
     }
 
     fun cachedIndexFor(majorVersion: Int): TaigaDocsIndex? =
-        TaigaDocsSources.forMajor(majorVersion)?.let(indexStore::cached)
+        TaigaDocsSources.forMajor(majorVersion)?.let { indexStore.cached(it) }
 
     fun cacheStatusFor(source: TaigaDocsSource): TaigaDocsCacheStatus =
         when {

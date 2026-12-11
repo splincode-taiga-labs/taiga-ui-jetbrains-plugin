@@ -20,15 +20,18 @@ internal class TaigaDocsIndexStore(
     private val pendingRefreshes = mutableMapOf<TaigaDocsSource, Deferred<TaigaDocsIndex?>>()
     private val lastRefreshAttempts = mutableMapOf<TaigaDocsSource, Instant>()
 
-    fun cached(source: TaigaDocsSource): TaigaDocsIndex? = synchronized(lock) { snapshots[source] }
-
-    fun cachedForLookup(source: TaigaDocsSource): TaigaDocsIndex? =
-        cached(source)?.also { index -> scheduleRefresh(source, index) }
+    fun cached(
+        source: TaigaDocsSource,
+        refreshIfNeeded: Boolean = false,
+    ): TaigaDocsIndex? =
+        synchronized(lock) { snapshots[source] }?.also { index ->
+            if (refreshIfNeeded) scheduleRefresh(source, index)
+        }
 
     suspend fun indexFor(source: TaigaDocsSource): TaigaDocsIndex? {
-        cachedForLookup(source)?.let { return it }
+        cached(source, refreshIfNeeded = true)?.let { return it }
 
-        return initialLoad(source).await() ?: cachedForLookup(source)
+        return initialLoad(source).await() ?: cached(source, refreshIfNeeded = true)
     }
 
     suspend fun refresh(source: TaigaDocsSource): TaigaDocsIndex? =
