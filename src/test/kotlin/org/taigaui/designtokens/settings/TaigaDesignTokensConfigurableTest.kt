@@ -5,6 +5,8 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import java.awt.Component
 import java.awt.Container
 import javax.swing.JCheckBox
+import javax.swing.JEditorPane
+import javax.swing.JLabel
 import javax.swing.JRadioButton
 
 class TaigaDesignTokensConfigurableTest : BasePlatformTestCase() {
@@ -88,27 +90,72 @@ class TaigaDesignTokensConfigurableTest : BasePlatformTestCase() {
     }
 
     fun testNetworkChoicesApplyAndReset() {
-        settings.networkMode = TaigaNetworkMode.CACHE_FIRST
+        settings.networkMode = TaigaDesignTokensSettings.SettingsState().networkMode
         val panel = TaigaDesignTokensConfigurable().createPanel()
         val choices = panel.descendants().filterIsInstance<JRadioButton>().associateBy(JRadioButton::getText)
-        val cacheFirst = requireNotNull(choices["Cache first (default)"])
-        val online = requireNotNull(choices["Online"])
+        val online = requireNotNull(choices["Online (default)"])
+        val cacheFirst = requireNotNull(choices["Cache first"])
         val offline = requireNotNull(choices["Offline only"])
 
-        assertTrue(cacheFirst.isSelected)
-        offline.doClick()
-        assertEquals(TaigaNetworkMode.CACHE_FIRST, settings.networkMode)
-        panel.apply()
+        assertTrue(online.isSelected)
+        val selections =
+            listOf(
+                TaigaNetworkMode.CACHE_FIRST to cacheFirst,
+                TaigaNetworkMode.OFFLINE_ONLY to offline,
+                TaigaNetworkMode.ONLINE to online,
+            )
+        for ((mode, choice) in selections) {
+            val previous = settings.networkMode
+            choice.doClick()
+            assertEquals(previous, settings.networkMode)
+            panel.apply()
 
-        assertEquals(TaigaNetworkMode.OFFLINE_ONLY, settings.networkMode)
-        assertFalse(cacheFirst.isSelected)
-        assertTrue(offline.isSelected)
+            assertEquals(mode, settings.networkMode)
+            assertTrue(choice.isSelected)
+            assertEquals(1, choices.values.count { it.isSelected })
 
-        settings.networkMode = TaigaNetworkMode.ONLINE
+            val reopened = TaigaDesignTokensConfigurable().createPanel()
+            val selected = reopened.descendants().filterIsInstance<JRadioButton>().single { it.isSelected }
+            assertEquals(choice.text, selected.text)
+        }
+
+        settings.networkMode = TaigaNetworkMode.OFFLINE_ONLY
         panel.reset()
 
-        assertTrue(online.isSelected)
-        assertFalse(offline.isSelected)
+        assertTrue(offline.isSelected)
+        assertFalse(online.isSelected)
+        assertFalse(cacheFirst.isSelected)
+    }
+
+    fun testNetworkChoicesShowBenefitsAndLimitations() {
+        val panel = TaigaDesignTokensConfigurable().createPanel()
+        val components = panel.descendants()
+        assertEquals(
+            listOf("Online (default)", "Cache first", "Offline only"),
+            components.filterIsInstance<JRadioButton>().map(JRadioButton::getText),
+        )
+
+        val helpText =
+            components.mapNotNull { component ->
+                when (component) {
+                    is JLabel -> component.text
+                    is JEditorPane -> component.document.getText(0, component.document.length)
+                    else -> null
+                }?.replace(Regex("<[^>]+>"), " ")
+                    ?.replace(Regex("\\s+"), " ")
+                    ?.trim()
+            }
+        val expectedHelp =
+            listOf(
+                "Allows automatic documentation and icon downloads, release checks, and update notifications. " +
+                    "Cached data may still be used.",
+                "Uses local data without background requests. Refresh documentation manually when you need an update.",
+                "Uses installed, bundled, and cached data without plugin network requests. " +
+                    "Suitable for restricted or offline environments.",
+            )
+        for (expected in expectedHelp) {
+            assertTrue("Missing network help text: $expected", helpText.any { expected in it })
+        }
     }
 
     private fun Container.descendants(): List<Component> =
