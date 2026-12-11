@@ -159,6 +159,10 @@ The Python tests exercise a local protocol fixture; verify actual IDE compatibil
 
 On IDE builds that offer **Router-only** in **Settings | AI | MCP Server | Exposed Tools**, enable the Taiga tools
 and mark them router-only rather than disabling them. Keep the JetBrains `execute_tool` router exposed.
+For external smoke clients (SSE or Streamable HTTP), set **Enable router-only mode for** to **All agents**
+under **Exposed Tools** and apply the settings. With **ACP agents only** (the observed default on WebStorm 2026.3.1),
+external clients can still discover the Taiga tools directly even when each is marked Router-only.
+Reconnect the external client and check discovery before running the smoke. Restore the previous scope after testing.
 The [WebStorm MCP guide](https://www.jetbrains.com/help/webstorm/mcp-server.html#universal-tools) documents
 the router's `command` and `projectPath` arguments.
 
