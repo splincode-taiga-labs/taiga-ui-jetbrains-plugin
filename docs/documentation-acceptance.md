@@ -107,3 +107,9 @@ Record IDE build, macOS version, keymap, theme and scale for each pass. Follow t
 - [ ] Repeat in light/dark themes at 100%, 125% and 200%; inspect long types/descriptions/examples and each screen edge.
 
 Manual execution is pending. Headless CI previews and recorded focus/geometry assertions cannot substitute for a real macOS/WebStorm session.
+
+## Documentation lifecycle without restarting the IDE
+
+Change the application dependency declaration first (the installed version must remain unchanged), then install the new packages. Check Project Doctor and a new MCP API lookup in the same IDE process. For a same-major upgrade, the installed context changes without discarding the shared major catalog; a v4-to-v5 upgrade selects the v5 catalog. Check the API browser version and documentation provenance tooltip. Reopen or Reload an already displayed catalog when necessary.
+
+The index is shared across IDE projects. Online lookups return the current index immediately and schedule at most one refresh per major when stale (six hours) or bundled. A failed automatic refresh keeps the previous index and is retried on a subsequent lookup no sooner than fifteen minutes. Cache first permits only explicit Reload; Offline only never dispatches a documentation request. Dependency VFS changes invalidate installed contexts, not catalogs; a short local context lifetime covers changes that the IDE file watcher misses. Verify request counters, major isolation, unchanged installed version before installation, and fallback on malformed or unreachable documentation. Exact minor-version documentation is not available from the major-based upstream URLs.

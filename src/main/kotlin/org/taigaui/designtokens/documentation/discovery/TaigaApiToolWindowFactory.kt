@@ -187,12 +187,23 @@ private class TaigaApiToolWindowPanel(
         filterJob?.cancel()
         catalog = null
         versionLabel.text = ""
+        versionLabel.toolTipText = null
         render(emptyList(), "Loading Taiga UI documentation…")
 
         loadJob =
             scope.launch {
                 catalog = path?.let { loadTaigaApiCatalog(project, it, refresh) }
                 versionLabel.text = catalog?.let { "Taiga UI ${it.version}" }.orEmpty()
+                versionLabel.toolTipText =
+                    catalog?.index?.provenance?.let { provenance ->
+                        val date = provenance.retrievedAt?.toString() ?: provenance.bundledDate?.toString()
+                        listOfNotNull(
+                            "Documentation: ${provenance.origin}",
+                            date,
+                            provenance.sourceRevision,
+                            "Catalog is major-version documentation, not an exact release snapshot.",
+                        ).joinToString(" | ")
+                    }
 
                 if (catalog == null) {
                     render(emptyList(), "Taiga UI documentation is unavailable for this project.")

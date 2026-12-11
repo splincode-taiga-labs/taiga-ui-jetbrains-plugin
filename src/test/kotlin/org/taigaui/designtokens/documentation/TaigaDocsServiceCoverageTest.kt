@@ -64,6 +64,44 @@ class TaigaDocsServiceCoverageTest : BasePlatformTestCase() {
             }
         }
 
+    fun testInstalledUpgradeInvalidatesContextWithoutDiscardingMajorCatalog() =
+        runBlocking {
+            val root = Files.createTempDirectory("taiga-docs-upgrade")
+            val service = project.service<TaigaDocsService>()
+            val settings = com.intellij.openapi.components.service<org.taigaui.designtokens.settings.TaigaDesignTokensSettings>()
+            val previousMode = settings.networkMode
+
+            try {
+                settings.networkMode = org.taigaui.designtokens.settings.TaigaNetworkMode.OFFLINE_ONLY
+                val file = createApp(root, "4.69.0", "kit")
+                val source = file.toNioPath()
+                val manifest = root.resolve("node_modules/@taiga-ui/core/package.json")
+                val first = requireNotNull(service.snapshotFor(source))
+
+                Files.writeString(root.resolve("package.json"), """{"dependencies":{"@taiga-ui/core":"4.70.0"}}""")
+                service.invalidatePackageContexts(listOf(root.resolve("package.json")))
+                assertEquals("4.69.0", service.snapshotFor(source)?.projectContext?.version)
+
+                Files.writeString(manifest, """{"name":"@taiga-ui/core","version":"4.70.0"}""")
+                service.invalidatePackageContexts(listOf(manifest))
+                assertNull(service.cachedSnapshotFor(source))
+                val minor = requireNotNull(service.snapshotFor(source))
+                assertEquals("4.70.0", minor.projectContext.version)
+                assertSame(first.index, minor.index)
+
+                Files.writeString(manifest, """{"name":"@taiga-ui/core","version":"5.0.0"}""")
+                service.invalidatePackageContexts(listOf(manifest))
+                val major = requireNotNull(service.snapshotFor(source))
+                assertEquals("5.0.0", major.projectContext.version)
+                assertEquals(5, major.index.source.majorVersion)
+                assertEquals(4, first.index.source.majorVersion)
+            } finally {
+                service.clearMemory()
+                settings.networkMode = previousMode
+                root.toFile().deleteRecursively()
+            }
+        }
+
     fun testSearchEverywhereShowsDedicatedTabAndHandlesMissingDocumentation() =
         runBlocking {
             val factory = TaigaSearchEverywhereContributorFactory()

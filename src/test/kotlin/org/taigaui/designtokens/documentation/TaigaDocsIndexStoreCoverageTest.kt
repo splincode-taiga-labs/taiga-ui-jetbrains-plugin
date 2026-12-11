@@ -21,10 +21,14 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import org.taigaui.designtokens.settings.TaigaNetworkAccess
+import org.taigaui.designtokens.settings.TaigaNetworkMode
 
 class TaigaDocsIndexStoreCoverageTest {
     @get:Rule
@@ -216,6 +220,62 @@ class TaigaDocsIndexStoreCoverageTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `loaded index refreshes on demand in online mode and coalesces retries`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val cache = TaigaDocsCache(temporaryFolder.newFolder("lifecycle").toPath())
+            val clock = java.util.concurrent.atomic.AtomicReference(Instant.now())
+            var mode = TaigaNetworkMode.CACHE_FIRST
+            val calls = AtomicInteger()
+            val started = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            cache.write(source, docs("Cached"))
+            val repository =
+                TaigaDocsRepository(
+                    fetcher = TaigaDocsFetcher {
+                        calls.incrementAndGet()
+                        started.complete(Unit)
+                        assertTrue(release.await(5, TimeUnit.SECONDS))
+                        null
+                    },
+                    cache = cache,
+                    network = TaigaNetworkAccess { mode },
+                )
+            val store = TaigaDocsIndexStore(scope, repository, clock::get)
+
+            try {
+                val initial = requireNotNull(store.indexFor(source))
+                clock.updateAndGet { it.plus(Duration.ofHours(7)) }
+                assertSame(initial, store.indexFor(source))
+                assertEquals(0, calls.get())
+
+                mode = TaigaNetworkMode.ONLINE
+                repeat(10) { assertSame(initial, store.indexFor(source)) }
+                withTimeout(5_000) { started.await() }
+                assertEquals(1, calls.get())
+                release.countDown()
+                // Explicit refresh joins the in-flight attempt if it has not completed yet.
+                withTimeout(5_000) {
+                    while (store.cached(source) !== initial) delay(10)
+                }
+                repeat(10) { assertSame(initial, store.indexFor(source)) }
+                assertEquals(1, calls.get())
+                clock.updateAndGet { it.plus(Duration.ofMinutes(16)) }
+                withTimeout(5_000) {
+                    while (calls.get() < 2) {
+                        store.indexFor(source)
+                        delay(10)
+                    }
+                }
+                assertEquals(2, calls.get())
+                assertSame(initial, store.cached(source))
+            } finally {
+                release.countDown()
+                scope.cancel()
+            }
+        }
 
     private fun docs(description: String): String =
         listOf(
