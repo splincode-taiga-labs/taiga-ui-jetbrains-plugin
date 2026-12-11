@@ -47,23 +47,26 @@ class McpToolError(ValueError):
         super().__init__(message)
 
 
-class DirectProjectSession:
+def project_arguments(tools, name, arguments, project_path):
     """Pass an explicit IDE project only to tools that advertise a string projectPath."""
+    if project_path is not None:
+        schema = tools.get(name, {}).get("inputSchema")
+        properties = schema.get("properties") if isinstance(schema, dict) else None
+        project = properties.get("projectPath") if isinstance(properties, dict) else None
+        kind = project.get("type") if isinstance(project, dict) else None
+        if kind == "string" or (isinstance(kind, list) and "string" in kind):
+            return {**arguments, "projectPath": project_path}
+    return arguments
 
+
+class DirectProjectSession:
     def __init__(self, session, tools, project_path):
         self.session = session
         self.tools = tools
         self.project_path = project_path
 
     def call(self, name, arguments):
-        if self.project_path is not None:
-            schema = self.tools.get(name, {}).get("inputSchema")
-            properties = schema.get("properties") if isinstance(schema, dict) else None
-            project = properties.get("projectPath") if isinstance(properties, dict) else None
-            kind = project.get("type") if isinstance(project, dict) else None
-            if kind == "string" or (isinstance(kind, list) and "string" in kind):
-                arguments = {**arguments, "projectPath": self.project_path}
-        return self.session.call(name, arguments)
+        return self.session.call(name, project_arguments(self.tools, name, arguments, self.project_path))
 
 
 class McpSession:

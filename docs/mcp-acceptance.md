@@ -63,6 +63,10 @@ results within the same dependency context. For a known API, use a targeted exam
 For discovery by section ID, compare the existing compact search option at the same query and limit.
 
 For a connected run, use `scripts/benchmark-intelligence.py` with the same app path and MCP source.
+If IDE project selection is ambiguous, add `--project-path '<opened IDE project root>'` separately from
+`--project` (the CLI app directory). Keep `--source` relative to the opened IDE project.
+The benchmark includes the forwarded `projectPath` in its compact serialized request byte and token
+estimates, but does not print the request or the path. Measurements exclude the JSON-RPC envelope.
 It records descriptor and schema sizes, the cost of one discovery, generation-context bytes per field,
 full and compact search response sizes, and the known-API vs discovery workflow. It measures serialized payloads
 and tool round trips, independently of model generation. To measure exact repeat lookups in a harness session,
