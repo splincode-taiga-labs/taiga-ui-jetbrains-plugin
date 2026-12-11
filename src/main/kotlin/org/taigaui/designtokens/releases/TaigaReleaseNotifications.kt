@@ -80,7 +80,9 @@ internal class TaigaReleaseNotifications(
     }
 
     internal suspend fun checkRelease(
-        latestFor: suspend (Int) -> TaigaReleaseVersion? = { service<TaigaReleaseFeed>().latestFor(it) },
+        latestFor: suspend (Int) -> TaigaReleaseVersion? = {
+            service<TaigaReleaseFeed>().lookup(it).takeIf { result -> result.freshness == "fresh" }?.version
+        },
         notify: (Notification) -> Unit = { it.notify(project) },
     ) {
         val source = withContext(Dispatchers.EDT) { selectedSource() }

@@ -79,7 +79,7 @@ private fun Panel.networkAccess(settings: TaigaDesignTokensSettings) {
         buttonsGroup {
             row {
                 radioButton("Cache first (default)", TaigaNetworkMode.CACHE_FIRST)
-                    .comment("Use local data. Download documentation only when you refresh it manually.")
+                    .comment("Use local data. Download documentation and check releases only on explicit request.")
             }
             row {
                 radioButton("Online", TaigaNetworkMode.ONLINE)

@@ -395,3 +395,9 @@ node_modules/@taiga-ui/design-tokens/package.json
 ```
 
 For monorepos, open and test a source file under the workspace whose nearest `node_modules` contains the expected package version. Different physical package roots receive separate cached indexes; npm or pnpm aliases pointing to the same real package reuse one index.
+
+### Release information and notifications
+
+Project Doctor's **Check for updates** reads the latest stable release in the installed major. In **Cache first** the explicit action may contact GitHub; **Offline only** reads persisted release data and never sends requests. **Online** also checks in the background. The last successful release snapshot is shared across projects and stored on disk; failed requests do not renew its timestamp. The Doctor displays freshness and a release link, not an automatic package upgrade. MCP `taiga_ui_check_release` keeps its existing cache-only behavior in Cache first and Offline only.
+
+In Online mode, fresh newer releases can produce an IDE balloon in the **Taiga UI Releases** notification group. Notification preferences remain configurable in the IDE. Deduplication is per project and major. Stale data never triggers an automatic notification. A different major or prerelease does not count as a same-major update. No general announcement feed is introduced.

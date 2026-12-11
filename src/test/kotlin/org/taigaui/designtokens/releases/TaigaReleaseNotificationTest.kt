@@ -8,10 +8,10 @@ import com.intellij.openapi.components.service
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 
 class TaigaReleaseNotificationTest : BasePlatformTestCase() {
-    fun testReleaseGroupLogsToTheNotificationsToolWindowWithoutABalloon() {
+    fun testReleaseGroupShowsABalloonAndLogsToTheNotificationsToolWindow() {
         val group = NotificationGroupManager.getInstance().getNotificationGroup("Taiga UI Releases")
 
-        assertEquals(NotificationDisplayType.NONE, group.displayType)
+        assertEquals(NotificationDisplayType.BALLOON, group.displayType)
         assertTrue(group.isLogByDefault)
     }
 

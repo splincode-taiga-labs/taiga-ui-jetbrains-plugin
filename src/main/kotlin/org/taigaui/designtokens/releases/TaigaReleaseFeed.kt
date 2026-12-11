@@ -10,20 +10,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
+import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import org.taigaui.designtokens.settings.taigaNetworkAccess
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlin.time.toKotlinDuration
 
 @Service(Service.Level.APP)
 internal class TaigaReleaseFeed {
     private val mutex = Mutex()
     private var checkedAt: TimeMark? = null
+    private var cacheLoaded = false
 
     @Volatile
     private var snapshot = ReleaseSnapshot(emptyMap(), null)
@@ -39,23 +45,39 @@ internal class TaigaReleaseFeed {
         fetch: (() -> Map<Int, TaigaReleaseVersion>)? = null,
         clock: TimeSource = TimeSource.Monotonic,
         network: TaigaNetworkAccess? = if (fetch == null) taigaNetworkAccess() else null,
-    ): TaigaReleaseLookup {
-        if (network?.allowsRequest() == false) return snapshot.lookup(major)
+        explicit: Boolean = false,
+        cache: TaigaReleaseCache? = if (fetch == null) TaigaReleaseCache(taigaIdeCacheRoot().resolve("releases")) else null,
+    ): TaigaReleaseLookup =
+        mutex.withLock {
+            if (!cacheLoaded && cache != null) {
+                val restored = withContext(Dispatchers.IO) { cache.read() }
+                cacheLoaded = true
+                if (restored != null && snapshot.releases.isEmpty()) {
+                    val age = Duration.between(restored.retrievedAt, Instant.now()).toKotlinDuration()
+                    val retrieved = clock.markNow() - age
+                    snapshot = ReleaseSnapshot(restored.releases, retrieved)
+                    checkedAt = retrieved
+                }
+            }
 
-        return mutex.withLock {
+            if (network?.allowsRequest(explicit) == false) return@withLock snapshot.lookup(major)
+
             val interval = if (snapshot.releases.isEmpty()) 15.minutes else RELEASE_CHECK_INTERVAL
 
             if (checkedAt?.elapsedNow()?.let { it < interval } != true) {
                 val updated =
                     runInterruptible(Dispatchers.IO) {
                         val load = fetch ?: { fetchStableReleases() }
-                        if (network == null) load() else network.request { load() }
+                        if (network == null) load() else network.request(explicit) { load() }
                     }
 
                 if (updated != null) {
                     val now = clock.markNow()
                     if (updated.isNotEmpty()) {
                         snapshot = ReleaseSnapshot(updated, now)
+                        withContext(Dispatchers.IO) {
+                            cache?.write(updated, Instant.now())
+                        }
                     }
                     checkedAt = now
                 }
@@ -63,7 +85,6 @@ internal class TaigaReleaseFeed {
 
             snapshot.lookup(major)
         }
-    }
 
     private data class ReleaseSnapshot(
         val releases: Map<Int, TaigaReleaseVersion>,
