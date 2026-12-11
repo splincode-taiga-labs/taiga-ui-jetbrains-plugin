@@ -22,12 +22,21 @@ before(async () => {
 
 after(async () => browser?.close());
 
-async function fixture(t) {
+async function fixture(t, expectedError) {
     const page = await browser.newPage({ offline: true });
     t.after(() => page.close());
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    t.after(() => assert.deepEqual(errors, []));
+    t.after(() => {
+        if (expectedError) {
+            assert.ok(errors.length, 'Expected a page error');
+            for (const error of errors) {
+                assert.match(error, expectedError);
+            }
+        } else {
+            assert.deepEqual(errors, []);
+        }
+    });
     const url = 'http://taiga-ui.test/';
     await page.route('**/*', (route) =>
         route.request().url() === url
@@ -78,6 +87,24 @@ test('a complete select opens a dropdown and writes the selected value', async (
     await complete.getByLabel('Person').click();
     await option.click({ timeout: 5000 });
     await complete.locator('output').getByText('Ada', { exact: true }).waitFor({ timeout: 5000 });
+    await option.waitFor({ state: 'hidden', timeout: 5000 });
+});
+
+test('v4 modern Select needs new on the retained dropdown to select a value at runtime', async (t) => {
+    const expectedError = /Class constructor [^ ]*TuiSelectOption[^ ]* cannot be invoked without 'new'/;
+    const broken = await fixture(t, expectedError);
+    await broken.evaluate(() => window.mount('select', true, false).then(() => null));
+    const error = broken.waitForEvent('pageerror', { timeout: 5000 });
+    await broken.getByLabel('Person').click();
+    assert.match((await error).message, expectedError);
+    assert.equal(await broken.locator('output').textContent(), '');
+
+    const fixed = await fixture(t);
+    await fixed.evaluate(() => window.mount('select', true, true).then(() => null));
+    await fixed.getByLabel('Person').click();
+    const option = fixed.locator('tui-data-list').getByText('Ada', { exact: true });
+    await option.click({ timeout: 5000 });
+    await fixed.locator('output').getByText('Ada', { exact: true }).waitFor({ timeout: 5000 });
     await option.waitFor({ state: 'hidden', timeout: 5000 });
 });
 

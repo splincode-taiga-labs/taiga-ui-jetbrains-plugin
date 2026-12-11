@@ -6,6 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NgtscProgram } from '@angular/compiler-cli';
 import ts from 'typescript';
+import { selectTemplate } from './select-template.mjs';
 
 const fixture = dirname(fileURLToPath(import.meta.url));
 const options = {
@@ -103,6 +104,27 @@ test('unknown output can compile as a DOM event with an ignored or broad payload
     }
     expectError(compile(t, output('typo', '$event', 'value: number')).errors, 2345, /Event.*number/);
     assert.deepEqual(compile(t, output('saved', '$event', 'value: number')).errors, []);
+});
+
+test('v4 modern Select compiles with and without the new attribute while retaining the dropdown', (t) => {
+    for (const includeNew of [false, true]) {
+        const template = selectTemplate({ includeNew });
+        const source = `
+            import {Component} from '@angular/core';
+            import {FormControl, ReactiveFormsModule} from '@angular/forms';
+            import {TuiRoot, TuiTextfield} from '@taiga-ui/core';
+            import {TuiChevron, TuiDataListWrapper, TuiSelect} from '@taiga-ui/kit';
+            @Component({
+                imports: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
+                template: \`${template}\`,
+            })
+            export class App {
+                readonly person = new FormControl<string | null>(null);
+                readonly items = ['Ada', 'Lin'];
+            }
+        `;
+        assert.deepEqual(compile(t, source).errors, [], `includeNew=${includeNew}`);
+    }
 });
 
 test('the legacy Select export still compiles and carries a deprecation', (t) => {

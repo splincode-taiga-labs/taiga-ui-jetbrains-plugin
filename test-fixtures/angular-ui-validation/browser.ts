@@ -19,6 +19,7 @@ import { TuiButton, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/c
 import { provideEventPlugins } from '@taiga-ui/event-plugins';
 import { TuiButtonLoading, TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import { Observable, Subject } from 'rxjs';
+import { selectTemplate } from './select-template.mjs';
 
 getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting(), {
     errorOnUnknownElements: true,
@@ -34,7 +35,11 @@ function validateNumber(value: number, finite: boolean): boolean {
     return (!finite || Number.isFinite(value)) && !(value < 0 || value > 10);
 }
 
-async function mount(scenario: 'button' | 'output' | 'select' | 'signal' | 'lifetime' | 'numbers', correct: boolean) {
+async function mount(
+    scenario: 'button' | 'output' | 'select' | 'signal' | 'lifetime' | 'numbers',
+    correct: boolean,
+    includeNew = true,
+) {
     TestBed.resetTestingModule();
     const updates = new Subject<number>();
     let delivered = 0;
@@ -47,14 +52,10 @@ async function mount(scenario: 'button' | 'output' | 'select' | 'signal' | 'life
         };
     });
     const button = correct ? '<button tuiButton [loading]="true">Save</button>' : '<button tuiButton>Save</button>';
-    const dropdown = correct ? '<tui-data-list-wrapper *tuiTextfieldDropdown new [items]="items" />' : '';
     const templates = {
         button,
         output: `<button emitsValue (${correct ? 'saved' : 'typo'})="value = $event">Save</button>`,
-        select: `<tui-root><tui-textfield tuiChevron>
-            <input tuiSelect aria-label="Person" [formControl]="person" />
-            ${dropdown}
-        </tui-textfield><output>{{ person.value }}</output></tui-root>`,
+        select: selectTemplate({ dropdown: correct, includeNew }),
         signal: '<button (click)="add()">Add</button><output>{{ count() }}</output>',
         lifetime: '',
         numbers: '',
