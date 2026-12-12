@@ -60,7 +60,7 @@ internal class IconCompletionService(
                 ?: return IconCatalog(emptyList())
         val lookup = cache.lookup(scopeRoot)
 
-        if (lookup.needsLoad()) {
+        if (lookup.needsLoad) {
             scheduleWarmup(scopeRoot, onUpdated)
         }
 
@@ -91,7 +91,7 @@ internal class IconCompletionService(
                 ?: return null
         val lookup = cache.lookup(scopeRoot)
 
-        if (lookup.needsLoad()) {
+        if (lookup.needsLoad) {
             scheduleWarmup(scopeRoot)
         }
 
@@ -112,7 +112,7 @@ internal class IconCompletionService(
                 ?: return IconCatalog(emptyList())
         val lookup = cache.lookup(scopeRoot)
 
-        return if (!explicit && lookup != null && !lookup.needsLoad()) {
+        return if (!explicit && lookup != null && !lookup.needsLoad) {
             lookup.catalog
         } else {
             val generation = cache.generation(scopeRoot)
@@ -152,7 +152,8 @@ internal class IconCompletionService(
         }
     }
 
-    private fun IconCatalogCacheLookup?.needsLoad(): Boolean = this == null || (!isFresh && network.allowsRequest())
+    private val IconCatalogCacheLookup?.needsLoad: Boolean
+        get() = this == null || (!isFresh && network.allowsRequest())
 
     private fun scheduleWarmup(
         scopeRoot: Path,

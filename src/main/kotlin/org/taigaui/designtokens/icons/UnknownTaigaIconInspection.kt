@@ -26,7 +26,9 @@ class UnknownTaigaIconInspection : LocalInspectionTool() {
             private val catalog by lazy(LazyThreadSafetyMode.NONE) {
                 val file = holder.file.originalFile.virtualFile ?: return@lazy null
                 if (!file.isInLocalFileSystem) return@lazy null
-                holder.file.project.service<IconCompletionService>().inspectionCatalog(Path.of(file.path))
+                holder.file.project
+                    .service<IconCompletionService>()
+                    .inspectionCatalog(Path.of(file.path))
             }
 
             override fun visitXmlTag(tag: XmlTag) {
@@ -60,7 +62,8 @@ private fun XmlTag.staticTaigaIcons(): List<TaigaDocumentationIcon> {
         val directives = Angular2ApplicableDirectivesProvider(this).matched.filter(scope::contains)
         icons.filter { icon ->
             val receiver = directives.singleOrNull { directive -> directive.inputs.any { it.name == icon.attribute } }
-            receiver != null && receiver.sourceElement.taigaPackageName() == "@taiga-ui/core" &&
+            receiver != null &&
+                receiver.sourceElement.taigaPackageName() == "@taiga-ui/core" &&
                 receiver.getName() in ICON_RECEIVERS
         }
     }
