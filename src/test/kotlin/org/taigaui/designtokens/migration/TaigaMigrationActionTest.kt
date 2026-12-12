@@ -12,6 +12,8 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.PsiTestUtil
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 class TaigaMigrationActionTest : HeavyPlatformTestCase() {
     override fun isCreateDirectoryBasedProject(): Boolean = true
@@ -122,10 +124,11 @@ class TaigaMigrationActionTest : HeavyPlatformTestCase() {
     }
 
     private fun assertFileEventually(
-        path: java.nio.file.Path,
+        path: Path,
         expected: String,
     ) {
-        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+        val timeoutNanos = TimeUnit.SECONDS.toNanos(5)
+        val deadline = System.nanoTime() + timeoutNanos
 
         while (System.nanoTime() < deadline) {
             if (runCatching { Files.readString(path) }.getOrNull() == expected) return
