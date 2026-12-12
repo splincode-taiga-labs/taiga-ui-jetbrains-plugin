@@ -140,6 +140,15 @@
             implementationClass="org.taigaui.designtokens.icons.IconCompletionContributor"
         />
         <localInspection
+            shortName="TaigaSelectMissingNew"
+            displayName="Missing new attribute on Taiga UI Select dropdown"
+            groupName="Taiga UI"
+            enabledByDefault="true"
+            language="HtmlCompatible"
+            level="WARNING"
+            implementationClass="org.taigaui.designtokens.diagnostics.TaigaSelectInspection"
+        />
+        <localInspection
             shortName="UnknownTaigaUIDesignToken"
             displayName="Unknown Taiga UI design token"
             groupName="Taiga UI"
