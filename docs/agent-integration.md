@@ -36,7 +36,7 @@ Run `taiga --offline --project apps/payments validate --json` for the full repor
 
 The CLI compares the installed release family against `@taiga-ui/core` using Project Doctor's alignment rule. It reads local node_modules manifests, including hoisted packages. Select an app directory, or inspect multiple manifest roots together. Missing core, absent declared release packages, invalid metadata, unsupported majors and bounded discovery gaps produce incomplete results. Discovery uses Doctor's limits of six levels, 2,000 directories and 200 candidates. Pure Yarn PnP installations require independent verification.
 
-The full report currently returns 4 because `TaigaSelectMissingNew` and `TaigaSelectMissingOptionValue` require Angular PSI. Inspect `coverage.skipped` even when findings exist. Run `taiga_ui_inspect_app` in app mode inside WebStorm for these inspections. A partial MCP response still leaves coverage open.
+The full report currently returns 4 because `TaigaSelectMissingNew` and `TaigaSelectMissingOptionValue` require Angular PSI. The internal token advisory also needs the IDE’s effective style index. Inspect `coverage.skipped` even when findings exist. Run `taiga_ui_inspect_app` in app mode inside WebStorm for these inspections. A partial MCP response still leaves coverage open.
 
 | Validation exit | Meaning                                                                         |
 | --------------- | ------------------------------------------------------------------------------- |

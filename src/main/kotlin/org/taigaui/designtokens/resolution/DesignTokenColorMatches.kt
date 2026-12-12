@@ -5,6 +5,7 @@ import org.taigaui.designtokens.index.DesignTokenContext
 import org.taigaui.designtokens.index.DesignTokenIndex
 import org.taigaui.designtokens.index.DesignTokenPlatform
 import org.taigaui.designtokens.index.DesignTokenTheme
+import org.taigaui.designtokens.index.isInternalDesignToken
 
 internal fun DesignTokenIndex.matchColors(
     resolver: DesignTokenValueResolver,
@@ -15,7 +16,7 @@ internal fun DesignTokenIndex.matchColors(
 
     return names
         .asSequence()
-        .filterNot { name -> name == "--tui-const" || name.startsWith("--tui-const-") }
+        .filterNot(String::isInternalDesignToken)
         .mapNotNull { name ->
             ProgressManager.checkCanceled()
             resolver.colorInEveryContext(selector, name, selectorLocalNames)?.let { color -> color to name }

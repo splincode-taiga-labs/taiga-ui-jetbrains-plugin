@@ -18,7 +18,12 @@ import java.util.concurrent.CancellationException
 
 private const val ALIGNMENT = "TaigaPackageVersionMismatch"
 private const val MAX_MANIFEST_BYTES = 1_048_576
-private val IDE_RULES = listOf("TaigaSelectMissingNew", "TaigaSelectMissingOptionValue")
+private val IDE_RULES =
+    mapOf(
+        "TaigaSelectMissingNew" to "requires_angular_psi",
+        "TaigaSelectMissingOptionValue" to "requires_angular_psi",
+        "InternalTaigaUIDesignToken" to "requires_effective_styles",
+    )
 private val RELEASE = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?""")
 
 internal fun validateProject(args: CliArguments): CliResponse {
@@ -124,11 +129,11 @@ private class Validation(
     fun result(reason: String? = null): CliResponse {
         if (reason != null) skip(".", reason)
         if (!packagesOnly) {
-            for (id in IDE_RULES) {
+            for ((id, requirement) in IDE_RULES) {
                 skipped.add(
                     buildJsonObject {
                         put("id", id)
-                        put("reason", "requires_angular_psi")
+                        put("reason", requirement)
                     },
                 )
             }

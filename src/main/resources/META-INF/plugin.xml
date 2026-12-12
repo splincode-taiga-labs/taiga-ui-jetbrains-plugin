@@ -166,6 +166,14 @@
             implementationClass="org.taigaui.designtokens.completion.UnknownDesignTokenInspection"
         />
         <localInspection
+            shortName="InternalTaigaUIDesignToken"
+            displayName="Internal Taiga UI design token"
+            groupName="Taiga UI"
+            enabledByDefault="true"
+            level="WEAK WARNING"
+            implementationClass="org.taigaui.designtokens.completion.InternalDesignTokenInspection"
+        />
+        <localInspection
             shortName="DeprecatedTaigaUIDesignToken"
             displayName="Deprecated Taiga UI design token"
             groupName="Taiga UI"
