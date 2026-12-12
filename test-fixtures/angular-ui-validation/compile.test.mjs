@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NgtscProgram } from '@angular/compiler-cli';
@@ -198,5 +198,37 @@ test('v4 strict templates miss the required value when its selector does not mat
                 assert.equal(receiver.inputs.getByClassPropertyName('valueSetter').required, true);
             }
         }
+    }
+});
+
+test('two consumers of the same option template resolve their own installed input contract', (t) => {
+    const shared = mkdtempSync(join(fixture, 'shared-options-'));
+    t.after(() => rmSync(shared, { recursive: true, force: true }));
+    const template = join(shared, 'options.html');
+    writeFileSync(template, '<button tuiOption new [value]="item">Ada</button>');
+    for (const [app, option, required] of [
+        [fixture, 'TuiOptionNew', true],
+        [join(fixture, '../taiga-ui-v5'), 'TuiOption', false],
+    ]) {
+        const url = relative(app, template).replaceAll('\\', '/');
+        const { compiler, errors, source } = compile(
+            t,
+            `
+            import {Component} from '@angular/core';
+            import {TuiDataList} from '@taiga-ui/core';
+            @Component({imports: [TuiDataList], templateUrl: '../${url}'})
+            export class Consumer { readonly item = 'Ada'; }
+            `,
+            app,
+        );
+        assert.deepEqual(errors, []);
+        const component = source.statements.find(ts.isClassDeclaration);
+        const checker = compiler.getTemplateTypeChecker();
+        const [button] = checker.getTemplate(component);
+        const directives = checker.getDirectivesOfNode(component, button);
+        assert.ok(directives.some(({ ref }) => ref.node.name.text === option));
+        const receiver = directives.find(({ ref }) => ref.node.name.text === 'TuiOptionWithValue');
+        const [value] = receiver.inputs.getByBindingPropertyName('value');
+        assert.equal(value.required, required);
     }
 });
