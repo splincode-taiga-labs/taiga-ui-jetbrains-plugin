@@ -297,8 +297,19 @@ internal class TaigaProjectDoctorPanel(
             scope.launch {
                 val (installed, lookup) =
                     withContext(Dispatchers.IO) {
-                        val installed = doctor.inspect(path).reference?.version?.let(TaigaReleaseVersion::parse)
-                        installed to installed?.let { service<TaigaReleaseFeed>().lookup(it.major, explicit = true) }
+                        val installed =
+                            doctor
+                                .inspect(path)
+                                .reference
+                                ?.version
+                                ?.let(TaigaReleaseVersion::parse)
+                        installed to
+                            installed?.let {
+                                service<TaigaReleaseFeed>().lookup(
+                                    it.major,
+                                    options = TaigaReleaseLookupOptions(explicit = true),
+                                )
+                            }
                     }
                 val latest = lookup?.version
                 releaseStatus.text =

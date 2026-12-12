@@ -143,23 +143,41 @@ class TaigaReleaseFeedTest {
                 mapOf(5 to version("5.34.$requests"))
             }
 
-            assertEquals(TaigaReleaseLookup(null, "unavailable"), feed.lookup(5, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(null, "unavailable"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
             assertEquals(0, requests)
 
             network.changeMode { mode = TaigaNetworkMode.ONLINE }
-            assertEquals(TaigaReleaseLookup(version("5.34.1"), "fresh"), feed.lookup(5, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(version("5.34.1"), "fresh"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
 
             network.changeMode { mode = TaigaNetworkMode.OFFLINE_ONLY }
             clock += RELEASE_CHECK_INTERVAL
-            assertEquals(TaigaReleaseLookup(version("5.34.1"), "stale"), feed.lookup(5, fetch, clock, network))
-            assertEquals(TaigaReleaseLookup(null, "unavailable"), feed.lookup(4, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(version("5.34.1"), "stale"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
+            assertEquals(
+                TaigaReleaseLookup(null, "unavailable"),
+                feed.lookup(4, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
 
             network.changeMode { mode = TaigaNetworkMode.CACHE_FIRST }
-            assertEquals(TaigaReleaseLookup(version("5.34.1"), "stale"), feed.lookup(5, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(version("5.34.1"), "stale"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
             assertEquals(1, requests)
 
             network.changeMode { mode = TaigaNetworkMode.ONLINE }
-            assertEquals(TaigaReleaseLookup(version("5.34.2"), "fresh"), feed.lookup(5, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(version("5.34.2"), "fresh"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
             assertEquals(2, requests)
         }
 
@@ -189,22 +207,40 @@ class TaigaReleaseFeedTest {
                 mapOf(5 to expected)
             }
 
-            assertEquals("unavailable", feed.lookup(5, fetch, network = network, cache = cache).freshness)
+            assertEquals(
+                "unavailable",
+                feed.lookup(5, fetch, options = TaigaReleaseLookupOptions(network = network, cache = cache)).freshness,
+            )
             assertEquals(0, calls)
-            assertEquals(expected, feed.lookup(5, fetch, network = network, explicit = true, cache = cache).version)
+            assertEquals(
+                expected,
+                feed.lookup(
+                    5,
+                    fetch,
+                    options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
+                ).version,
+            )
             assertEquals(1, calls)
 
             mode = TaigaNetworkMode.OFFLINE_ONLY
             val restarted = TaigaReleaseFeed()
             assertEquals(
                 TaigaReleaseLookup(expected, "fresh"),
-                restarted.lookup(5, fetch, network = network, cache = cache),
+                restarted.lookup(5, fetch, options = TaigaReleaseLookupOptions(network = network, cache = cache)),
             )
             assertEquals(
                 expected,
-                restarted.lookup(5, fetch, network = network, explicit = true, cache = cache).version,
+                restarted.lookup(
+                    5,
+                    fetch,
+                    options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
+                ).version,
             )
-            assertNull(restarted.lookup(4, fetch, network = network, cache = cache).version)
+            assertNull(
+                restarted
+                    .lookup(4, fetch, options = TaigaReleaseLookupOptions(network = network, cache = cache))
+                    .version,
+            )
             assertEquals(1, calls)
         }
 
@@ -220,7 +256,7 @@ class TaigaReleaseFeedTest {
 
             assertEquals(
                 TaigaReleaseLookup(expected, "stale"),
-                feed.lookup(4, { emptyMap() }, network = network, cache = cache),
+                feed.lookup(4, { emptyMap() }, options = TaigaReleaseLookupOptions(network = network, cache = cache)),
             )
             assertEquals(old, cache.read()?.retrievedAt)
         }
@@ -236,7 +272,11 @@ class TaigaReleaseFeedTest {
 
             assertEquals(
                 TaigaReleaseLookup(null, "unavailable"),
-                feed.lookup(4, { error("Offline request") }, network = network, explicit = true, cache = cache),
+                feed.lookup(
+                    4,
+                    { error("Offline request") },
+                    options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
+                ),
             )
         }
 

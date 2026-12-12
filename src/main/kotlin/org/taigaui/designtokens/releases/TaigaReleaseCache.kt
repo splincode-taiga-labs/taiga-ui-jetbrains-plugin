@@ -31,7 +31,8 @@ internal class TaigaReleaseCache(
                     require(version.stable && version.tag == tag.asString && version.major == major.toInt())
                     version.major to version
                 }
-            TaigaCachedReleases(releases, retrieved).takeIf { releases.isNotEmpty() }
+            TaigaCachedReleases(releases, retrieved)
+                .takeIf { releases.isNotEmpty() }
         }.getOrNull()
 
     fun write(
