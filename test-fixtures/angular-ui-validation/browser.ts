@@ -15,11 +15,11 @@ import { getTestBed, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { By } from '@angular/platform-browser';
-import { TuiButton, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
+import { TuiButton, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
 import { provideEventPlugins } from '@taiga-ui/event-plugins';
 import { TuiButtonLoading, TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import { Observable, Subject } from 'rxjs';
-import { selectTemplate } from './select-template.mjs';
+import { optionTemplate, selectTemplate } from './select-template.mjs';
 
 getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting(), {
     errorOnUnknownElements: true,
@@ -36,7 +36,7 @@ function validateNumber(value: number, finite: boolean): boolean {
 }
 
 async function mount(
-    scenario: 'button' | 'output' | 'select' | 'signal' | 'lifetime' | 'numbers',
+    scenario: 'button' | 'output' | 'select' | 'option' | 'signal' | 'lifetime' | 'numbers',
     correct: boolean,
     includeNew = true,
 ) {
@@ -56,6 +56,7 @@ async function mount(
         button,
         output: `<button emitsValue (${correct ? 'saved' : 'typo'})="value = $event">Save</button>`,
         select: selectTemplate({ dropdown: correct, includeNew }),
+        option: optionTemplate(correct),
         signal: '<button (click)="add()">Add</button><output>{{ count() }}</output>',
         lifetime: '',
         numbers: '',
@@ -84,6 +85,7 @@ async function mount(
                 button: correct ? [TuiButton, TuiButtonLoading] : [],
                 output: [EmitsValue],
                 select: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
+                option: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataList],
                 signal: [],
                 lifetime: [],
                 numbers: [],

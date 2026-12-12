@@ -29,23 +29,10 @@ class TaigaSelectInspection : LocalInspectionTool() {
                 if (tag.name != "tui-data-list-wrapper") return
                 ProgressManager.checkCanceled()
                 val dropdown = tag.getAttribute("*tuiTextfieldDropdown") ?: return
-                val field = tag.parentTag ?: return
-                if (!tag.isPlainDropdown() || field.name != "tui-textfield") return
-                val input = field.subTags.singleOrNull { it.name == "input" } ?: return
-                if (!input.hasStaticSelect() || field.subTags.size != 2) return
-                val file = tag.containingFile
-                val documents = PsiDocumentManager.getInstance(tag.project)
-                if (documents.getCachedDocument(file)?.let { !documents.isCommitted(it) } == true) return
+                if (!tag.isPlainDropdown()) return
                 val verified =
-                    JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(file) {
-                        input.matchesInstalled(KIT, "TuiSelectDirective") &&
-                            field.matchesInstalled(CORE, "TuiTextfieldComponent") &&
-                            tag.matchesInstalled(KIT, "TuiDataListWrapperComponent") &&
-                            tag.matchesInstalled(
-                                CORE,
-                                "TuiTextfieldDropdownDirective",
-                                Angular2TemplateBindings.get(dropdown),
-                            )
+                    tag.inVerifiedSelect {
+                        tag.matchesInstalled(KIT, "TuiDataListWrapperComponent")
                     }
                 if (verified) {
                     holder.registerProblem(
@@ -58,12 +45,75 @@ class TaigaSelectInspection : LocalInspectionTool() {
         }
 }
 
+class TaigaSelectOptionValueInspection : LocalInspectionTool() {
+    override fun buildVisitor(
+        holder: ProblemsHolder,
+        isOnTheFly: Boolean,
+    ): PsiElementVisitor =
+        object : XmlElementVisitor() {
+            @Suppress("ReturnCount")
+            override fun visitXmlTag(tag: XmlTag) {
+                if (tag.name != "tui-data-list") return
+                if (tag.attributes.singleOrNull()?.bindingName() != "*tuiTextfieldDropdown") return
+                ProgressManager.checkCanceled()
+                val buttons = tag.subTags
+                val missing = buttons.filter { it.isPlainOption(OPTION) }
+                if (missing.isEmpty()) return
+                val example = buttons.firstOrNull { it.isPlainOption(BOUND_OPTION) } ?: return
+                val verified =
+                    tag.inVerifiedSelect {
+                        tag.matchesInstalled(CORE, "TuiDataListComponent") &&
+                            example.matchesInstalled(CORE, "TuiOptionWithValue", requiredInput = "value")
+                    }
+                if (!verified) return
+                missing.forEach { it.checkOptionValue(holder) }
+            }
+        }
+}
+
+private fun XmlTag.checkOptionValue(holder: ProblemsHolder) {
+    val option = getAttribute("tuiOption") ?: return
+    if (matchesInstalled(CORE, "TuiOptionNew")) {
+        holder.registerProblem(
+            option,
+            "Taiga UI 4.69.0 Select cannot select this option. Bind [value] to the item " +
+                "to activate TuiOptionWithValue.",
+        )
+    }
+}
+
+private val OPTION = setOf("tuiOption", "new")
+private val BOUND_OPTION = OPTION + "[value]"
+
+private fun XmlTag.isPlainOption(expected: Set<String>): Boolean =
+    name == "button" &&
+        attributes.size == expected.size &&
+        attributes.map { it.bindingName() }.toSet() == expected &&
+        subTags.isEmpty()
+
+@Suppress("ReturnCount")
+private fun XmlTag.inVerifiedSelect(checkReceivers: () -> Boolean): Boolean {
+    val dropdown = getAttribute("*tuiTextfieldDropdown") ?: return false
+    val field = parentTag ?: return false
+    if (!dropdown.value.isNullOrBlank() || field.name != "tui-textfield" || field.subTags.size != 2) return false
+    val input = field.subTags.singleOrNull { it.name == "input" } ?: return false
+    if (!input.hasStaticSelect()) return false
+    val file = containingFile
+    val documents = PsiDocumentManager.getInstance(project)
+    if (documents.getCachedDocument(file)?.let { !documents.isCommitted(it) } == true) return false
+    return JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(file) {
+        input.matchesInstalled(KIT, "TuiSelectDirective") &&
+            field.matchesInstalled(CORE, "TuiTextfieldComponent") &&
+            matchesInstalled(CORE, "TuiTextfieldDropdownDirective", Angular2TemplateBindings.get(dropdown)) &&
+            checkReceivers()
+    }
+}
+
 private const val KIT = "@taiga-ui/kit"
 private const val CORE = "@taiga-ui/core"
 
 private fun XmlTag.isPlainDropdown(): Boolean =
     attributes.map { it.bindingName() }.sorted() == listOf("*tuiTextfieldDropdown", "[items]") &&
-        getAttribute("*tuiTextfieldDropdown")?.value.isNullOrBlank() &&
         subTags.isEmpty()
 
 private fun XmlTag.hasStaticSelect(): Boolean =
@@ -74,6 +124,7 @@ private fun XmlTag.matchesInstalled(
     packageName: String,
     symbol: String,
     bindings: Angular2TemplateBindings? = null,
+    requiredInput: String? = null,
 ): Boolean {
     ProgressManager.checkCanceled()
     val scope = Angular2DeclarationsScope(this)
@@ -88,7 +139,8 @@ private fun XmlTag.matchesInstalled(
         provider.matched.singleOrNull {
             it.getName() == symbol && scope.contains(it)
         } ?: return false
-    return receiver.sourceElement.isVerifiedPackage(packageName)
+    return receiver.sourceElement.isVerifiedPackage(packageName) &&
+        (requiredInput == null || receiver.inputs.any { it.name == requiredInput && it.required })
 }
 
 @Suppress("ReturnCount")

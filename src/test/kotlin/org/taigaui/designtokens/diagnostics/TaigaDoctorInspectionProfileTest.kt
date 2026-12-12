@@ -16,6 +16,7 @@ class TaigaDoctorInspectionProfileTest : BasePlatformTestCase() {
                 "InvalidTaigaUIEventModifierInHostBinding",
                 "WrongTaigaUIImport",
                 "TaigaSelectMissingNew",
+                "TaigaSelectMissingOptionValue",
             ),
         )
 
