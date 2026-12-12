@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import java.time.Duration
 import java.time.Instant
 
+@Suppress("TooManyFunctions")
 internal class TaigaDocsIndexStore(
     private val coroutineScope: CoroutineScope,
     private val repository: TaigaDocsRepository,

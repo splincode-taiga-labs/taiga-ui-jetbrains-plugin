@@ -237,12 +237,13 @@ class TaigaDocsIndexStoreCoverageTest {
             cache.write(source, docs("Cached"))
             val repository =
                 TaigaDocsRepository(
-                    fetcher = TaigaDocsFetcher {
-                        calls.incrementAndGet()
-                        started.complete(Unit)
-                        assertTrue(release.await(5, TimeUnit.SECONDS))
-                        null
-                    },
+                    fetcher =
+                        TaigaDocsFetcher {
+                            calls.incrementAndGet()
+                            started.complete(Unit)
+                            assertTrue(release.await(5, TimeUnit.SECONDS))
+                            null
+                        },
                     cache = cache,
                     network = TaigaNetworkAccess { mode },
                 )
@@ -289,12 +290,13 @@ class TaigaDocsIndexStoreCoverageTest {
             val release = CountDownLatch(1)
             val repository =
                 TaigaDocsRepository(
-                    fetcher = TaigaDocsFetcher {
-                        calls.incrementAndGet()
-                        started.complete(Unit)
-                        assertTrue(release.await(5, TimeUnit.SECONDS))
-                        null
-                    },
+                    fetcher =
+                        TaigaDocsFetcher {
+                            calls.incrementAndGet()
+                            started.complete(Unit)
+                            assertTrue(release.await(5, TimeUnit.SECONDS))
+                            null
+                        },
                     cache = TaigaDocsCache(temporaryFolder.newFolder("cold-failure").toPath()),
                 )
             val store = TaigaDocsIndexStore(scope, repository, clock::get)
