@@ -29,8 +29,7 @@ class InternalDesignTokenInspection :
                 if ("/node_modules/" in path || "/.yarn/" in path || "--tui-const" !in file.viewProvider.contents) {
                     return
                 }
-                val catalog = file.designTokenCatalogForInspection() ?: return
-                inspectConstants(file, holder, catalog)
+                file.designTokenCatalogForInspection()?.let { inspectConstants(file, holder, it) }
             }
         }
 }

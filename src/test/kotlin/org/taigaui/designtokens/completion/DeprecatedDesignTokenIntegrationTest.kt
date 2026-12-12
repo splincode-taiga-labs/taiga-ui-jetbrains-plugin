@@ -227,7 +227,10 @@ class DeprecatedDesignTokenIntegrationTest : BasePlatformTestCase() {
         assertFalse(myFixture.doHighlighting().any { it.description?.startsWith("Internal Taiga UI constant") == true })
 
         val other = createWorkspace("override-constant", deprecated = false)
-        createFile(other.resolve("project.json"), """{"targets":{"build":{"options":{"styles":["src/styles.less"]}}}}""")
+        createFile(
+            other.resolve("project.json"),
+            """{"targets":{"build":{"options":{"styles":["src/styles.less"]}}}}""",
+        )
         createFile(other.resolve("src/styles.less"), ":root { --tui-const-ink: red; }")
         val source = other.resolve("src/card.less")
         myFixture.configureFromExistingVirtualFile(createFile(source, ".card { color: var(--tui-const-ink); }"))
