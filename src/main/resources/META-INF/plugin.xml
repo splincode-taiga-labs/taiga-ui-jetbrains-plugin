@@ -149,6 +149,15 @@
             implementationClass="org.taigaui.designtokens.diagnostics.TaigaSelectInspection"
         />
         <localInspection
+            shortName="TaigaSelectMissingOptionValue"
+            displayName="Missing value on Taiga UI Select option"
+            groupName="Taiga UI"
+            enabledByDefault="true"
+            language="HtmlCompatible"
+            level="WARNING"
+            implementationClass="org.taigaui.designtokens.diagnostics.TaigaSelectOptionValueInspection"
+        />
+        <localInspection
             shortName="UnknownTaigaUIDesignToken"
             displayName="Unknown Taiga UI design token"
             groupName="Taiga UI"

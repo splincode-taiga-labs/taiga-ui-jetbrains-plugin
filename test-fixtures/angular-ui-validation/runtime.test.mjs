@@ -151,3 +151,21 @@ test('number validation rejects NaN, infinities and out-of-range values and acce
         [false, false, false, false, true, true, false],
     ]);
 });
+
+test('v4 Select only writes the clicked option when its value receiver is attached', async (t) => {
+    for (const includeValue of [false, true]) {
+        const page = await fixture(t);
+        await page.evaluate((value) => window.mount('option', value).then(() => null), includeValue);
+        await page.getByLabel('Person').click();
+        const list = page.locator('tui-data-list');
+        await list.getByText('Ada', { exact: true }).click({ timeout: 5000 });
+        const output = page.locator('output');
+        if (includeValue) {
+            await output.getByText('Ada', { exact: true }).waitFor({ timeout: 5000 });
+        } else {
+            assert.equal(await output.textContent(), '');
+            await list.getByText('Lin', { exact: true }).click({ timeout: 5000 });
+            await output.getByText('Lin', { exact: true }).waitFor({ timeout: 5000 });
+        }
+    }
+});

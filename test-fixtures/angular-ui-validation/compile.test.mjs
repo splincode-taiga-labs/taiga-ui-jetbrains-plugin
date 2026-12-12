@@ -1,12 +1,12 @@
 import '@angular/compiler';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NgtscProgram } from '@angular/compiler-cli';
 import ts from 'typescript';
-import { selectTemplate } from './select-template.mjs';
+import { optionTemplate, selectTemplate } from './select-template.mjs';
 
 const fixture = dirname(fileURLToPath(import.meta.url));
 const options = {
@@ -108,24 +108,27 @@ test('unknown output can compile as a DOM event with an ignored or broad payload
     assert.deepEqual(compile(t, output('saved', '$event', 'value: number')).errors, []);
 });
 
+function selectSource(template) {
+    return `
+        import {Component} from '@angular/core';
+        import {FormControl, ReactiveFormsModule} from '@angular/forms';
+        import {TuiDataList, TuiRoot, TuiTextfield} from '@taiga-ui/core';
+        import {TuiChevron, TuiDataListWrapper, TuiSelect} from '@taiga-ui/kit';
+        @Component({
+            imports: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper, TuiDataList],
+            template: \`${template}\`,
+        })
+        export class App {
+            readonly person = new FormControl<string | null>(null);
+            readonly items = ['Ada', 'Lin'];
+        }
+    `;
+}
+
 test('v4 modern Select compiles with and without the new attribute while retaining the dropdown', (t) => {
     for (const includeNew of [false, true]) {
         const template = selectTemplate({ includeNew });
-        const source = `
-            import {Component} from '@angular/core';
-            import {FormControl, ReactiveFormsModule} from '@angular/forms';
-            import {TuiRoot, TuiTextfield} from '@taiga-ui/core';
-            import {TuiChevron, TuiDataListWrapper, TuiSelect} from '@taiga-ui/kit';
-            @Component({
-                imports: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
-                template: \`${template}\`,
-            })
-            export class App {
-                readonly person = new FormControl<string | null>(null);
-                readonly items = ['Ada', 'Lin'];
-            }
-        `;
-        const result = compile(t, source);
+        const result = compile(t, selectSource(template));
         assert.deepEqual(result.errors, [], `includeNew=${includeNew}`);
 
         // Both templates resolve the same wrapper. The static attribute switches its runtime option mode.
@@ -173,4 +176,59 @@ test('the dialog result generic is inherited from the installed popover service'
     `;
     expectError(compile(t, dialog('string')).errors, 2322, /string.*number/);
     assert.deepEqual(compile(t, dialog('number')).errors, []);
+});
+
+test('v4 strict templates miss the required value when its selector does not match', (t) => {
+    for (const includeValue of [false, true]) {
+        const { compiler, errors, source } = compile(t, selectSource(optionTemplate(includeValue)));
+        assert.deepEqual(errors, []);
+        const app = source.statements.find(ts.isClassDeclaration);
+        const checker = compiler.getTemplateTypeChecker();
+        const root = checker.getTemplate(app)[0];
+        const field = root.children.find((node) => node.name === 'tui-textfield');
+        const list = field.children.find((node) => node.tagName === 'tui-data-list').children[0];
+        const buttons = list.children.filter((node) => node.name === 'button');
+        assert.equal(buttons.length, 2);
+        for (const [index, button] of buttons.entries()) {
+            const directives = checker.getDirectivesOfNode(app, button);
+            assert.ok(directives.some(({ ref }) => ref.node.name.text === 'TuiOptionNew'));
+            const receiver = directives.find(({ ref }) => ref.node.name.text === 'TuiOptionWithValue');
+            assert.equal(Boolean(receiver), includeValue || index === 1);
+            if (receiver) {
+                assert.equal(receiver.inputs.getByClassPropertyName('valueSetter').required, true);
+            }
+        }
+    }
+});
+
+test('two consumers of the same option template resolve their own installed input contract', (t) => {
+    const shared = mkdtempSync(join(fixture, 'shared-options-'));
+    t.after(() => rmSync(shared, { recursive: true, force: true }));
+    const template = join(shared, 'options.html');
+    writeFileSync(template, '<button tuiOption new [value]="item">Ada</button>');
+    for (const [app, option, required] of [
+        [fixture, 'TuiOptionNew', true],
+        [join(fixture, '../taiga-ui-v5'), 'TuiOption', false],
+    ]) {
+        const url = relative(app, template).replaceAll('\\', '/');
+        const { compiler, errors, source } = compile(
+            t,
+            `
+            import {Component} from '@angular/core';
+            import {TuiDataList} from '@taiga-ui/core';
+            @Component({imports: [TuiDataList], templateUrl: '../${url}'})
+            export class Consumer { readonly item = 'Ada'; }
+            `,
+            app,
+        );
+        assert.deepEqual(errors, []);
+        const component = source.statements.find(ts.isClassDeclaration);
+        const checker = compiler.getTemplateTypeChecker();
+        const [button] = checker.getTemplate(component);
+        const directives = checker.getDirectivesOfNode(component, button);
+        assert.ok(directives.some(({ ref }) => ref.node.name.text === option));
+        const receiver = directives.find(({ ref }) => ref.node.name.text === 'TuiOptionWithValue');
+        const [value] = receiver.inputs.getByBindingPropertyName('value');
+        assert.equal(value.required, required);
+    }
 });
