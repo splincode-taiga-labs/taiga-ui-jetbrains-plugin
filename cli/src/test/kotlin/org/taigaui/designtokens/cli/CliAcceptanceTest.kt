@@ -312,6 +312,73 @@ class CliAcceptanceTest {
         assertFalse(availableTaigaCli(null))
     }
 
+    @Test
+    fun `validation shares doctor mismatches and separates mixed scopes without writing`() {
+        val legacy = app("apps/legacy", "4.69.0")
+        val modern = app("apps/modern", "5.18.0")
+        packageVersion(modern, "cdk", "5.17.0")
+        val expected =
+            call("doctor", "--project", modern.toString())
+                .data
+                .getValue("packages")
+                .jsonArray
+                .first { it.jsonObject.string("name") == "@taiga-ui/cdk" }
+                .jsonObject
+        val before = NetworkRequestDiagnostics.snapshot()
+        val files = snapshot()
+        val result = call("validate", "packages", "--project", root.toString())
+        assertEquals(1, result.code)
+        assertEquals("findings", result.data.string("status"))
+        assertEquals(result, call("--project", root.toString(), "validate", "packages"))
+        assertFalse(result.data.toString().contains(root.fileName.toString()))
+        val finding = result.data.getValue("findings").jsonArray.single().jsonObject
+        assertEquals("TaigaPackageVersionMismatch", finding.string("id"))
+        assertEquals("apps/modern/node_modules/@taiga-ui/cdk/package.json", finding.string("file"))
+        assertEquals(expected.string("expectedVersion"), finding.string("expected"))
+        assertEquals(expected.string("version"), finding.string("installed"))
+        assertEquals(0, call("validate", "packages", "--project", legacy.toString()).code)
+        assertEquals(before, NetworkRequestDiagnostics.snapshot())
+        assertEquals(files, snapshot())
+    }
+
+    @Test
+    fun `unsupported template analysis and missing dependencies cannot pass validation`() {
+        val app = app("app", "4.69.0")
+        val partial = call("validate", "--project", app.toString())
+        assertEquals(4, partial.code)
+        assertEquals("incomplete", partial.data.string("status"))
+        assertTrue(partial.data.toString().contains("TaigaSelectMissingOptionValue"))
+        assertTrue(partial.data.toString().contains("requires_angular_psi"))
+        write(app.resolve("package.json"), """{"dependencies":{"@taiga-ui/kit":"4.69.0"}}""")
+        val missing = call("validate", "packages", "--project", app.toString())
+        assertEquals(4, missing.code)
+        assertTrue(missing.data.toString().contains("missing_dependency"))
+        assertEquals(4, call("validate", "packages", "--project", temporary.newFolder().path).code)
+        val invalid = call("validate", "--project", root.resolve("private-path").toString())
+        assertEquals(2, invalid.code)
+        assertFalse(invalid.data.toString().contains("private-path"))
+        assertEquals(2, call("validate", "typo").code)
+    }
+
+    @Test
+    fun `validation reports interrupted discovery and preserves cancellation`() {
+        val app = app("app", "5.18.0")
+        try {
+            Thread.currentThread().interrupt()
+            val cancelled = call("validate", "packages", "--project", app.toString())
+            assertEquals(4, cancelled.code)
+            assertTrue(cancelled.data.toString().contains("cancelled"))
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
+    private fun snapshot(): Map<Path, Int> =
+        Files.walk(root).use { paths ->
+            paths.toList().associateWith { if (Files.isDirectory(it)) 0 else Files.readAllBytes(it).contentHashCode() }
+        }
+
     private fun app(
         name: String,
         version: String,

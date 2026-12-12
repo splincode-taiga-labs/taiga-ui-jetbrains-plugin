@@ -172,6 +172,10 @@ internal class TaigaProjectDoctor(
 
                     TaigaDoctorPackage(name, version, manifest, expectedVersion = null)
                 }
+        return compareReleases(packages)
+    }
+
+    fun compareReleases(packages: List<TaigaDoctorPackage>): TaigaDoctorReport {
         val aligned = packages.filter { entry -> entry.name in RELEASE_PACKAGES && entry.version.isReleaseVersion() }
         val reference = aligned.firstOrNull { entry -> entry.name == "@taiga-ui/core" } ?: aligned.firstOrNull()
         val reportPackages =
@@ -190,8 +194,8 @@ internal class TaigaProjectDoctor(
 
     private fun String.release(): String = substringBefore('+')
 
-    private companion object {
-        val RELEASE_VERSION = Regex("""\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?""")
+    companion object {
+        private val RELEASE_VERSION = Regex("""\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?""")
         val RELEASE_PACKAGES =
             setOf(
                 "@taiga-ui/cdk",

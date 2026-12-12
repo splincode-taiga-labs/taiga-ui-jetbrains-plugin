@@ -30,6 +30,33 @@ Reads are local. Use `--version 4` or `--version 5` to browse the full versioned
 | 3         | Local I/O failed                          |
 | 4         | Refresh blocked or incomplete             |
 
+## Validate before completing a change
+
+Run `taiga --offline --project apps/payments validate --json` for the full report. Schema 1 returns `status`, `partial`, `findings` and `coverage`. Each confirmed `TaigaPackageVersionMismatch` gives a scope, package, installed and expected releases, severity and reference package. Paths use forward slashes relative to the selected directory. A hoisted dependency outside that directory has a scope and package name only.
+
+The CLI compares the installed release family against `@taiga-ui/core` using Project Doctor's alignment rule. It reads local node_modules manifests, including hoisted packages. Select an app directory, or inspect multiple manifest roots together. Missing core, absent declared release packages, invalid metadata, unsupported majors and bounded discovery gaps produce incomplete results. Discovery uses Doctor's limits of six levels, 2,000 directories and 200 candidates. Pure Yarn PnP installations require independent verification.
+
+The full report currently returns 4 because `TaigaSelectMissingNew` and `TaigaSelectMissingOptionValue` require Angular PSI. Inspect `coverage.skipped` even when findings exist. Run `taiga_ui_inspect_app` in app mode inside WebStorm for these inspections. A partial MCP response still leaves coverage open.
+
+| Validation exit | Meaning                                                                         |
+| --------------- | ------------------------------------------------------------------------------- |
+| 0               | All requested checks completed without findings                                 |
+| 1               | Confirmed findings with complete requested coverage                             |
+| 2               | Invalid argument or project directory                                           |
+| 3               | Local I/O or access failure                                                     |
+| 4               | Incomplete coverage, including cooperative cancellation. Findings are retained. |
+
+For a required CI check, request only package alignment, then run the repository's Angular build with strict templates and interaction tests. Substitute the actual application and scripts. Configure the job as a required check to enforce it independently of agent instructions.
+
+```bash
+set -e
+taiga --offline --project apps/payments validate packages --json
+npm run build -- payments
+npm run test:ci -- payments
+```
+
+Package-only success covers dependency alignment. Keep separate evidence for template compilation, directive attachment and runtime behavior. The validator never invokes project scripts.
+
 ## Install Agent Skills
 
 WebStorm installs all bundled skills offline in `~/.agents/skills` for compatible agents. Claude Code profile entries link to the shared directory when symlinks are available. The installer updates plugin-owned skills and upgrades the unmodified WebStorm skill from the signed 0.11.0 release and preserves other unmarked entries. **Skill details** shows which entries are plugin-managed, linked, existing or missing. For other agent-specific locations, install skills globally from a checkout (Node.js and npm required):

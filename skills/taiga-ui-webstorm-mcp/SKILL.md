@@ -25,7 +25,7 @@ When asked to check WebStorm connections, call `taiga_ui_inspect_project` with `
 2. Use `taiga_ui_search_api` with a focused query and small limit to discover unknown APIs. Set `compact: true` when you only need a section ID. Call `taiga_ui_read_api` with that ID when inputs or outputs still need documentation.
 3. Check `verifiedExports` and `exportVerification` before adding imports. If an export is unconfirmed, inspect installed declarations rather than treating documentation as proof of availability.
 4. For an existing binding, call `taiga_ui_api_at` with its file as `source`, 1-based `line` and 1-based UTF-16 `column`. Installed declarations take precedence over documented examples. Read `bindingComparison` when available: `documentedOnly` does not establish an installed binding, and `otherReceivers` lists known directives on the same element. Check unverified bindings before generating code.
-5. Follow local project conventions, make the smallest relevant edit, and apply the [Angular UI validation gate](../taiga-ui/references/angular-ui-validation.md).
+5. Follow local project conventions and make the smallest relevant edit. Before finishing, rerun app inspections on the final code and apply the [Angular UI validation gate](../taiga-ui/references/angular-ui-validation.md).
 
 For forms or input controls, read [Angular forms with Taiga UI](references/angular-forms.md) before choosing a control or editing its bindings.
 For dialogs and overlay interactions, read [Dialogs, focus, and accessibility](references/dialogs-and-focus.md).

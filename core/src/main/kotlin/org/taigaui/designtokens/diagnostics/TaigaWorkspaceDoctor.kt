@@ -57,7 +57,7 @@ internal fun inspectTaigaWorkspace(
 private fun isWorkspaceRoot(path: Path): Boolean =
     listOf("nx.json", "angular.json", "pnpm-workspace.yaml", ".pnp.cjs").any { Files.isRegularFile(path.resolve(it)) }
 
-private class TaigaAppFinder(
+internal class TaigaAppFinder(
     private val root: Path,
     private val checkCancelled: () -> Unit,
 ) : SimpleFileVisitor<Path>() {
