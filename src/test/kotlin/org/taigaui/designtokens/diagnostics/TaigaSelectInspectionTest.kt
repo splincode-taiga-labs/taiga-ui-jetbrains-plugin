@@ -27,6 +27,11 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         assertEquals(0, findings(BROKEN))
     }
 
+    fun testUnimportedDropdown() {
+        configure(includeDropdown = false)
+        assertEquals(0, findings(BROKEN))
+    }
+
     private fun findings(template: String): Int {
         val document = myFixture.editor.document
         WriteCommandAction.runWriteCommandAction(project) { document.setText(template) }
@@ -36,7 +41,10 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         return highlights.count { it.description?.startsWith("Taiga UI 4.69.0 Select") == true }
     }
 
-    private fun configure(includeSelect: Boolean = true) {
+    private fun configure(
+        includeSelect: Boolean = true,
+        includeDropdown: Boolean = true,
+    ) {
         val files = myFixture.tempDirFixture
         files.createFile("angular.json", """{"projects":{"test":{"projectType":"application","root":""}}}""")
         files.createFile(
@@ -63,6 +71,7 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
                     "tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]",
             ),
         )
+        val dropdown = if (includeDropdown) ", TuiTextfieldDropdownDirective" else ""
         val select = if (includeSelect) ", TuiSelectDirective" else ""
         files.createFile(
             "src/component.ts",
@@ -71,7 +80,7 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
             import {TuiTextfieldComponent, TuiTextfieldDropdownDirective} from '@taiga-ui/core';
             import {TuiSelectDirective, TuiDataListWrapperComponent} from '@taiga-ui/kit';
             @Component({selector: 'example', templateUrl: './component.html', standalone: true,
-                imports: [TuiTextfieldComponent, TuiTextfieldDropdownDirective, TuiDataListWrapperComponent$select]})
+                imports: [TuiTextfieldComponent$dropdown, TuiDataListWrapperComponent$select]})
             export class App { items = ['Ada']; flag = true; }
             """.trimIndent(),
         )

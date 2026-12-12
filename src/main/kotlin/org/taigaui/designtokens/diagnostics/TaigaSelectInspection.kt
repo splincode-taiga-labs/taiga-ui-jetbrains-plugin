@@ -14,6 +14,7 @@ import com.intellij.psi.XmlElementVisitor
 import com.intellij.psi.xml.XmlTag
 import org.angular2.codeInsight.Angular2DeclarationsScope
 import org.angular2.codeInsight.attributes.Angular2ApplicableDirectivesProvider
+import org.angular2.lang.expr.psi.Angular2TemplateBindings
 import org.taigaui.designtokens.documentation.bindingName
 import org.taigaui.designtokens.documentation.taigaPackageName
 
@@ -40,7 +41,11 @@ class TaigaSelectInspection : LocalInspectionTool() {
                         input.matchesInstalled(KIT, "TuiSelectDirective") &&
                             field.matchesInstalled(CORE, "TuiTextfieldComponent") &&
                             tag.matchesInstalled(KIT, "TuiDataListWrapperComponent") &&
-                            tag.matchesInstalled(CORE, "TuiTextfieldDropdownDirective")
+                            tag.matchesInstalled(
+                                CORE,
+                                "TuiTextfieldDropdownDirective",
+                                Angular2TemplateBindings.get(dropdown),
+                            )
                     }
                 if (verified) {
                     holder.registerProblem(
@@ -68,11 +73,19 @@ private fun XmlTag.hasStaticSelect(): Boolean =
 private fun XmlTag.matchesInstalled(
     packageName: String,
     symbol: String,
+    bindings: Angular2TemplateBindings? = null,
 ): Boolean {
     ProgressManager.checkCanceled()
     val scope = Angular2DeclarationsScope(this)
+    // Structural directives match the implicit ng-template, not the wrapper element.
+    val provider =
+        if (bindings == null) {
+            Angular2ApplicableDirectivesProvider(this)
+        } else {
+            Angular2ApplicableDirectivesProvider(bindings)
+        }
     val receiver =
-        Angular2ApplicableDirectivesProvider(this).matched.singleOrNull {
+        provider.matched.singleOrNull {
             it.getName() == symbol && scope.contains(it)
         } ?: return false
     return receiver.sourceElement.isVerifiedPackage(packageName)
