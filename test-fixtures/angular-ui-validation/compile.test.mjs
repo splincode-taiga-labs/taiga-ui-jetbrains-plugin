@@ -12,6 +12,7 @@ const fixture = dirname(fileURLToPath(import.meta.url));
 const options = {
     strict: true,
     strictTemplates: true,
+    _enableTemplateTypeChecker: true,
     skipLibCheck: true,
     noEmit: true,
     experimentalDecorators: true,
@@ -37,6 +38,7 @@ function compile(t, contents, app = fixture) {
     ].filter(({ category }) => category === ts.DiagnosticCategory.Error);
 
     return {
+        compiler: program.compiler,
         source: program.getTsProgram().getSourceFile(path),
         checker: program.getTsProgram().getTypeChecker(),
         errors: diagnostics.map(({ code, messageText }) => ({
@@ -123,7 +125,20 @@ test('v4 modern Select compiles with and without the new attribute while retaini
                 readonly items = ['Ada', 'Lin'];
             }
         `;
-        assert.deepEqual(compile(t, source).errors, [], `includeNew=${includeNew}`);
+        const result = compile(t, source);
+        assert.deepEqual(result.errors, [], `includeNew=${includeNew}`);
+
+        // Both templates resolve the same wrapper. The static attribute switches its runtime option mode.
+        const app = result.source.statements.find(ts.isClassDeclaration);
+        const directives = result.compiler.getTemplateTypeChecker().getUsedDirectives(app);
+        const selectors = new Map(directives.map(({ ref, selector }) => [ref.node.name.text, selector]));
+        assert.equal(selectors.get('TuiSelectDirective'), 'input[tuiSelect]');
+        assert.equal(selectors.get('TuiTextfieldDropdownDirective'), 'ng-template[tuiTextfieldDropdown]');
+        assert.equal(
+            selectors.get('TuiDataListWrapperComponent'),
+            'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]',
+        );
+        assert.equal(selectors.has('TuiDataListGroupWrapperComponent'), false);
     }
 });
 

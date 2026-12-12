@@ -164,6 +164,7 @@ internal enum class TaigaDoctorMode(
             "DuplicateTaigaUIEventModifier",
             "InvalidTaigaUIEventModifierInHostBinding",
             "WrongTaigaUIImport",
+            "TaigaSelectMissingNew",
         ),
     ),
     MIGRATION(
