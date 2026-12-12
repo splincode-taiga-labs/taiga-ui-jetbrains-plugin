@@ -7,7 +7,7 @@ import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.PsiFile
-import kotlin.math.min
+import org.taigaui.designtokens.levenshteinDistance
 
 class UnknownEventPluginModifierInspection :
     LocalInspectionTool(),
@@ -89,31 +89,6 @@ internal object EventPluginUnknownModifierFinder {
         startsWith("debounce~") ||
             startsWith("throttle~") ||
             KNOWN_MODIFIERS.any { modifier -> levenshteinDistance(modifier, this) <= MAX_TYPO_DISTANCE }
-
-    private fun levenshteinDistance(
-        left: String,
-        right: String,
-    ): Int {
-        var previous = IntArray(right.length + 1) { index -> index }
-
-        left.forEachIndexed { leftIndex, leftChar ->
-            val current = IntArray(right.length + 1)
-            current[0] = leftIndex + 1
-
-            right.forEachIndexed { rightIndex, rightChar ->
-                val substitutionCost = if (leftChar == rightChar) 0 else 1
-                current[rightIndex + 1] =
-                    min(
-                        min(current[rightIndex] + 1, previous[rightIndex + 1] + 1),
-                        previous[rightIndex] + substitutionCost,
-                    )
-            }
-
-            previous = current
-        }
-
-        return previous[right.length]
-    }
 
     private val EVENT_BINDING_PATTERN = Regex("""\(([^()\s="'=]+)\)(?=\s*=)""")
     private val EVENT_SEGMENT_PATTERN = Regex("[^.]+")
