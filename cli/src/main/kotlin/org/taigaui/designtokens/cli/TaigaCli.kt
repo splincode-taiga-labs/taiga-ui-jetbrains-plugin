@@ -35,7 +35,7 @@ internal class TaigaCli(
     private val project = TaigaLocalProject(args.project, store)
 
     fun execute(): CliResponse {
-        require(Files.exists(args.project) || args.command in setOf(CliCommand.CACHE_STATUS, CliCommand.CACHE_UPDATE)) {
+        require(Files.exists(args.project) || args.command in SKIP_PATH_PRECHECK) {
             "Project path does not exist: ${args.project}"
         }
 
@@ -43,6 +43,7 @@ internal class TaigaCli(
             CliCommand.SEARCH, CliCommand.API, CliCommand.EXAMPLES, CliCommand.CONTEXT -> documentation()
             CliCommand.INSPECT -> inspectProject(project.inspect(), mode)
             CliCommand.DOCTOR -> doctor(args.project, project.inspect(), store, mode)
+            CliCommand.VALIDATE -> validateProject(args)
             CliCommand.TOKENS -> tokens()
             CliCommand.ICONS -> icons()
             CliCommand.MIGRATION -> inspectMigration(args.project, project.installed?.majorVersion, store)
@@ -134,3 +135,5 @@ internal class TaigaCli(
         return CliResponse(data, if (data.getValue("total").jsonPrimitive.int == 0) 1 else 0)
     }
 }
+
+private val SKIP_PATH_PRECHECK = setOf(CliCommand.CACHE_STATUS, CliCommand.CACHE_UPDATE, CliCommand.VALIDATE)

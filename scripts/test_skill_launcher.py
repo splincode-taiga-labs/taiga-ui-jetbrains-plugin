@@ -37,6 +37,13 @@ def main():
         assert version and run("--offline", "--version") == version
         assert json.loads(run("--version", "--json"))["version"] == version
         assert "Usage: taiga" in run("--help")
+        app = skill / "app"
+        core = app / "node_modules/@taiga-ui/core"
+        core.mkdir(parents=True)
+        (core / "package.json").write_text('{"name":"@taiga-ui/core","version":"4.69.0"}', encoding="utf-8")
+        validate = ("--offline", "--project", str(app), "validate")
+        assert json.loads(run(*validate, "packages", "--json"))["status"] == "clean"
+        assert json.loads(run(*validate, "--json", expected=4))["partial"]
         for version in ("4", "5", "5.18.0"):
             result = json.loads(run("--version", version, "--json", "search", "button", "--limit", "1"))
             assert result["documentation"]["major"] == int(version[0])

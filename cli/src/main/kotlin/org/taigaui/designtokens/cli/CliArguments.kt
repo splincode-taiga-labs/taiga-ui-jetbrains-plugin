@@ -14,6 +14,7 @@ internal enum class CliCommand(
     INSPECT("inspect-project"),
     CONTEXT("context", supportsVersion = true),
     DOCTOR("doctor"),
+    VALIDATE("validate", "[packages]"),
     TOKENS("tokens search", "[QUERY]", supportsLimit = true),
     ICONS("icons search", "[QUERY]", supportsLimit = true),
     MIGRATION("migration inspect"),
@@ -107,6 +108,9 @@ internal data class CliArguments(
                 require(command.supportsLimit && it.toIntOrNull() in 1..50) {
                     "Use --limit with a search command and a value from 1 to 50."
                 }
+            }
+            require(command != CliCommand.VALIDATE || values.isEmpty() || values == listOf("packages")) {
+                "Usage: taiga validate [packages]"
             }
             require("--cdn" !in flags || command == CliCommand.ICONS) { "Use --cdn with icons search." }
         }

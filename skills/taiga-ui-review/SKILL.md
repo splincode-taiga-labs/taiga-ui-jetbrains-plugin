@@ -32,6 +32,8 @@ Trace values through affected forms, event handlers, and callers. Check the area
 - Dialogs: initial and restored focus, keyboard containment, and the result of each enabled dismiss or confirm path.
 - Styles: effective token overrides, explicit deprecations, and icon availability. Use `taiga_ui_resolve_token` or the IDE Token Explorer for effective styles.
 
+When read-only execution is available, run `taiga --offline --project APP validate --json` per affected app. Inspect `findings` and `coverage.skipped` even on exit 4. Use `taiga_ui_inspect_app` in app mode for rules requiring Angular PSI. Deduplicate CLI, Doctor and compiler reports by consumer app, rule or cause, and location or package. Keep the strongest evidence and report unverified checks.
+
 Confirm app inspection warnings against the relevant diff. Partial results are incomplete.
 
 Trace ownership of form/UI state and the lifetime of providers, subscriptions, and overlays. Look for duplicated state, forwarding-only wrappers, and style overrides that reimplement supported Taiga UI options. A simpler approach must preserve installed API, provider scope, control semantics, and existing callers. Keep related logic together unless extraction clarifies responsibility.

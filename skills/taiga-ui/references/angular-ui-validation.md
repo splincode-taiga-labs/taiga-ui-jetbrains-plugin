@@ -8,3 +8,9 @@ Use this workflow for development, migration, refactoring, and review. Work from
 4. **Runtime.** Use existing component or browser tests to exercise the relevant interaction and observable outcome. For example, open and select from the actual dropdown, assert the emitted value, or check loading and focus transitions. Confirm failures with a counterexample and, where possible, a working control. Compilation establishes only the checks actually enabled.
 
 Local package metadata, declarations, project sources, and the project's existing commands are enough to use this workflow. CLI and MCP can supply evidence when available. For read-only review, run only checks that preserve the project and its Git state. Keep generated output in an authorized disposable location or skip the check. Report the app, versions, commands or evidence, and which of composition, compilation, directive attachment, and runtime remain unverified.
+
+## Before finishing
+
+After the last Angular edit, run `taiga --offline --project APP validate --json` for each affected app when available. Read findings even on a nonzero exit. Exit 4 or partial coverage leaves checks open. Use `taiga_ui_inspect_app` in app mode for Angular PSI when connected. Record unavailable checks explicitly. Package alignment alone cannot verify a template.
+
+Run the affected app's existing strict Angular build and relevant interaction tests within the task's permissions. Fix regressions introduced by your changes and rerun affected checks. Report commands, outcomes and remaining gaps before calling the work verified. During read-only review, preserve the workspace and report defects without edits.
