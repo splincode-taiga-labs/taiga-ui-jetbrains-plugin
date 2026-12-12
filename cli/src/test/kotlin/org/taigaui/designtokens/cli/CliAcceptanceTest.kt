@@ -354,6 +354,8 @@ class CliAcceptanceTest {
         assertEquals("incomplete", partial.data.string("status"))
         assertTrue(partial.data.toString().contains("TaigaSelectMissingOptionValue"))
         assertTrue(partial.data.toString().contains("requires_angular_psi"))
+        assertTrue(partial.data.toString().contains("InternalTaigaUIDesignToken"))
+        assertTrue(partial.data.toString().contains("requires_effective_styles"))
         write(app.resolve("package.json"), """{"dependencies":{"@taiga-ui/kit":"4.69.0"}}""")
         val missing = call("validate", "packages", "--project", app.toString())
         assertEquals(4, missing.code)

@@ -159,6 +159,7 @@ internal enum class TaigaDoctorMode(
         "Taiga UI Doctor",
         setOf(
             "UnknownTaigaUIDesignToken",
+            "InternalTaigaUIDesignToken",
             "DeprecatedTaigaUIDesignToken",
             "UnknownTaigaUIEventModifier",
             "DuplicateTaigaUIEventModifier",

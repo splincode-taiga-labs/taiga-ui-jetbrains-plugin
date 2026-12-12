@@ -54,6 +54,7 @@ private fun inspectUnknownDesignTokens(
 ) {
     val catalog = file.designTokenCatalogForInspection() ?: return
     val knownTokens = catalog.map(DesignTokenCatalogEntry::name).toSet()
+    val replacements by lazy(LazyThreadSafetyMode.NONE) { catalog.suggestedTokenNames() }
 
     DesignTokenReferenceAtOffsetFinder
         .findAll(file.text)
@@ -62,7 +63,7 @@ private fun inspectUnknownDesignTokens(
             holder.registerUnknownTokenProblem(
                 file,
                 reference,
-                DesignTokenNameMatcher.suggestions(reference.name, knownTokens),
+                DesignTokenNameMatcher.suggestions(reference.name, replacements),
             )
         }
 }

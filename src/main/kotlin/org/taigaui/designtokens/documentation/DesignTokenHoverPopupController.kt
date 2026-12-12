@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.taigaui.designtokens.completion.suggestedTokenNames
 import org.taigaui.designtokens.index.DesignTokenDeclaration
 import org.taigaui.designtokens.project.DesignTokenIndexService
 import org.taigaui.designtokens.psi.LocalDesignTokenOverrideResolver
@@ -444,7 +445,7 @@ private fun PopupTarget.resolvePopupData(indexService: DesignTokenIndexService):
                 runCatching {
                     DesignTokenNameMatcher.suggestions(
                         tokenName,
-                        indexService.completionTokenNames(sourceFile),
+                        indexService.completionTokenCatalog(sourceFile).suggestedTokenNames(),
                     )
                 }.getOrDefault(emptyList())
 

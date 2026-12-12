@@ -205,6 +205,14 @@ project overrides, and reference chains. Use the source icon beside a value to o
 to copy a CSS reference. The list follows the active file's Taiga UI scope and marks names that are only known to the
 catalog. Use **Reload** after editing styles or installing packages while staying in the same file.
 
+### Check internal token usage
+
+The editor and Doctor flag direct references to installed `--tui-const-*` constants in CSS, Less and SCSS declarations.
+The weak warning names the package. Choose a public token by purpose in the Token Explorer. Equal colors can serve different roles.
+The inspection skips catalog-only names, deprecated tokens, project overrides and names declared in the same file.
+Unknown-token corrections, hover suggestions and completion exclude package constants. Project-owned names remain available.
+No icon is reported missing from an unavailable CDN catalog.
+
 ### Replace a color with a token
 
 Put the caret on a standalone hex, `rgb()`, or `rgba()` value in CSS, Less, or SCSS and press **Alt+Enter**. Choose

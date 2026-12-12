@@ -52,6 +52,7 @@ class DesignTokenCompletionContributor : CompletionContributor() {
         }
 
         entries
+            .filterNot(DesignTokenCatalogEntry::isPackageConstant)
             .sortedWith(COMPLETION_ENTRY_COMPARATOR)
             .forEach { entry ->
                 matchingResult.addElement(entry.toLookupElement())

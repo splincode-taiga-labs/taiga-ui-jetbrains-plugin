@@ -188,6 +188,53 @@ class DeprecatedDesignTokenIntegrationTest : BasePlatformTestCase() {
         assertNull(currentEntry.deprecation)
     }
 
+    fun testInternalConstantReportsOnlyThePackageReferenceAndKeepsTheFileUnchanged() {
+        myFixture.enableInspections(InternalDesignTokenInspection(), UnknownDesignTokenInspection())
+        val workspace = createWorkspace("constants", deprecated = true)
+        val path = workspace.resolve("src/card.less")
+        val text =
+            """
+            .card {
+                color: var(--tui-const-ink);
+                background: var(--tui-text-primary);
+                border-color: var(--tui-const-old);
+                outline-color: var(--tui-const-missing);
+                content: "var(--tui-const-ink)";
+                /* color: var(--tui-const-ink); */
+            }
+            """.trimIndent()
+        myFixture.configureFromExistingVirtualFile(createFile(path, text))
+        val catalog = indexService.completionTokenCatalog(path)
+        assertFalse("--tui-const-ink" in catalog.suggestedTokenNames())
+        assertTrue("--tui-text-primary" in catalog.suggestedTokenNames())
+        val highlights = myFixture.doHighlighting()
+        val advisory = highlights.single { it.description?.startsWith("Internal Taiga UI constant") == true }
+        assertEquals(text.indexOf("--tui-const-ink"), advisory.startOffset)
+        assertEquals("--tui-const-ink", text.substring(advisory.startOffset, advisory.endOffset))
+        assertTrue(advisory.description.orEmpty().contains("@taiga-ui/design-tokens"))
+        assertEquals(1, highlights.count { it.description == "Unknown Taiga UI design token" })
+        assertEquals(1, highlights.count { it.description?.startsWith(DEPRECATED_TOKEN_MESSAGE) == true })
+        assertEquals(text, myFixture.editor.document.text)
+    }
+
+    fun testLocalAndProjectConstantsAreNotPackageWarnings() {
+        myFixture.enableInspections(InternalDesignTokenInspection())
+        val workspace = createWorkspace("local", deprecated = false)
+        val path = workspace.resolve("src/card.css")
+        val text = ".card { --tui-const-ink: red; color: var(--tui-const-ink); }"
+        myFixture.configureFromExistingVirtualFile(createFile(path, text))
+        indexService.completionTokenCatalog(path)
+        assertFalse(myFixture.doHighlighting().any { it.description?.startsWith("Internal Taiga UI constant") == true })
+
+        val other = createWorkspace("override-constant", deprecated = false)
+        createFile(other.resolve("project.json"), """{"targets":{"build":{"options":{"styles":["src/styles.less"]}}}}""")
+        createFile(other.resolve("src/styles.less"), ":root { --tui-const-ink: red; }")
+        val source = other.resolve("src/card.less")
+        myFixture.configureFromExistingVirtualFile(createFile(source, ".card { color: var(--tui-const-ink); }"))
+        assertTrue("--tui-const-ink" in indexService.completionTokenCatalog(source).suggestedTokenNames())
+        assertFalse(myFixture.doHighlighting().any { it.description?.startsWith("Internal Taiga UI constant") == true })
+    }
+
     private fun createWorkspace(
         name: String,
         deprecated: Boolean,
@@ -213,6 +260,8 @@ class DeprecatedDesignTokenIntegrationTest : BasePlatformTestCase() {
                 $deprecationComment--tui-legacy: #000;
                 --tui-legacy-secondary: #111;
                 --tui-text-primary: #222;
+                --tui-const-ink: #333;
+                $deprecationComment--tui-const-old: #444;
             }
             """.trimIndent(),
         )
