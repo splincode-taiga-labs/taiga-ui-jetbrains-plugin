@@ -125,6 +125,7 @@ internal fun XmlTag.matchesTaiga469(
     symbol: String,
     bindings: Angular2TemplateBindings? = null,
     requiredInput: String? = null,
+    checkNameSources: Boolean = false,
 ): Boolean {
     ProgressManager.checkCanceled()
     val scope = Angular2DeclarationsScope(this)
@@ -135,13 +136,19 @@ internal fun XmlTag.matchesTaiga469(
         } else {
             Angular2ApplicableDirectivesProvider(bindings)
         }
-    val receiver =
-        provider.matched.singleOrNull {
-            it.getName() == symbol && scope.contains(it)
-        } ?: return false
+    val directives = provider.matched.filter(scope::contains)
+    val receiver = directives.singleOrNull { it.getName() == symbol } ?: return false
+    if (checkNameSources && directives.any { !it.sourceElement.isKnownNameSource() }) return false
     return receiver.sourceElement.isVerifiedPackage(packageName) &&
         (requiredInput == null || receiver.inputs.any { it.name == requiredInput && it.required })
 }
+
+// A directive matching the same selector can supply an accessible name through host bindings.
+private fun PsiElement.isKnownNameSource(): Boolean =
+    when (val pkg = taigaPackageName()) {
+        CORE, KIT -> isVerifiedPackage(pkg)
+        else -> containingFile?.originalFile?.virtualFile?.path?.contains("/node_modules/@angular/forms/") == true
+    }
 
 @Suppress("ReturnCount")
 private fun PsiElement.isVerifiedPackage(packageName: String): Boolean {

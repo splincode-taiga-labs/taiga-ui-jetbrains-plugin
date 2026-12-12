@@ -58,7 +58,7 @@ private fun XmlTag.isUnnamedIconButton(): Boolean {
     return hasOnlyAttributes(BUTTON_ATTRIBUTES) &&
         !insideLabel() &&
         JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(containingFile) {
-            matchesTaiga469("@taiga-ui/core", "TuiButton")
+            matchesTaiga469("@taiga-ui/core", "TuiButton", checkNameSources = true)
         }
 }
 
@@ -72,8 +72,8 @@ private fun XmlTag.isUnnamedSelect(): Boolean {
     return hasOnlyAttributes(SELECT_ATTRIBUTES) &&
         !insideLabel() &&
         JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(containingFile) {
-            matchesTaiga469("@taiga-ui/kit", "TuiSelectDirective") &&
-                field.matchesTaiga469("@taiga-ui/core", "TuiTextfieldComponent")
+            matchesTaiga469("@taiga-ui/kit", "TuiSelectDirective", checkNameSources = true) &&
+                field.matchesTaiga469("@taiga-ui/core", "TuiTextfieldComponent", checkNameSources = true)
         }
 }
 

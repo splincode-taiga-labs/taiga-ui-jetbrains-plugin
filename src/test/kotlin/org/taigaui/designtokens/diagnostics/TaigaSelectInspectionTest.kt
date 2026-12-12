@@ -93,6 +93,12 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         assertEquals(0, findings(SELECT_FIELD, SELECT_MESSAGE))
     }
 
+    fun testAdditionalDirectiveCanSupplyNameWithoutExtraAttributes() {
+        configure(includeHost = true)
+        assertEquals(0, findings(ICON_BUTTON, BUTTON_MESSAGE))
+        assertEquals(0, findings(SELECT_FIELD, SELECT_MESSAGE))
+    }
+
     private fun findings(
         template: String,
         prefix: String = "Taiga UI 4.69.0 Select",
@@ -110,6 +116,7 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         includeDropdown: Boolean = true,
         includeValue: Boolean = true,
         includeButton: Boolean = true,
+        includeHost: Boolean = false,
     ) {
         val files = myFixture.tempDirFixture
         files.createFile("angular.json", """{"projects":{"test":{"projectType":"application","root":""}}}""")
@@ -140,6 +147,8 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
                     "tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]",
             ),
         )
+        files.createFile("src/name.d.ts", declarations("AppName" to "button[tuiIconButton], input[tuiSelect]"))
+        val host = if (includeHost) ", AppName" else ""
         val button = if (includeButton) ", TuiButton" else ""
         val dropdown = if (includeDropdown) ", TuiTextfieldDropdownDirective" else ""
         val value = if (includeValue) ", TuiOptionWithValue" else ""
@@ -148,12 +157,13 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
             "src/component.ts",
             """
             import {Component} from '@angular/core';
+            import {AppName} from './name';
             import {TuiButton, TuiTextfieldComponent, TuiTextfieldDropdownDirective} from '@taiga-ui/core';
             import {TuiDataListComponent, TuiOptionNew, TuiOptionWithValue} from '@taiga-ui/core';
             import {TuiSelectDirective, TuiDataListWrapperComponent} from '@taiga-ui/kit';
             @Component({selector: 'example', templateUrl: './component.html', standalone: true,
                 imports: [TuiTextfieldComponent$button$dropdown, TuiDataListWrapperComponent$select,
-                    TuiDataListComponent, TuiOptionNew$value]})
+                    TuiDataListComponent, TuiOptionNew$value$host]})
             export class App { items = ['Ada']; flag = true; }
             """.trimIndent(),
         )
