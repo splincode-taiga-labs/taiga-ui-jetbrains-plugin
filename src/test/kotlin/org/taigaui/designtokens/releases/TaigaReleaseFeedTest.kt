@@ -219,8 +219,7 @@ class TaigaReleaseFeedTest {
                         5,
                         fetch,
                         options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
-                    )
-                    .version,
+                    ).version,
             )
             assertEquals(1, calls)
 
@@ -237,8 +236,7 @@ class TaigaReleaseFeedTest {
                         5,
                         fetch,
                         options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
-                    )
-                    .version,
+                    ).version,
             )
             assertNull(
                 restarted
