@@ -28,6 +28,57 @@ def request_path(address):
     return f"{path}?{address.query}" if address.query else path
 
 
+class McpToolError(ValueError):
+    """Expose a stable diagnostic without copying server messages into reports."""
+
+    def __init__(self, name, result):
+        messages = [
+            item["text"].lower() for item in (result.get("content") or [])
+            if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)
+        ]
+        self.reason = "tool_error"
+        if any("unable to determine the target project" in message for message in messages):
+            self.reason = "target_project_unresolved"
+        elif name == "taiga_ui_inspect_migration" and any(
+            "this workspace already has a migrations.json file." in message for message in messages
+        ):
+            self.reason = "new_migration_requires_no_saved_plan"
+        elif name == "taiga_ui_inspect_nx_migration_plan" and any(
+            "no existing migrations.json was found in this nx workspace." in message for message in messages
+        ):
+            self.reason = "saved_nx_migration_plan_missing"
+        elif name == "taiga_ui_inspect_nx_migration_plan" and any(
+            "migrations.json does not contain the taiga ui v4 to v5 migration." in message for message in messages
+        ):
+            self.reason = "saved_nx_migration_plan_missing_taiga_step"
+        message = f"{name} returned a tool error."
+        if self.reason == "target_project_unresolved":
+            message += " Unable to determine the target project; check --project-path and the advertised schema."
+        super().__init__(message)
+
+
+def project_arguments(tools, name, arguments, project_path):
+    """Pass an explicit IDE project only to tools that advertise a string projectPath."""
+    if project_path is not None:
+        schema = tools.get(name, {}).get("inputSchema")
+        properties = schema.get("properties") if isinstance(schema, dict) else None
+        project = properties.get("projectPath") if isinstance(properties, dict) else None
+        kind = project.get("type") if isinstance(project, dict) else None
+        if kind == "string" or (isinstance(kind, list) and "string" in kind):
+            return {**arguments, "projectPath": project_path}
+    return arguments
+
+
+class DirectProjectSession:
+    def __init__(self, session, tools, project_path):
+        self.session = session
+        self.tools = tools
+        self.project_path = project_path
+
+    def call(self, name, arguments):
+        return self.session.call(name, project_arguments(self.tools, name, arguments, self.project_path))
+
+
 class McpSession:
     def __init__(self, events, post_address, timeout=60):
         self.events = events
@@ -95,7 +146,7 @@ class McpSession:
     def call(self, name, arguments):
         result = self.send("tools/call", {"name": name, "arguments": arguments})
         if result.get("isError"):
-            raise ValueError(f"{name} returned a tool error.")
+            raise McpToolError(name, result)
         structured = result.get("structuredContent")
         if not isinstance(structured, dict):
             # Older transports may serialize the structured result as a text content item.

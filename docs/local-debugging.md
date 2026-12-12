@@ -141,6 +141,15 @@ python3 scripts/run-mcp-sandbox.py '<HTTP Stream URL>' --transport http
 ```
 
 The same flag is supported by the descriptor exporter, standalone smoke runner and Linux offline runner.
+For a directly exposed tool that cannot resolve the target project, add
+`--project-path '<opened IDE project root>'` to `scripts/smoke-mcp.py`, `scripts/audit-mcp-workspace.py`,
+or `scripts/benchmark-intelligence.py` (separate from its CLI `--project` app directory).
+The sandbox runner supplies its known fixture root in both direct and router modes.
+Use the absolute project root as opened by WebStorm, not the app subdirectory or source file.
+The runners forward it only when the direct tool advertises a string `projectPath`. Without the option,
+calls are unchanged. Router-only project selection remains separate. Published smoke/audit results do not
+include the explicit path or raw tool error text; inspect local logs and traces before sharing them.
+
 SSE remains the default. The small test client supports the negotiated 2025 request/response protocol,
 JSON and per-request SSE responses, and optional HTTP session IDs. It does not implement unsolicited server
 requests, asynchronous GET streams, resume, or newer stateless protocol revisions.
@@ -150,6 +159,10 @@ The Python tests exercise a local protocol fixture; verify actual IDE compatibil
 
 On IDE builds that offer **Router-only** in **Settings | AI | MCP Server | Exposed Tools**, enable the Taiga tools
 and mark them router-only rather than disabling them. Keep the JetBrains `execute_tool` router exposed.
+For external smoke clients (SSE or Streamable HTTP), set **Enable router-only mode for** to **All agents**
+under **Exposed Tools** and apply the settings. With **ACP agents only** (the observed default on WebStorm 2026.3.1),
+external clients can still discover the Taiga tools directly even when each is marked Router-only.
+Reconnect the external client and check discovery before running the smoke. Restore the previous scope after testing.
 The [WebStorm MCP guide](https://www.jetbrains.com/help/webstorm/mcp-server.html#universal-tools) documents
 the router's `command` and `projectPath` arguments.
 

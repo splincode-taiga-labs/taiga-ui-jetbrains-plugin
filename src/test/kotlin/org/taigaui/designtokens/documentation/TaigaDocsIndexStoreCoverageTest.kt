@@ -4,11 +4,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -19,12 +21,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.taigaui.designtokens.settings.TaigaNetworkAccess
+import org.taigaui.designtokens.settings.TaigaNetworkMode
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class TaigaDocsIndexStoreCoverageTest {
     @get:Rule
@@ -216,6 +223,101 @@ class TaigaDocsIndexStoreCoverageTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `loaded index refreshes on demand in online mode and coalesces retries`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val cache = TaigaDocsCache(temporaryFolder.newFolder("lifecycle").toPath())
+            val clock = AtomicReference(Instant.now())
+            var mode = TaigaNetworkMode.CACHE_FIRST
+            val calls = AtomicInteger()
+            val started = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            cache.write(source, docs("Cached"))
+            val repository =
+                TaigaDocsRepository(
+                    fetcher =
+                        TaigaDocsFetcher {
+                            calls.incrementAndGet()
+                            started.complete(Unit)
+                            assertTrue(release.await(5, TimeUnit.SECONDS))
+                            null
+                        },
+                    cache = cache,
+                    network = TaigaNetworkAccess { mode },
+                )
+            val store = TaigaDocsIndexStore(scope, repository, clock::get)
+
+            try {
+                val initial = requireNotNull(store.indexFor(source))
+                clock.updateAndGet { it.plus(Duration.ofHours(7)) }
+                assertSame(initial, store.indexFor(source))
+                assertEquals(0, calls.get())
+
+                mode = TaigaNetworkMode.ONLINE
+                repeat(10) { assertSame(initial, store.indexFor(source)) }
+                withTimeout(5_000) { started.await() }
+                assertEquals(1, calls.get())
+                release.countDown()
+                withTimeout(5_000) {
+                    requireNotNull(scope.coroutineContext[Job]).children.toList().joinAll()
+                }
+                repeat(10) { assertSame(initial, store.indexFor(source)) }
+                assertEquals(1, calls.get())
+                clock.updateAndGet { it.plus(Duration.ofMinutes(16)) }
+                withTimeout(5_000) {
+                    while (calls.get() < 2) {
+                        store.indexFor(source)
+                        delay(10)
+                    }
+                }
+                assertEquals(2, calls.get())
+                assertSame(initial, store.cached(source))
+            } finally {
+                release.countDown()
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `missing catalog shares cold refresh and backs off after failure`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val clock = AtomicReference(Instant.now())
+            val calls = AtomicInteger()
+            val started = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            val repository =
+                TaigaDocsRepository(
+                    fetcher =
+                        TaigaDocsFetcher {
+                            calls.incrementAndGet()
+                            started.complete(Unit)
+                            assertTrue(release.await(5, TimeUnit.SECONDS))
+                            null
+                        },
+                    cache = TaigaDocsCache(temporaryFolder.newFolder("cold-failure").toPath()),
+                )
+            val store = TaigaDocsIndexStore(scope, repository, clock::get)
+
+            try {
+                val lookup = async { store.indexFor(source) }
+                withTimeout(5_000) { started.await() }
+                val manual = async(start = CoroutineStart.UNDISPATCHED) { store.refresh(source) }
+                release.countDown()
+                assertNull(lookup.await())
+                assertNull(manual.await())
+                repeat(5) { assertNull(store.indexFor(source)) }
+                assertEquals(1, calls.get())
+                clock.updateAndGet { it.plus(Duration.ofMinutes(16)) }
+                assertNull(store.indexFor(source))
+                assertEquals(2, calls.get())
+            } finally {
+                release.countDown()
+                scope.cancel()
+            }
+        }
 
     private fun docs(description: String): String =
         listOf(

@@ -1,7 +1,6 @@
 package org.taigaui.designtokens.documentation
 
 import java.net.URI
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
@@ -77,7 +76,7 @@ internal data class TaigaDocsProvenance(
     val bundledDate: LocalDate? = null,
 ) {
     val isStale: Boolean?
-        get() = retrievedAt?.isBefore(Instant.now().minus(Duration.ofHours(6)))
+        get() = retrievedAt?.let { !it.plus(TAIGA_DOCS_FRESHNESS).isAfter(Instant.now()) }
 }
 
 internal class TaigaDocsIndex(

@@ -12,6 +12,8 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.PsiTestUtil
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 class TaigaMigrationActionTest : HeavyPlatformTestCase() {
     override fun isCreateDirectoryBasedProject(): Boolean = true
@@ -90,7 +92,7 @@ class TaigaMigrationActionTest : HeavyPlatformTestCase() {
             saveWorkspaceDocuments(workspace)
             assertFalse(manager.isDocumentUnsaved(insideDocument))
             assertTrue(manager.isDocumentUnsaved(outsideDocument))
-            assertEquals("changed", Files.readString(workspace.resolve("source.ts")))
+            assertFileEventually(workspace.resolve("source.ts"), "changed")
             assertEquals("original", Files.readString(path.resolve("outside.ts")))
         } finally {
             manager.saveDocument(outsideDocument)
@@ -119,6 +121,21 @@ class TaigaMigrationActionTest : HeavyPlatformTestCase() {
         } finally {
             manager.saveDocument(document)
         }
+    }
+
+    private fun assertFileEventually(
+        path: Path,
+        expected: String,
+    ) {
+        val timeoutNanos = TimeUnit.SECONDS.toNanos(5)
+        val deadline = System.nanoTime() + timeoutNanos
+
+        while (System.nanoTime() < deadline) {
+            if (runCatching { Files.readString(path) }.getOrNull() == expected) return
+            Thread.sleep(10)
+        }
+
+        assertEquals(expected, Files.readString(path))
     }
 
     private fun event(

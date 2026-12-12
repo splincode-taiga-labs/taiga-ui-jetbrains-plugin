@@ -1,0 +1,122 @@
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from mcp_client import McpToolError
+
+spec = importlib.util.spec_from_file_location("benchmark", Path(__file__).with_name("benchmark-intelligence.py"))
+benchmark = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(benchmark)
+
+
+class BenchmarkTest(unittest.TestCase):
+    def setUp(self):
+        self.session = Mock()
+        self.wire = {"structuredContent": {"networkPolicy": "OFFLINE_ONLY"}}
+        self.session.send.return_value = self.wire
+        self.path = "/fixture/проект with spaces"
+        self.source = "apps/demo/app.ts"
+        self.tools = {
+            "taiga_ui_inspect_project": {"inputSchema": {"properties": {"projectPath": {"type": "string"}}}},
+            "taiga_ui_search_api": {"inputSchema": {"properties": {"projectPath": {"type": ["string", "null"]}}}},
+            "taiga_ui_get_examples": {"inputSchema": {"properties": {"source": {"type": "string"}}}},
+        }
+
+    def test_request_measurement_matches_sent_payload(self):
+        for operation, query, options, scoped in (
+            ("inspect", None, {}, True),
+            ("search", "tuiButton", {"compact": True}, True),
+            ("examples", "components/button", {}, False),
+        ):
+            with self.subTest(operation=operation):
+                request, output, size = benchmark.mcp_call(
+                    self.session, self.source, operation, query,
+                    tools=self.tools, project_path=self.path, **options,
+                )
+                method, payload = self.session.send.call_args.args
+                self.assertEqual(method, "tools/call")
+                self.assertEqual(payload["arguments"].get("projectPath"), self.path if scoped else None)
+                self.assertEqual(payload["arguments"]["source"], self.source)
+                self.assertEqual(json.loads(request), payload)
+                self.assertEqual(request, benchmark.encode(payload))
+                self.assertEqual(output, self.wire["structuredContent"])
+                self.assertEqual(size, len(benchmark.encode(self.wire)))
+                if options:
+                    self.assertTrue(payload["arguments"]["compact"])
+
+    def test_no_path_preserves_request_and_scoped_bytes_are_counted(self):
+        def sample(path):
+            def transport(operation, query):
+                return benchmark.mcp_call(self.session, self.source, operation, query,
+                                          tools=self.tools, project_path=path)
+            _, row = benchmark.sample(transport, "inspect", SimpleNamespace(
+                component="tuiButton", section="components/button", token="background", icon="search",
+            ), False, None)
+            payload = self.session.send.call_args.args[1]
+            self.assertEqual(row["input_bytes"], len(benchmark.encode(payload)) + 1)
+            self.assertNotIn(self.path, json.dumps(row))
+            return payload, row
+
+        plain, plain_row = sample(None)
+        scoped, scoped_row = sample(self.path)
+        self.assertEqual(plain["arguments"], {"source": self.source})
+        self.assertEqual(scoped["arguments"], {"source": self.source, "projectPath": self.path})
+        self.assertEqual(scoped_row["input_bytes"] - plain_row["input_bytes"],
+                         len(benchmark.encode(scoped)) - len(benchmark.encode(plain)))
+
+    def test_error_reports_reason_without_project_path(self):
+        self.session.send.return_value = {
+            "isError": True,
+            "content": [{"type": "text", "text": "Unable to determine the target project: " + self.path}],
+        }
+        with self.assertRaises(McpToolError) as caught:
+            benchmark.mcp_call(self.session, self.source, "inspect", None,
+                               tools=self.tools, project_path=self.path)
+        self.assertEqual(caught.exception.reason, "target_project_unresolved")
+        self.assertNotIn(self.path, str(caught.exception))
+
+    def test_main_forwards_project_root_to_all_calls_including_compact_search(self):
+        self.session.list_tools.return_value = self.tools
+        for name, descriptor in self.tools.items():
+            descriptor["name"] = name
+        response = {
+            "networkPolicy": "OFFLINE_ONLY", "networkRequests": {"documentation": 0},
+            "matches": [{"sectionId": "components/button"}],
+        }
+        argv = ["benchmark", "--project", "apps/demo", "--source", self.source,
+                "--endpoint", "http://localhost:1234/mcp", "--transport", "http",
+                "--project-path", self.path, "--iterations", "1"]
+
+        def measure(transport, args, skills, tokenizer):
+            transport("inspect", None)
+            return {}
+
+        def cli_call(args, executable, operation, query):
+            self.assertEqual(args.project, Path("apps/demo"))
+            return b"", response, 0
+
+        with (patch("sys.argv", argv),
+              patch.object(benchmark.shutil, "which", return_value="taiga"),
+              patch.object(benchmark, "cli_call", side_effect=cli_call),
+              patch.object(benchmark, "connect") as connect,
+              patch.object(benchmark, "measure", side_effect=measure),
+              patch.object(benchmark, "verify_contract"),
+              patch.object(benchmark, "peak_rss", return_value=None),
+              patch("builtins.print") as print_result):
+            connect.return_value.__enter__.return_value = self.session
+            self.session.send.return_value = {"structuredContent": response}
+            benchmark.main()
+        connect.assert_called_once_with("http://localhost:1234/mcp", transport="http")
+        calls = [call.args[1] for call in self.session.send.call_args_list]
+        self.assertTrue(any(payload["arguments"].get("compact") for payload in calls))
+        for payload in calls:
+            if payload["name"] in self.tools:
+                self.assertEqual(payload["arguments"]["projectPath"], self.path)
+        self.assertNotIn(self.path, print_result.call_args.args[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
