@@ -1,13 +1,17 @@
 package org.taigaui.designtokens.icons
 
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.util.concurrency.AppExecutorUtil
 import com.intellij.util.ui.UIUtil
 import org.taigaui.designtokens.cache.CoalescingRefreshCallbacks
 import org.taigaui.designtokens.cache.RefreshCallback
+import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.PerformanceDiagnostics
 import org.taigaui.designtokens.diagnostics.PerformanceMetric
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicInteger
 
 class IconCatalogInvalidationIntegrationTest : BasePlatformTestCase() {
@@ -320,6 +324,32 @@ class IconCatalogInvalidationIntegrationTest : BasePlatformTestCase() {
             .snapshot()
             .getValue(PerformanceMetric.ICON_CATALOG_LOAD)
             .count
+
+    fun testInspectionUsesOnlyTheMatchingLocalScopeAndRechecksAfterInvalidation() {
+        val public = tempRoot.resolve("public")
+        val privateApp = tempRoot.resolve("private")
+        val publicSource = createSourceFile(public)
+        val privateSource = createSourceFile(privateApp)
+        createIcon(public, "icons/src/eye.svg")
+        createIcon(privateApp, "icons/src/unrelated.svg")
+        createPackage(privateApp, "proprietary")
+        val before = NetworkRequestDiagnostics.snapshot()
+        assertEquals(listOf("@tui.eye"), inspection(publicSource)?.names)
+        assertNull(inspection(privateSource))
+        createIcon(privateApp, "tds-icons/src/actions/check.svg")
+        assertEquals(listOf("@tui.actions.check"), inspection(privateSource)?.names)
+        val added = createIcon(public, "icons/src/added.svg")
+        assertEquals(1, service.invalidate(listOf(added)))
+        assertEquals(listOf("@tui.added", "@tui.eye"), inspection(publicSource)?.names)
+        assertEquals(before, NetworkRequestDiagnostics.snapshot())
+    }
+
+    private fun inspection(source: Path): IconCatalog? =
+        PlatformTestUtil.waitForFuture(
+            AppExecutorUtil.getAppExecutorService().submit(
+                Callable { service.inspectionCatalog(source) },
+            ),
+        )
 
     private fun createSourceFile(workspace: Path): Path {
         val sourceFile = workspace.resolve("src/app.ts")

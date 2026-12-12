@@ -211,7 +211,6 @@ The editor and Doctor flag direct references to installed `--tui-const-*` consta
 The weak warning names the package. Choose a public token by purpose in the Token Explorer. Equal colors can serve different roles.
 The inspection skips catalog-only names, deprecated tokens, project overrides and names declared in the same file.
 Unknown-token corrections, hover suggestions and completion exclude package constants. Project-owned names remain available.
-No icon is reported missing from an unavailable CDN catalog.
 
 ### Replace a color with a token
 
@@ -336,6 +335,15 @@ Use **Refresh catalog** in the icon browser to populate or update the cache expl
 Offline only blocks remote refresh.
 Project Doctor reports the CDN disk cache's freshness, icon count and retrieval timestamp without probing the network.
 The cache contains catalog metadata, not downloaded SVG previews.
+
+### Check icon names
+
+The editor and Doctor underline a static `@tui.*` name when it is absent from the app's local icon catalog.
+For example, `<tui-icon icon="@tui.eyee" />` gets a spelling hint if the installed catalog contains only `@tui.eye`.
+Check your custom resolver before changing the name. The inspection never edits the template.
+
+The check requires an unambiguous Angular input on a supported Taiga UI core icon or button directive.
+It skips dynamic expressions, asset paths, incomplete local catalogs and CDN-only setups, including cached remote lists.
 
 ### Icon preview
 

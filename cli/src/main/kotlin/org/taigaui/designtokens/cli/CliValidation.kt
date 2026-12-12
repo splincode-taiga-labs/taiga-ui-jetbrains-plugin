@@ -23,6 +23,7 @@ private val IDE_RULES =
         "TaigaSelectMissingNew" to "requires_angular_psi",
         "TaigaSelectMissingOptionValue" to "requires_angular_psi",
         "InternalTaigaUIDesignToken" to "requires_effective_styles",
+        "UnknownTaigaUIIcon" to "requires_angular_psi",
     )
 private val RELEASE = Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?""")
 

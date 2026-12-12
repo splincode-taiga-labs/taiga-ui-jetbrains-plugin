@@ -11,8 +11,23 @@ import org.taigaui.designtokens.packageinfo.TaigaUiPackageScope
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CancellationException
 
 class IconCatalogCoverageTest {
+    @Test
+    fun `local inspection skips empty sources and propagates cancellation`() {
+        val root = Files.createTempDirectory("taiga-empty-icons")
+        try {
+            val scanner = LocalIconCatalogScanner()
+            assertNull(scanner.load(root).catalog.completeLocalRoot)
+            Files.writeString(root.resolve("eye.svg"), "<svg/>")
+            val result = runCatching { scanner.load(root) { throw CancellationException() } }
+            assertTrue(result.exceptionOrNull() is CancellationException)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun `loader returns a local empty catalog without eligible sources`() {
         val root = Files.createTempDirectory("icon-catalog-no-sources")

@@ -1,7 +1,9 @@
 package org.taigaui.designtokens.icons
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
@@ -58,11 +60,23 @@ internal class IconCompletionService(
                 ?: return IconCatalog(emptyList())
         val lookup = cache.lookup(scopeRoot)
 
-        if (lookup.needsLoad()) {
+        if (lookup.needsLoad) {
             scheduleWarmup(scopeRoot, onUpdated)
         }
 
         return lookup?.catalog
+    }
+
+    @Suppress("ReturnCount")
+    internal fun inspectionCatalog(sourceFile: Path): IconCatalog? {
+        if (ApplicationManager.getApplication().isDispatchThread) return null
+        ProgressManager.checkCanceled()
+        val root = loader.resolveScopeRoot(sourceFile) ?: return null
+        val generation = cache.generation(root)
+        val current = cache.lookup(root)
+        if (current != null) return current.catalog.takeIf { current.isFresh && it.completeLocalRoot != null }
+        val result = loader.loadLocalForInspection(root) { ProgressManager.checkCanceled() } ?: return null
+        return result.catalog.takeIf { cache.publish(root, generation, result) }
     }
 
     fun svgSourceFor(
@@ -77,7 +91,7 @@ internal class IconCompletionService(
                 ?: return null
         val lookup = cache.lookup(scopeRoot)
 
-        if (lookup.needsLoad()) {
+        if (lookup.needsLoad) {
             scheduleWarmup(scopeRoot)
         }
 
@@ -98,7 +112,7 @@ internal class IconCompletionService(
                 ?: return IconCatalog(emptyList())
         val lookup = cache.lookup(scopeRoot)
 
-        return if (!explicit && lookup != null && !lookup.needsLoad()) {
+        return if (!explicit && lookup != null && !lookup.needsLoad) {
             lookup.catalog
         } else {
             val generation = cache.generation(scopeRoot)
@@ -138,7 +152,8 @@ internal class IconCompletionService(
         }
     }
 
-    private fun IconCatalogCacheLookup?.needsLoad(): Boolean = this == null || (!isFresh && network.allowsRequest())
+    private val IconCatalogCacheLookup?.needsLoad: Boolean
+        get() = this == null || (!isFresh && network.allowsRequest())
 
     private fun scheduleWarmup(
         scopeRoot: Path,

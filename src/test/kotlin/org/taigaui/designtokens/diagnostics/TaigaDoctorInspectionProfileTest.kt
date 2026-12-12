@@ -11,6 +11,7 @@ class TaigaDoctorInspectionProfileTest : BasePlatformTestCase() {
             setOf(
                 "UnknownTaigaUIDesignToken",
                 "InternalTaigaUIDesignToken",
+                "UnknownTaigaUIIcon",
                 "DeprecatedTaigaUIDesignToken",
                 "UnknownTaigaUIEventModifier",
                 "DuplicateTaigaUIEventModifier",
