@@ -118,7 +118,16 @@ internal data class TaigaReleaseLookupOptions(
     val network: TaigaNetworkAccess? = null,
     val explicit: Boolean = false,
     val cache: TaigaReleaseCache? = null,
-)
+) {
+    companion object {
+        fun forExplicitRequest(): TaigaReleaseLookupOptions =
+            TaigaReleaseLookupOptions(
+                network = taigaNetworkAccess(),
+                explicit = true,
+                cache = TaigaReleaseCache(taigaIdeCacheRoot().resolve("releases")),
+            )
+    }
+}
 
 internal data class TaigaReleaseLookup(
     val version: TaigaReleaseVersion?,

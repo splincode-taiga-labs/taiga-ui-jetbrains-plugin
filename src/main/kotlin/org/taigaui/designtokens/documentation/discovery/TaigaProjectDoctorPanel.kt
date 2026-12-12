@@ -307,7 +307,7 @@ internal class TaigaProjectDoctorPanel(
                             installed?.let {
                                 service<TaigaReleaseFeed>().lookup(
                                     it.major,
-                                    options = TaigaReleaseLookupOptions(explicit = true),
+                                    options = TaigaReleaseLookupOptions.forExplicitRequest(),
                                 )
                             }
                     }
