@@ -53,19 +53,63 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         assertEquals(0, findings(BROKEN))
     }
 
-    private fun findings(template: String): Int {
+    fun testIconButtonAccessibleName() {
+        configure()
+        assertEquals(1, findings(ICON_BUTTON, BUTTON_MESSAGE))
+        val named =
+            """
+            <button tuiIconButton iconStart="@tui.eye">Show</button>
+            <button tuiIconButton iconStart="@tui.eye">{{action}}</button>
+            <button tuiIconButton iconStart="@tui.eye"><ng-content /></button>
+            <button tuiIconButton iconStart="@tui.eye" aria-label="Show"></button>
+            <button tuiIconButton iconStart="@tui.eye" [attr.aria-label]="action"></button>
+            <button tuiIconButton iconStart="@tui.eye" title="Show"></button>
+            <button tuiIconButton iconStart="@tui.eye" appName></button>
+            <button tuiIconButton [iconStart]="icon"></button>
+            <label>Show $ICON_BUTTON</label>
+            """.trimIndent()
+        assertEquals(0, findings(named, BUTTON_MESSAGE))
+    }
+
+    fun testSelectAccessibleName() {
+        configure()
+        assertEquals(1, findings(SELECT_FIELD, SELECT_MESSAGE))
+        val named =
+            """
+            <tui-textfield><label tuiLabel>Person</label><input tuiSelect /></tui-textfield>
+            <label for="person">Person</label><tui-textfield><input tuiSelect id="person" /></tui-textfield>
+            <span id="name">Name</span><tui-textfield><input tuiSelect aria-labelledby="name" /></tui-textfield>
+            <tui-textfield><input tuiSelect [attr.aria-labelledby]="id" /></tui-textfield>
+            <tui-textfield><input tuiSelect placeholder="Person" /></tui-textfield>
+            <tui-textfield><input tuiSelect appName /></tui-textfield>
+            <label>Person $SELECT_FIELD</label>
+            """.trimIndent()
+        assertEquals(0, findings(named, SELECT_MESSAGE))
+    }
+
+    fun testAccessibleNamesRequireImportedReceivers() {
+        configure(includeButton = false, includeSelect = false)
+        assertEquals(0, findings(ICON_BUTTON, BUTTON_MESSAGE))
+        assertEquals(0, findings(SELECT_FIELD, SELECT_MESSAGE))
+    }
+
+    private fun findings(
+        template: String,
+        prefix: String = "Taiga UI 4.69.0 Select",
+    ): Int {
         val document = myFixture.editor.document
         WriteCommandAction.runWriteCommandAction(project) { document.setText(template) }
         PsiDocumentManager.getInstance(project).commitAllDocuments()
         val highlights = myFixture.doHighlighting()
         assertEquals(template, document.text)
-        return highlights.count { it.description?.startsWith("Taiga UI 4.69.0 Select") == true }
+        return highlights.count { it.description?.startsWith(prefix) == true }
     }
 
     private fun configure(
         includeSelect: Boolean = true,
         includeDropdown: Boolean = true,
         includeValue: Boolean = true,
+        includeButton: Boolean = true,
     ) {
         val files = myFixture.tempDirFixture
         files.createFile("angular.json", """{"projects":{"test":{"projectType":"application","root":""}}}""")
@@ -81,6 +125,7 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         files.createFile(
             "node_modules/@taiga-ui/core/index.d.ts",
             declarations(
+                "TuiButton" to "button[tuiIconButton]",
                 "TuiTextfieldComponent" to "tui-textfield:not([multi])",
                 "TuiTextfieldDropdownDirective" to "ng-template[tuiTextfieldDropdown]",
                 "TuiDataListComponent" to "tui-data-list",
@@ -95,6 +140,7 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
                     "tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]",
             ),
         )
+        val button = if (includeButton) ", TuiButton" else ""
         val dropdown = if (includeDropdown) ", TuiTextfieldDropdownDirective" else ""
         val value = if (includeValue) ", TuiOptionWithValue" else ""
         val select = if (includeSelect) ", TuiSelectDirective" else ""
@@ -102,16 +148,21 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
             "src/component.ts",
             """
             import {Component} from '@angular/core';
-            import {TuiTextfieldComponent, TuiTextfieldDropdownDirective} from '@taiga-ui/core';
+            import {TuiButton, TuiTextfieldComponent, TuiTextfieldDropdownDirective} from '@taiga-ui/core';
             import {TuiDataListComponent, TuiOptionNew, TuiOptionWithValue} from '@taiga-ui/core';
             import {TuiSelectDirective, TuiDataListWrapperComponent} from '@taiga-ui/kit';
             @Component({selector: 'example', templateUrl: './component.html', standalone: true,
-                imports: [TuiTextfieldComponent$dropdown, TuiDataListWrapperComponent$select,
+                imports: [TuiTextfieldComponent$button$dropdown, TuiDataListWrapperComponent$select,
                     TuiDataListComponent, TuiOptionNew$value]})
             export class App { items = ['Ada']; flag = true; }
             """.trimIndent(),
         )
-        myFixture.enableInspections(TaigaSelectInspection(), TaigaSelectOptionValueInspection())
+        myFixture.enableInspections(
+            TaigaSelectInspection(),
+            TaigaSelectOptionValueInspection(),
+            TaigaIconButtonNameInspection(),
+            TaigaSelectNameInspection(),
+        )
         myFixture.configureFromExistingVirtualFile(files.createFile("src/component.html", BROKEN))
     }
 
@@ -128,6 +179,11 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         }
 
     private companion object {
+        const val ICON_BUTTON = """<button tuiIconButton iconStart="@tui.eye"></button>"""
+        const val SELECT_FIELD =
+            """<tui-textfield tuiChevron><input tuiSelect [formControl]="person" /></tui-textfield>"""
+        const val BUTTON_MESSAGE = "Taiga UI icon button has no accessible name"
+        const val SELECT_MESSAGE = "Taiga UI Select has no accessible name"
         const val VALUE_DECLARATION = """
             export declare class TuiOptionWithValue {
                 valueSetter: string;

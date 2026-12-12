@@ -20,6 +20,8 @@ private const val ALIGNMENT = "TaigaPackageVersionMismatch"
 private const val MAX_MANIFEST_BYTES = 1_048_576
 private val IDE_RULES =
     mapOf(
+        "TaigaIconButtonName" to "requires_angular_psi",
+        "TaigaSelectName" to "requires_angular_psi",
         "TaigaSelectMissingNew" to "requires_angular_psi",
         "TaigaSelectMissingOptionValue" to "requires_angular_psi",
         "InternalTaigaUIDesignToken" to "requires_effective_styles",

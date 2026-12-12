@@ -149,6 +149,24 @@
             implementationClass="org.taigaui.designtokens.diagnostics.TaigaSelectInspection"
         />
         <localInspection
+            shortName="TaigaIconButtonName"
+            displayName="Taiga UI icon button without an accessible name"
+            groupName="Taiga UI"
+            enabledByDefault="true"
+            language="HtmlCompatible"
+            level="WARNING"
+            implementationClass="org.taigaui.designtokens.diagnostics.TaigaIconButtonNameInspection"
+        />
+        <localInspection
+            shortName="TaigaSelectName"
+            displayName="Taiga UI Select without an accessible name"
+            groupName="Taiga UI"
+            enabledByDefault="true"
+            language="HtmlCompatible"
+            level="WARNING"
+            implementationClass="org.taigaui.designtokens.diagnostics.TaigaSelectNameInspection"
+        />
+        <localInspection
             shortName="TaigaSelectMissingOptionValue"
             displayName="Missing value on Taiga UI Select option"
             groupName="Taiga UI"

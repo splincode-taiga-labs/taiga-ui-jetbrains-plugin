@@ -169,3 +169,14 @@ test('v4 Select only writes the clicked option when its value receiver is attach
         }
     }
 });
+
+test('Taiga UI 4.69.0 icon actions and Select need accessible names in Chromium', async (t) => {
+    for (const correct of [false, true]) {
+        const page = await fixture(t);
+        await page.evaluate((named) => window.mount('accessible', named).then(() => null), correct);
+        const button = page.locator('button[tuiIconButton][iconStart]');
+        const select = page.locator('input[tuiSelect]');
+        assert.equal(await select.and(page.getByRole('textbox', { name: correct ? 'Person' : '', exact: true })).count(), 1);
+        assert.equal(await button.and(page.getByRole('button', { name: correct ? 'Show' : '', exact: true })).count(), 1);
+    }
+});
