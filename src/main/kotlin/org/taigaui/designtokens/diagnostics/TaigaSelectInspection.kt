@@ -138,8 +138,9 @@ internal fun XmlTag.matchesTaiga469(
         }
     val directives = provider.matched.filter(scope::contains)
     val receiver = directives.singleOrNull { it.getName() == symbol } ?: return false
-    if (checkNameSources && directives.any { !it.sourceElement.isKnownNameSource() }) return false
-    return receiver.sourceElement.isVerifiedPackage(packageName) &&
+    val knownSources = !checkNameSources || directives.all { it.sourceElement.isKnownNameSource() }
+    return knownSources &&
+        receiver.sourceElement.isVerifiedPackage(packageName) &&
         (requiredInput == null || receiver.inputs.any { it.name == requiredInput && it.required })
 }
 
@@ -147,7 +148,12 @@ internal fun XmlTag.matchesTaiga469(
 private fun PsiElement.isKnownNameSource(): Boolean =
     when (val pkg = taigaPackageName()) {
         CORE, KIT -> isVerifiedPackage(pkg)
-        else -> containingFile?.originalFile?.virtualFile?.path?.contains("/node_modules/@angular/forms/") == true
+        else ->
+            containingFile
+                ?.originalFile
+                ?.virtualFile
+                ?.path
+                ?.contains("/node_modules/@angular/forms/") == true
     }
 
 @Suppress("ReturnCount")

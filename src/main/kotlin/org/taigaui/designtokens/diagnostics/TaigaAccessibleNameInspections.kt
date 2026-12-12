@@ -52,7 +52,7 @@ class TaigaSelectNameInspection : LocalInspectionTool() {
 }
 
 private fun XmlTag.isUnnamedIconButton(): Boolean {
-    val icon = getAttributeValue("iconStart") ?: return false
+    val icon = getAttributeValue("iconStart").orEmpty()
     val plain = icon.startsWith("@tui.") && !icon.contains("{{") && value.text.isBlank()
     if (!plain || subTags.isNotEmpty()) return false
     return hasOnlyAttributes(BUTTON_ATTRIBUTES) &&
@@ -68,8 +68,8 @@ private fun XmlTag.isUnnamedSelect(): Boolean {
         field.name == "tui-textfield" &&
             field.hasOnlyAttributes(FIELD_ATTRIBUTES) &&
             field.subTags.all { it == this || it.name == "tui-data-list-wrapper" }
-    if (!plain) return false
-    return hasOnlyAttributes(SELECT_ATTRIBUTES) &&
+    return plain &&
+        hasOnlyAttributes(SELECT_ATTRIBUTES) &&
         !insideLabel() &&
         JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(containingFile) {
             matchesTaiga469("@taiga-ui/kit", "TuiSelectDirective", checkNameSources = true) &&
