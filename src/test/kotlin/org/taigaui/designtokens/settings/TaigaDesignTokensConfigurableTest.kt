@@ -147,9 +147,10 @@ class TaigaDesignTokensConfigurableTest : BasePlatformTestCase() {
             }
         val expectedHelp =
             listOf(
-                "Allows automatic documentation and icon downloads, release checks, and update notifications. " +
-                    "Cached data may still be used.",
-                "Uses local data without background requests. Refresh documentation manually when you need an update.",
+                "Allows automatic documentation and icon downloads, " +
+                    "release checks, and update notifications. Cached data may still be used.",
+                "Uses local data without background requests. " +
+                    "Refresh documentation manually and check releases on explicit request.",
                 "Uses installed, bundled, and cached data without plugin network requests. " +
                     "Suitable for restricted or offline environments.",
             )

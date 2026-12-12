@@ -63,7 +63,7 @@
     </projectListeners>
 
     <extensions defaultExtensionNs="com.intellij">
-        <notificationGroup id="Taiga UI Releases" displayType="NONE" isLogByDefault="true" />
+        <notificationGroup id="Taiga UI Releases" displayType="BALLOON" isLogByDefault="true" />
         <postStartupActivity implementation="org.taigaui.designtokens.releases.TaigaReleaseStartupActivity" />
         <postStartupActivity implementation="org.taigaui.designtokens.skills.TaigaAgentSkillStartupActivity" />
         <intentionAction>

@@ -38,6 +38,9 @@ import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.icons.CdnIconCatalogCache
 import org.taigaui.designtokens.icons.TbankIconCatalogFetcher
 import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
+import org.taigaui.designtokens.releases.TaigaReleaseFeed
+import org.taigaui.designtokens.releases.TaigaReleaseLookupOptions
+import org.taigaui.designtokens.releases.TaigaReleaseVersion
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.settings.TaigaNetworkMode
 import org.taigaui.designtokens.settings.taigaIdeCacheRoot
@@ -74,6 +77,14 @@ internal class TaigaProjectDoctorPanel(
     private val integrations = JBLabel()
     private val workspaceInfo = JBLabel()
     private val cdnStatus = JBLabel()
+    private val releaseStatus = JBLabel("Releases: unchecked")
+    private var releaseJob: Job? = null
+    private var releaseUrl: String? = null
+    private val checkUpdates = ActionLink("Check for updates") { checkRelease() }
+    private val viewRelease =
+        ActionLink("View release") { releaseUrl?.let { BrowserUtil.browse(it) } }.apply {
+            isVisible = false
+        }
     private var cdnJob: Job? = null
     private val checkCdn = ActionLink("Check CDN") { probeCdn() }
     private val openDocs =
@@ -93,6 +104,18 @@ internal class TaigaProjectDoctorPanel(
             add(networkPolicy)
             add(workspaceInfo)
             add(integrations)
+            add(
+                JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+                    add(releaseStatus, BorderLayout.CENTER)
+                    add(
+                        JPanel(FlowLayout(FlowLayout.TRAILING, JBUI.scale(4), 0)).apply {
+                            add(checkUpdates)
+                            add(viewRelease)
+                        },
+                        BorderLayout.EAST,
+                    )
+                },
+            )
             add(
                 JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
                     add(cdnStatus, BorderLayout.CENTER)
@@ -194,6 +217,11 @@ internal class TaigaProjectDoctorPanel(
         source = path
         loadJob?.cancel()
         cdnJob?.cancel()
+        releaseJob?.cancel()
+        releaseUrl = null
+        viewRelease.isVisible = false
+        releaseStatus.text = "Releases: unchecked"
+        checkUpdates.isEnabled = false
         analysisJob?.cancel()
         analyze.isEnabled = false
         migration.isEnabled = false
@@ -228,6 +256,7 @@ internal class TaigaProjectDoctorPanel(
                 showSources(currentReport?.sources, tools != null)
                 showIntegrations(tools)
                 copyReport.isEnabled = currentReport != null
+                checkUpdates.isEnabled = report?.reference != null
                 analyze.isEnabled = entries.isNotEmpty()
                 supportsV5Migration = report?.supportsV5Migration == true
                 migration.isEnabled = supportsV5Migration
@@ -257,6 +286,44 @@ internal class TaigaProjectDoctorPanel(
         iconSource.text = "Icons: ${status?.iconSummary ?: "Select an app"}"
         docsSource.text = "Documentation: ${status?.documentationSummary ?: "Select an app"}"
         openDocs.isVisible = status?.documentation != null
+    }
+
+    private fun checkRelease() {
+        val path = source ?: return
+        checkUpdates.isEnabled = false
+        releaseStatus.text = "Releases: checking…"
+        releaseUrl = null
+        viewRelease.isVisible = false
+        releaseJob =
+            scope.launch {
+                val (installed, lookup) =
+                    withContext(Dispatchers.IO) {
+                        val installed =
+                            doctor
+                                .inspect(path)
+                                .reference
+                                ?.version
+                                ?.let(TaigaReleaseVersion::parse)
+                        installed to
+                            installed?.let {
+                                service<TaigaReleaseFeed>().lookup(
+                                    it.major,
+                                    options = TaigaReleaseLookupOptions.forExplicitRequest(),
+                                )
+                            }
+                    }
+                val latest = lookup?.version
+                releaseStatus.text =
+                    when {
+                        installed == null -> "Releases: installed version unavailable"
+                        latest == null -> "Releases: unavailable (${service<TaigaDesignTokensSettings>().networkMode})"
+                        latest > installed -> "Releases: ${latest.tag} available (${lookup.freshness})"
+                        else -> "Releases: ${latest.tag} (${lookup.freshness}); no newer release in snapshot"
+                    }
+                releaseUrl = latest?.url
+                viewRelease.isVisible = latest != null
+                checkUpdates.isEnabled = true
+            }
     }
 
     private fun probeCdn() {

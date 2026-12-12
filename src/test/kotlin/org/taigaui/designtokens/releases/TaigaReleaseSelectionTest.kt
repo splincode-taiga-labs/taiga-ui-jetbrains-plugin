@@ -35,7 +35,7 @@ class TaigaReleaseSelectionTest : HeavyPlatformTestCase() {
         checkRelease(
             latestFor = {
                 requestedMajor = it
-                null
+                TaigaReleaseLookup(version = null, freshness = "fresh")
             },
             notify = { error("Unexpected notification") },
         )
@@ -62,7 +62,7 @@ class TaigaReleaseSelectionTest : HeavyPlatformTestCase() {
                     withContext(Dispatchers.EDT) {
                         FileEditorManager.getInstance(project).openFile(other, true)
                     }
-                    available
+                    TaigaReleaseLookup(available, freshness = "fresh")
                 },
                 notify = { delivered.add(it) },
             )
@@ -70,7 +70,7 @@ class TaigaReleaseSelectionTest : HeavyPlatformTestCase() {
             assertNull(properties.getValue(key))
 
             checkRelease(
-                latestFor = { available },
+                latestFor = { TaigaReleaseLookup(available, freshness = "fresh") },
                 notify = { delivered.add(it) },
             )
             assertEquals("Taiga UI v5.35.0 is available", delivered.single().title)
@@ -93,7 +93,7 @@ class TaigaReleaseSelectionTest : HeavyPlatformTestCase() {
     }
 
     private fun checkRelease(
-        latestFor: suspend (Int) -> TaigaReleaseVersion?,
+        latestFor: suspend (Int) -> TaigaReleaseLookup,
         notify: (Notification) -> Unit,
     ) {
         val service = project.service<TaigaReleaseNotifications>()

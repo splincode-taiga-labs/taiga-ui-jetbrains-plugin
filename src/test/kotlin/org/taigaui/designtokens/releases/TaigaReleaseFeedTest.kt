@@ -5,14 +5,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.TaigaNetworkMode
+import java.nio.file.Files
+import java.time.Duration
+import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
 class TaigaReleaseFeedTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @Test
     fun selectsTheLatestStableGitHubReleaseOfEachMajor() {
         val json =
@@ -135,23 +143,41 @@ class TaigaReleaseFeedTest {
                 mapOf(5 to version("5.34.$requests"))
             }
 
-            assertEquals(TaigaReleaseLookup(null, "unavailable"), feed.lookup(5, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(null, "unavailable"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
             assertEquals(0, requests)
 
             network.changeMode { mode = TaigaNetworkMode.ONLINE }
-            assertEquals(TaigaReleaseLookup(version("5.34.1"), "fresh"), feed.lookup(5, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(version("5.34.1"), "fresh"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
 
             network.changeMode { mode = TaigaNetworkMode.OFFLINE_ONLY }
             clock += RELEASE_CHECK_INTERVAL
-            assertEquals(TaigaReleaseLookup(version("5.34.1"), "stale"), feed.lookup(5, fetch, clock, network))
-            assertEquals(TaigaReleaseLookup(null, "unavailable"), feed.lookup(4, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(version("5.34.1"), "stale"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
+            assertEquals(
+                TaigaReleaseLookup(null, "unavailable"),
+                feed.lookup(4, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
 
             network.changeMode { mode = TaigaNetworkMode.CACHE_FIRST }
-            assertEquals(TaigaReleaseLookup(version("5.34.1"), "stale"), feed.lookup(5, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(version("5.34.1"), "stale"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
             assertEquals(1, requests)
 
             network.changeMode { mode = TaigaNetworkMode.ONLINE }
-            assertEquals(TaigaReleaseLookup(version("5.34.2"), "fresh"), feed.lookup(5, fetch, clock, network))
+            assertEquals(
+                TaigaReleaseLookup(version("5.34.2"), "fresh"),
+                feed.lookup(5, fetch, clock, TaigaReleaseLookupOptions(network = network)),
+            )
             assertEquals(2, requests)
         }
 
@@ -165,6 +191,95 @@ class TaigaReleaseFeedTest {
             assertEquals(TaigaReleaseLookup(cached, "fresh"), feed.lookup(5, { mapOf(5 to cached) }, clock))
             clock += RELEASE_CHECK_INTERVAL
             assertEquals(TaigaReleaseLookup(cached, "stale"), feed.lookup(5, { emptyMap() }, clock))
+        }
+
+    @Test
+    fun explicitCacheFirstLookupPersistsReleaseAcrossRestartAndOfflineNeverFetches() =
+        runBlocking {
+            var mode = TaigaNetworkMode.CACHE_FIRST
+            val network = TaigaNetworkAccess { mode }
+            val cache = TaigaReleaseCache(temporaryFolder.newFolder("release-cache").toPath())
+            val feed = TaigaReleaseFeed()
+            val expected = version("5.34.1")
+            var calls = 0
+            val fetch = {
+                calls++
+                mapOf(5 to expected)
+            }
+
+            assertEquals(
+                "unavailable",
+                feed.lookup(5, fetch, options = TaigaReleaseLookupOptions(network = network, cache = cache)).freshness,
+            )
+            assertEquals(0, calls)
+            assertEquals(
+                expected,
+                feed
+                    .lookup(
+                        5,
+                        fetch,
+                        options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
+                    ).version,
+            )
+            assertEquals(1, calls)
+
+            mode = TaigaNetworkMode.OFFLINE_ONLY
+            val restarted = TaigaReleaseFeed()
+            assertEquals(
+                TaigaReleaseLookup(expected, "fresh"),
+                restarted.lookup(5, fetch, options = TaigaReleaseLookupOptions(network = network, cache = cache)),
+            )
+            assertEquals(
+                expected,
+                restarted
+                    .lookup(
+                        5,
+                        fetch,
+                        options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
+                    ).version,
+            )
+            assertNull(
+                restarted
+                    .lookup(4, fetch, options = TaigaReleaseLookupOptions(network = network, cache = cache))
+                    .version,
+            )
+            assertEquals(1, calls)
+        }
+
+    @Test
+    fun staleDiskReleaseSurvivesFailedRefreshWithoutBecomingFresh() =
+        runBlocking {
+            val cache = TaigaReleaseCache(temporaryFolder.newFolder("stale-release").toPath())
+            val expected = version("4.110.0")
+            val old = Instant.now().minus(Duration.ofHours(8))
+            assertTrue(cache.write(mapOf(4 to expected), old))
+            val feed = TaigaReleaseFeed()
+            val network = TaigaNetworkAccess { TaigaNetworkMode.ONLINE }
+
+            assertEquals(
+                TaigaReleaseLookup(expected, "stale"),
+                feed.lookup(4, { emptyMap() }, options = TaigaReleaseLookupOptions(network = network, cache = cache)),
+            )
+            assertEquals(old, cache.read()?.retrievedAt)
+        }
+
+    @Test
+    fun corruptReleaseCacheIsUnavailableOfflineWithoutFetching() =
+        runBlocking {
+            val root = temporaryFolder.newFolder("invalid-release").toPath()
+            val cache = TaigaReleaseCache(root)
+            Files.writeString(root.resolve("stable-releases.json"), "{not json")
+            val network = TaigaNetworkAccess { TaigaNetworkMode.OFFLINE_ONLY }
+            val feed = TaigaReleaseFeed()
+
+            assertEquals(
+                TaigaReleaseLookup(null, "unavailable"),
+                feed.lookup(
+                    4,
+                    { error("Offline request") },
+                    options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
+                ),
+            )
         }
 
     private fun version(value: String): TaigaReleaseVersion = requireNotNull(TaigaReleaseVersion.parse(value))

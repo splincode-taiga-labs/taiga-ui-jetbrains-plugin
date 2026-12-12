@@ -88,7 +88,7 @@ private fun Panel.networkAccess(settings: TaigaDesignTokensSettings) {
                 radioButton("Cache first", TaigaNetworkMode.CACHE_FIRST)
                     .comment(
                         "Uses local data without background requests. " +
-                            "Refresh documentation manually when you need an update.",
+                            "Refresh documentation manually and check releases on explicit request.",
                     )
             }
             row {
