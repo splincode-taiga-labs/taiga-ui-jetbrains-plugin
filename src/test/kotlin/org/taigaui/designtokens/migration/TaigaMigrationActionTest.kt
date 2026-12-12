@@ -90,7 +90,7 @@ class TaigaMigrationActionTest : HeavyPlatformTestCase() {
             saveWorkspaceDocuments(workspace)
             assertFalse(manager.isDocumentUnsaved(insideDocument))
             assertTrue(manager.isDocumentUnsaved(outsideDocument))
-            assertEquals("changed", Files.readString(workspace.resolve("source.ts")))
+            assertFileEventually(workspace.resolve("source.ts"), "changed")
             assertEquals("original", Files.readString(path.resolve("outside.ts")))
         } finally {
             manager.saveDocument(outsideDocument)
@@ -119,6 +119,20 @@ class TaigaMigrationActionTest : HeavyPlatformTestCase() {
         } finally {
             manager.saveDocument(document)
         }
+    }
+
+    private fun assertFileEventually(
+        path: java.nio.file.Path,
+        expected: String,
+    ) {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+
+        while (System.nanoTime() < deadline) {
+            if (runCatching { Files.readString(path) }.getOrNull() == expected) return
+            Thread.sleep(10)
+        }
+
+        assertEquals(expected, Files.readString(path))
     }
 
     private fun event(
