@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 from time import perf_counter
 
-from mcp_client import connect
+from mcp_client import McpToolError, connect, project_arguments
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_FILES = [
@@ -46,7 +46,7 @@ def cli_call(args, executable, operation, query):
     return encode(words), json.loads(result.stdout), len(result.stdout)
 
 
-def mcp_call(session, source, operation, query, **options):
+def mcp_call(session, source, operation, query, *, tools=None, project_path=None, **options):
     arguments = {"source": source, **options}
     if operation in {"search", "tokens", "icons"}:
         arguments["query"] = query
@@ -54,10 +54,11 @@ def mcp_call(session, source, operation, query, **options):
         arguments["sectionId"] = query
     elif operation == "examples":
         arguments["names"] = [query]
-    request = {"name": "taiga_ui_" + TOOLS[operation], "arguments": arguments}
+    name = "taiga_ui_" + TOOLS[operation]
+    request = {"name": name, "arguments": project_arguments(tools or {}, name, arguments, project_path)}
     wire = session.send("tools/call", request)
     if wire.get("isError"):
-        raise ValueError(f"MCP call failed: {request['name']}")
+        raise McpToolError(name, wire)
     output = wire.get("structuredContent") or json.loads(wire["content"][0]["text"])
     return encode(request), output, len(encode(wire))
 
@@ -149,6 +150,7 @@ def main():
     parser.add_argument("--endpoint", help="Local WebStorm MCP URL")
     parser.add_argument("--transport", choices=["http", "sse"], default="sse")
     parser.add_argument("--source", help="Project-relative MCP path matching --project")
+    parser.add_argument("--project-path", help="Opened IDE project root for MCP calls, separate from the CLI app")
     parser.add_argument("--iterations", type=int, default=12)
     parser.add_argument("--component", default="tuiButton")
     parser.add_argument("--section", default="components/button")
@@ -158,6 +160,8 @@ def main():
     args = parser.parse_args()
     if args.iterations < 1 or bool(args.endpoint) != bool(args.source):
         parser.error("Use positive iterations and supply both --source and --endpoint for MCP.")
+    if args.project_path is not None and not args.endpoint:
+        parser.error("--project-path requires --endpoint and --source.")
     executable = shutil.which(args.cli)
     if executable is None:
         parser.error("Build the CLI with ./gradlew -p cli installDist or supply --cli.")
@@ -182,7 +186,8 @@ def main():
             session.initialize()
             report["mcp_session_init_ms"] = round((perf_counter() - start) * 1000, 3)
             start = perf_counter()
-            tools = list(session.list_tools().values())
+            descriptors = session.list_tools()
+            tools = list(descriptors.values())
             taiga = [tool for tool in tools if tool["name"].startswith("taiga_ui_")]
             report["mcp_discovery"] = {
                 "ms": round((perf_counter() - start) * 1000, 3),
@@ -193,8 +198,9 @@ def main():
                 "taiga_input_schema_bytes": sum(len(encode(tool["inputSchema"])) for tool in taiga),
             }
 
-            def mcp(operation, query):
-                return mcp_call(session, args.source, operation, query)
+            def mcp(operation, query, **options):
+                return mcp_call(session, args.source, operation, query, tools=descriptors,
+                                project_path=args.project_path, **options)
 
             before = mcp("inspect", None)[1]
             if before["networkPolicy"] != "OFFLINE_ONLY":
@@ -203,7 +209,7 @@ def main():
             report["skills_mcp"] = measure(mcp, args, True, tokenizer)
             report["mcp_context_field_bytes"] = {key: len(encode(value)) for key, value in mcp("context", None)[1].items()}
             _, full, full_bytes = mcp("search", args.component)
-            _, compact, compact_bytes = mcp_call(session, args.source, "search", args.component, compact=True)
+            _, compact, compact_bytes = mcp("search", args.component, compact=True)
             if [item["sectionId"] for item in full["matches"]] != [item["sectionId"] for item in compact["matches"]]:
                 raise ValueError("Compact search changed the matching section IDs.")
             report["mcp_search_response_bytes"] = {"full": full_bytes, "compact": compact_bytes}

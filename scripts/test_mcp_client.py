@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from mcp_client import McpSession, sse_events
+from mcp_client import DirectProjectSession, McpSession, McpToolError, sse_events
 
 spec = importlib.util.spec_from_file_location("smoke", Path(__file__).with_name("smoke-mcp.py"))
 smoke = importlib.util.module_from_spec(spec)
@@ -45,6 +45,87 @@ class McpClientTest(unittest.TestCase):
         with patch.object(session, "send", return_value={"isError": True}):
             with self.assertRaisesRegex(ValueError, "tool error"):
                 session.call("tool", {})
+
+    def test_tool_error_preserves_only_known_diagnostic(self):
+        session = McpSession(None, None)
+        for message, reason in (
+            ("Unable to determine the target project: /private/workspace", "target_project_unresolved"),
+            ("Unexpected failure in /private/workspace", "tool_error"),
+        ):
+            with self.subTest(reason=reason):
+                result = {"isError": True, "content": [{"type": "text", "text": message}]}
+                with patch.object(session, "send", return_value=result):
+                    with self.assertRaises(McpToolError) as caught:
+                        session.call("taiga_ui_inspect_project", {})
+                self.assertEqual(caught.exception.reason, reason)
+                self.assertNotIn("/private/workspace", str(caught.exception))
+
+    def test_migration_setup_diagnostics_are_tool_specific(self):
+        for name, message, reason in (
+            ("inspect_migration", "This workspace already has a migrations.json file.",
+             "new_migration_requires_no_saved_plan"),
+            ("inspect_nx_migration_plan", "No existing migrations.json was found in this Nx workspace.",
+             "saved_nx_migration_plan_missing"),
+            ("inspect_nx_migration_plan", "migrations.json does not contain the Taiga UI v4 to v5 migration.",
+             "saved_nx_migration_plan_missing_taiga_step"),
+        ):
+            result = {"content": [{"type": "text", "text": message + " /private/project"}]}
+            with self.subTest(name=name, reason=reason):
+                error = McpToolError("taiga_ui_" + name, result)
+                self.assertEqual(error.reason, reason)
+                self.assertNotIn("/private/project", str(error))
+                self.assertEqual(McpToolError("taiga_ui_inspect_app", result).reason, "tool_error")
+
+    def test_direct_project_path_is_optional_and_schema_aware(self):
+        session = McpSession(None, None)
+        tools = {
+            "scoped": {"inputSchema": {"properties": {"projectPath": {"type": "string"}}}},
+            "nullable": {"inputSchema": {"properties": {"projectPath": {"type": ["string", "null"]}}}},
+            "unscoped": {"inputSchema": {"properties": {"rem": {"type": "string"}}}},
+            "unknown": {},
+            "wrong_type": {"inputSchema": {"properties": {"projectPath": {"type": "integer"}}}},
+            "malformed": {"inputSchema": {"properties": {"projectPath": True}}},
+        }
+        args = {"source": "app.ts"}
+        for path in (None, "/test workspace"):
+            for name in tools:
+                with self.subTest(path=path, name=name):
+                    with patch.object(session, "call") as call:
+                        DirectProjectSession(session, tools, path).call(name, args)
+                        expected = {**args, "projectPath": path} if path and name in {"scoped", "nullable"} else args
+                        call.assert_called_once_with(name, expected)
+        self.assertEqual(args, {"source": "app.ts"})
+
+    def test_direct_smoke_uses_path_for_app_and_counter_calls(self):
+        session = McpSession(None, None)
+        tools = {"taiga_ui_" + name: {"inputSchema": {"properties": {
+            "projectPath": {"type": "string"},
+        }}} for name in smoke.READ_TOOLS}
+        tools["taiga_ui_convert_rem"]["inputSchema"] = {"properties": {"rem": {"type": "string"}}}
+        counts = {key: 0 for key in smoke.NETWORK_REQUEST_KEYS}
+        path = "/test workspace"
+
+        def call(name, arguments):
+            if name == "taiga_ui_convert_rem":
+                self.assertEqual(arguments, {"rem": "1.25"})
+                return {"css": "20px"}
+            self.assertEqual(name, "taiga_ui_inspect_project")
+            self.assertEqual(arguments["projectPath"], path)
+            return {"networkRequests": counts}
+
+        def app(scoped, source, major, origin):
+            smoke.check_network_requests(scoped, source)
+            return f"{major}.0.0"
+
+        with (patch.object(session, "initialize", return_value={}),
+              patch.object(session, "list_tools", return_value=tools),
+              patch.object(session, "call", side_effect=call) as calls,
+              patch.object(smoke, "check_app", side_effect=app)):
+            result = smoke.smoke(session, "v4.ts", "v5.ts", "BUNDLED", read_only=True,
+                                 assert_no_plugin_requests=True, project_path=path)
+        self.assertEqual(calls.call_count, 7)
+        self.assertEqual(result["status"], "passed")
+        self.assertNotIn(path, str(result))
 
     def test_read_only_discovery(self):
         tools = {"taiga_ui_" + name: {"inputSchema": {}} for name in smoke.READ_TOOLS}

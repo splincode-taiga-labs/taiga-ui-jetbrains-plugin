@@ -78,8 +78,9 @@ def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False, 
         command.append("--read-only")
     if assert_no_plugin_requests:
         command.append("--assert-no-plugin-requests")
+    command.extend(["--project-path", str(FIXTURES)])
     if router_only:
-        command.extend(["--router-only", "--project-path", str(FIXTURES)])
+        command.append("--router-only")
     return command
 
 

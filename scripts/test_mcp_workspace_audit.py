@@ -1,6 +1,10 @@
 import importlib.util
+import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from mcp_client import McpSession
 
 spec = importlib.util.spec_from_file_location("audit", Path(__file__).with_name("audit-mcp-workspace.py"))
 audit = importlib.util.module_from_spec(spec)
@@ -137,6 +141,45 @@ class WorkspaceAuditTest(unittest.TestCase):
         self.assertEqual(result["tools"]["inspect_migration"]["status"], "FAIL")
         self.assertNotIn("/private/project", str(result))
 
+    def test_explicit_project_path_scopes_all_advertised_calls(self):
+        session = Session({"convert_rem": {"css": "20px"}, "inspect_app": {"findings": [], "partial": False}})
+        descriptors = session.list_tools()
+        for name in ("inspect_project", "inspect_app"):
+            descriptors[audit.PREFIX + name]["inputSchema"]["properties"] = {"projectPath": {"type": "string"}}
+        session.list_tools = lambda: descriptors
+        path = "/test workspace"
+        with patch.object(session, "call", wraps=session.call) as calls:
+            result = audit.audit(session, self.cases, "4.69.0", project_path=path)
+        for name, args in (call.args for call in calls.call_args_list):
+            if name == audit.PREFIX + "convert_rem":
+                self.assertNotIn("projectPath", args)
+            else:
+                self.assertEqual(args["projectPath"], path)
+        self.assertEqual(session.calls.count("inspect_project"), 2)
+        self.assertEqual(result["tools"]["inspect_app"]["status"], "PASS")
+        self.assertNotIn(path, str(result))
+
+    def test_target_project_error_is_not_reported_as_missing_counters(self):
+        session = Session({"convert_rem": {"css": "20px"}})
+        error = audit.McpToolError("taiga_ui_inspect_project", {
+            "content": [{"type": "text", "text": "Unable to determine the target project: /private/workspace"}],
+        })
+        other_error = audit.McpToolError("taiga_ui_inspect_project", {
+            "content": [{"type": "text", "text": "Other error in /private/workspace"}],
+        })
+        doctor = session.call(audit.PREFIX + "inspect_project", {"source": "app.ts"})
+        for responses, reason in (
+            ([error], "target_project_unresolved"),
+            ([doctor, {"css": "20px"}, error], "final_target_project_unresolved"),
+            ([other_error], "doctor_or_counters_unavailable"),
+            ([doctor, {"css": "20px"}, other_error], "final_doctor_or_counters_unavailable"),
+        ):
+            with self.subTest(reason=reason), patch.object(session, "call", side_effect=responses):
+                result = audit.audit(session, self.cases, "4.69.0")
+                self.assertEqual(result["status"], "failed")
+                self.assertEqual(result["reason"], reason)
+                self.assertNotIn("/private/workspace", str(result))
+
     def test_docs_version_mismatch_is_failure(self):
         result = {"installedVersion": "4.69.0", "documentation": {"available": True, "major": 5}, "matches": [1]}
         self.assertEqual(audit.verdict("search_api", result, "4.69.0"), ("FAIL", "documentation_major_mismatch"))
@@ -156,6 +199,93 @@ class WorkspaceAuditTest(unittest.TestCase):
         cases = audit.probes("app.ts", "style.less", "apps/demo", 1, 1, ".")
         self.assertEqual(cases["preview_folder_colors"]["directory"], "apps/demo")
         self.assertEqual(cases["inspect_migration"]["directory"], ".")
+        self.assertEqual(cases["inspect_nx_migration_plan"]["directory"], ".")
+
+    def test_migration_directory_fallbacks_and_separate_plan_directory(self):
+        for fresh, saved, expected in (
+            (None, None, ("apps/demo", "apps/demo")),
+            ("nx/fresh", None, ("nx/fresh", "nx/fresh")),
+            (None, "nx/saved", ("apps/demo", "nx/saved")),
+            ("nx/fresh", "nx/saved", ("nx/fresh", "nx/saved")),
+        ):
+            with self.subTest(fresh=fresh, saved=saved):
+                cases = audit.probes("app.ts", "style.less", "apps/demo", 1, 1, fresh, saved)
+                self.assertEqual(cases["preview_folder_colors"]["directory"], "apps/demo")
+                self.assertEqual(
+                    (cases["inspect_migration"]["directory"], cases["inspect_nx_migration_plan"]["directory"]),
+                    expected,
+                )
+                self.assertEqual(len(cases), 19)
+                self.assertFalse(set(cases) & audit.MUTATIONS)
+
+    def test_migration_probes_require_separate_nx_workspace_states(self):
+        # A protocol fixture models the mutually exclusive server preconditions without modifying either workspace.
+        names = {"inspect_project", "inspect_migration", "inspect_nx_migration_plan"}
+        session = McpSession(None, None)
+        doctor = {"networkPolicy": "OFFLINE_ONLY", "version": "4.69.0",
+                  "networkRequests": {key: 0 for key in audit.COUNTERS}}
+        root = "/private/ide-project"
+        descriptors = {audit.PREFIX + name: {"inputSchema": {"properties": {
+            "projectPath": {"type": "string"},
+        }}} for name in names}
+
+        def send(method, payload):
+            self.assertEqual(method, "tools/call")
+            name = payload["name"].removeprefix(audit.PREFIX)
+            args = payload["arguments"]
+            self.assertEqual(args["projectPath"], root)
+            self.assertIn(name, names)
+            if name == "inspect_project":
+                return {"structuredContent": doctor}
+            saved = args["directory"] == "nx/saved"
+            if name == "inspect_migration":
+                if not saved:
+                    return {"structuredContent": {"cli": "nx", "revision": "new", "workspace": root}}
+                message = "This workspace already has a migrations.json file. Finish or archive that migration plan first."
+            else:
+                if saved:
+                    return {"structuredContent": {"revision": "saved", "planPath": root + "/nx/saved/migrations.json"}}
+                message = "No existing migrations.json was found in this Nx workspace."
+            return {"isError": True, "content": [{"type": "text", "text": message + " " + root}]}
+
+        for fresh, saved, status, missing, reason in (
+            ("nx/fresh", "nx/saved", "passed", None, None),
+            ("nx/fresh", None, "incomplete", "inspect_nx_migration_plan", "saved_nx_migration_plan_missing"),
+            ("nx/saved", None, "incomplete", "inspect_migration", "new_migration_requires_no_saved_plan"),
+        ):
+            with self.subTest(fresh=fresh, saved=saved):
+                cases = audit.probes("app.ts", "style.less", "apps/demo", 1, 1, fresh, saved)
+                cases = {name: args for name, args in cases.items() if name in names}
+                with (patch.object(session, "initialize", return_value={}),
+                      patch.object(session, "list_tools", return_value=descriptors),
+                      patch.object(session, "send", side_effect=send) as calls):
+                    result = audit.audit(session, cases, "4.69.0", exposure="read-only",
+                                         assert_no_plugin_requests=True, project_path=root)
+                self.assertEqual(result["status"], status)
+                self.assertEqual(calls.call_count, 4)
+                self.assertTrue(result["networkRequestsZeroSinceStartup"])
+                self.assertNotIn(root, json.dumps(result))
+                for name in names - {"inspect_project"}:
+                    expected = {"status": "UNAVAILABLE", "reason": reason} if name == missing else {
+                        "status": "PASS", "reason": "checked",
+                    }
+                    self.assertEqual(result["tools"][name], expected)
+
+    def test_missing_taiga_step_is_incomplete_but_unknown_tool_error_fails(self):
+        for message, status, reason in (
+            ("migrations.json does not contain the Taiga UI v4 to v5 migration.", "UNAVAILABLE",
+             "saved_nx_migration_plan_missing_taiga_step"),
+            ("Cannot read migrations.json: invalid JSON", "FAIL", "tool_error_or_invalid_response"),
+            ("Unexpected migration inspection failure", "FAIL", "tool_error_or_invalid_response"),
+        ):
+            with self.subTest(message=message):
+                error = audit.McpToolError(audit.PREFIX + "inspect_nx_migration_plan", {
+                    "content": [{"type": "text", "text": message}],
+                })
+                session = Session({"inspect_nx_migration_plan": error})
+                result = audit.audit(session, self.cases, "4.69.0")
+                self.assertEqual(result["tools"]["inspect_nx_migration_plan"], {"status": status, "reason": reason})
+                self.assertEqual(result["status"], "incomplete" if status == "UNAVAILABLE" else "failed")
 
     def test_probe_set_matches_read_only_contract(self):
         self.assertEqual(len(self.cases), 19)
