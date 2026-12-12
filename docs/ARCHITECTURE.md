@@ -348,7 +348,11 @@ Cache bookkeeping stays behind small synchronized sections; network requests and
 
 ### API discovery
 
-The right-hand Taiga UI tool window and the Search Everywhere contributor build the same immutable search catalog from a project-filtered documentation snapshot. Both use the active editor file to determine the package scope, including when Search Everywhere is opened from the Project tool window. In a mixed monorepo this keeps Taiga UI 4 and 5 results tied to the app being edited. Without an active local editor, both use the project root and show results only if a supported version resolves there. The tool window rebuilds the catalog when the editor selection changes or the user reloads it. A Search Everywhere session captures one scope and launches one background load. A cold query can wait for that load on the search worker and can be canceled. Subsequent queries reuse the in-memory catalog without package discovery or network work.
+The right-hand Taiga UI tool window and the Search Everywhere contributor build the same immutable search catalog from a project-filtered documentation snapshot. By default, both use the active editor file to determine the package scope, including when Search Everywhere is opened from the Project tool window. Without an active local editor, they use the project root.
+
+The API tab reuses the Doctor's bounded workspace discovery on open and Reload. If it finds multiple supported installation scopes, the tab offers **Auto (current file)** and entries labeled with the installed version and relative project path. Selecting a project pins its package resolution context for the API tab. Reload discovers projects again and refreshes the selected documentation. If the selected project is no longer available, the tab returns to Auto.
+
+A Search Everywhere session captures one scope and launches one background load. A cold query can wait for that load on the search worker and can be canceled. Subsequent queries reuse the in-memory catalog without package discovery or network work.
 
 Search ranks exact public symbols and selectors ahead of title, prefix, substring and fuzzy matches. The tool window groups the results by documented entity kind and only applies tree updates on the EDT. Opening a result uses its versioned documentation URL.
 

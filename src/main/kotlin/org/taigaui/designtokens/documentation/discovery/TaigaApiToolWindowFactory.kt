@@ -7,6 +7,7 @@ import com.intellij.openapi.fileEditor.FileEditorManagerEvent
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.ui.ColoredTreeCellRenderer
@@ -26,7 +27,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.taigaui.designtokens.diagnostics.inspectTaigaWorkspace
 import org.taigaui.designtokens.documentation.TaigaDocKind
+import org.taigaui.designtokens.documentation.TaigaDocsSources
 import java.awt.BorderLayout
 import java.awt.event.ActionEvent
 import java.awt.event.KeyEvent
@@ -34,6 +37,7 @@ import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.nio.file.Path
 import javax.swing.AbstractAction
+import javax.swing.DefaultComboBoxModel
 import javax.swing.JButton
 import javax.swing.JPanel
 import javax.swing.JTree
@@ -88,6 +92,11 @@ private class TaigaApiToolWindowPanel(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.EDT)
     private val versionLabel = JBLabel()
+    private val projectSelector =
+        ComboBox(arrayOf(AUTO_PROJECT)).apply {
+            isVisible = false
+            getAccessibleContext().accessibleName = "Taiga UI documentation project"
+        }
     private val tree =
         Tree(DefaultTreeModel(DefaultMutableTreeNode())).apply {
             isRootVisible = false
@@ -109,13 +118,21 @@ private class TaigaApiToolWindowPanel(
     private var catalog: TaigaApiCatalog? = null
     private var loadJob: Job? = null
     private var filterJob: Job? = null
+    private var discoveryJob: Job? = null
+    private val pinnedDirectory: Path?
+        get() = (projectSelector.selectedItem as? TaigaApiProjectChoice)?.directory
 
     init {
+        val versionPanel =
+            JPanel(BorderLayout(JBUI.scale(6), 0)).apply {
+                add(projectSelector, BorderLayout.CENTER)
+                add(versionLabel, BorderLayout.WEST)
+            }
         val searchPanel =
             JPanel(BorderLayout(JBUI.scale(4), JBUI.scale(4))).apply {
                 add(searchField, BorderLayout.CENTER)
                 add(reloadButton, BorderLayout.EAST)
-                add(versionLabel, BorderLayout.SOUTH)
+                add(versionPanel, BorderLayout.SOUTH)
                 border = JBUI.Borders.empty(6)
             }
         val detailsPanel =
@@ -134,6 +151,7 @@ private class TaigaApiToolWindowPanel(
             FileEditorManagerListener.FILE_EDITOR_MANAGER,
             object : FileEditorManagerListener {
                 override fun selectionChanged(event: FileEditorManagerEvent) {
+                    if (pinnedDirectory != null) return
                     val next = taigaApiSource(project, event.newFile)
 
                     if (source != next) {
@@ -142,8 +160,41 @@ private class TaigaApiToolWindowPanel(
                 }
             },
         )
-        reloadButton.addActionListener { load(taigaApiSource(project), refresh = true) }
+        projectSelector.addActionListener {
+            val next = pinnedDirectory ?: taigaApiSource(project)
+            versionLabel.isVisible = pinnedDirectory == null
+
+            if (source != next) {
+                load(next)
+            }
+        }
+        reloadButton.addActionListener { discoverProjects(refresh = true) }
         load(taigaApiSource(project))
+        discoverProjects()
+    }
+
+    private fun discoverProjects(refresh: Boolean = false) {
+        discoveryJob?.cancel()
+        val root = project.basePath?.let(Path::of)
+        discoveryJob =
+            scope.launch {
+                val choices =
+                    withContext(Dispatchers.IO) {
+                        root?.let { discoverTaigaApiProjects(it) { ensureActive() } }.orEmpty()
+                    }
+                val pinned = pinnedDirectory
+                val selected = choices.firstOrNull { it.directory == pinned } ?: AUTO_PROJECT
+                projectSelector.model =
+                    DefaultComboBoxModel((listOf(AUTO_PROJECT) + choices).toTypedArray()).apply {
+                        selectedItem = selected
+                    }
+                projectSelector.isVisible = choices.isNotEmpty()
+                versionLabel.isVisible = selected == AUTO_PROJECT
+
+                if (refresh) {
+                    load(pinnedDirectory ?: taigaApiSource(project), refresh = true)
+                }
+            }
     }
 
     private fun configureActions() {
@@ -264,6 +315,33 @@ private class TaigaApiToolWindowPanel(
     }
 
     override fun dispose() = scope.cancel()
+}
+
+private data class TaigaApiProjectChoice(
+    val directory: Path?,
+    private val label: String,
+) {
+    override fun toString(): String = label
+}
+
+private val AUTO_PROJECT = TaigaApiProjectChoice(null, "Auto (current file)")
+
+private fun discoverTaigaApiProjects(
+    root: Path,
+    checkCancelled: () -> Unit,
+): List<TaigaApiProjectChoice> {
+    val workspace = inspectTaigaWorkspace(root, root, checkCancelled)
+    val projects = workspace.apps.filter { TaigaDocsSources.forMajor(it.major) != null }
+    val scopes = projects.map { it.packageScopeIdentity to it.version }.toSet()
+
+    return if (scopes.size > 1) {
+        projects.map { app ->
+            val path = if (app.directory == ".") "workspace root" else app.directory
+            TaigaApiProjectChoice(workspace.root.resolve(app.directory).normalize(), "Taiga UI ${app.version} ($path)")
+        }
+    } else {
+        emptyList()
+    }
 }
 
 private class TaigaApiTreeRenderer : ColoredTreeCellRenderer() {
