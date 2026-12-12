@@ -59,7 +59,10 @@ internal class TaigaReleaseFeed {
             snapshot.lookup(major)
         }
 
-    private suspend fun restoreCache(clock: TimeSource, cache: TaigaReleaseCache?) {
+    private suspend fun restoreCache(
+        clock: TimeSource,
+        cache: TaigaReleaseCache?,
+    ) {
         if (cacheLoaded || cache == null) return
 
         val restored = withContext(Dispatchers.IO) { cache.read() }

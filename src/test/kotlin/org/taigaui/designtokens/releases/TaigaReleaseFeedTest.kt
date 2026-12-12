@@ -214,11 +214,13 @@ class TaigaReleaseFeedTest {
             assertEquals(0, calls)
             assertEquals(
                 expected,
-                feed.lookup(
-                    5,
-                    fetch,
-                    options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
-                ).version,
+                feed
+                    .lookup(
+                        5,
+                        fetch,
+                        options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
+                    )
+                    .version,
             )
             assertEquals(1, calls)
 
@@ -230,11 +232,13 @@ class TaigaReleaseFeedTest {
             )
             assertEquals(
                 expected,
-                restarted.lookup(
-                    5,
-                    fetch,
-                    options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
-                ).version,
+                restarted
+                    .lookup(
+                        5,
+                        fetch,
+                        options = TaigaReleaseLookupOptions(network = network, explicit = true, cache = cache),
+                    )
+                    .version,
             )
             assertNull(
                 restarted

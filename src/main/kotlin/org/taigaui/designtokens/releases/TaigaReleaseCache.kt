@@ -41,16 +41,17 @@ internal class TaigaReleaseCache(
     ): Boolean =
         runCatching {
             if (releases.isEmpty()) return@runCatching false
-            val json = JsonObject().apply {
-                addProperty("schema", 1)
-                addProperty("retrievedAt", retrievedAt.toString())
-                add(
-                    "releases",
-                    JsonObject().apply {
-                        releases.forEach { (major, version) -> addProperty(major.toString(), version.tag) }
-                    },
-                )
-            }
+            val json =
+                JsonObject().apply {
+                    addProperty("schema", 1)
+                    addProperty("retrievedAt", retrievedAt.toString())
+                    add(
+                        "releases",
+                        JsonObject().apply {
+                            releases.forEach { (major, version) -> addProperty(major.toString(), version.tag) }
+                        },
+                    )
+                }
             Files.createDirectories(root)
             val temporary = Files.createTempFile(root, "stable-releases", ".tmp")
             try {
