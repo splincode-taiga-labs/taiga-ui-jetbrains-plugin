@@ -5,23 +5,34 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import java.time.Duration
+import java.time.Instant
 
+@Suppress("TooManyFunctions")
 internal class TaigaDocsIndexStore(
     private val coroutineScope: CoroutineScope,
     private val repository: TaigaDocsRepository,
+    private val now: () -> Instant = Instant::now,
 ) {
     private val lock = Any()
     private val snapshots = mutableMapOf<TaigaDocsSource, TaigaDocsIndex>()
     private val generations = mutableMapOf<TaigaDocsSource, Long>()
     private val pendingLoads = mutableMapOf<TaigaDocsSource, Deferred<TaigaDocsIndex?>>()
     private val pendingRefreshes = mutableMapOf<TaigaDocsSource, Deferred<TaigaDocsIndex?>>()
+    private val lastRefreshAttempts = mutableMapOf<TaigaDocsSource, Instant>()
 
-    fun cached(source: TaigaDocsSource): TaigaDocsIndex? = synchronized(lock) { snapshots[source] }
+    fun cached(
+        source: TaigaDocsSource,
+        refreshIfNeeded: Boolean = false,
+    ): TaigaDocsIndex? =
+        synchronized(lock) { snapshots[source] }?.also { index ->
+            if (refreshIfNeeded) scheduleRefresh(source, index)
+        }
 
     suspend fun indexFor(source: TaigaDocsSource): TaigaDocsIndex? {
-        cached(source)?.let { return it }
+        cached(source, refreshIfNeeded = true)?.let { return it }
 
-        return initialLoad(source).await() ?: cached(source)
+        return initialLoad(source).await() ?: cached(source, refreshIfNeeded = true)
     }
 
     suspend fun refresh(source: TaigaDocsSource): TaigaDocsIndex? =
@@ -35,6 +46,7 @@ internal class TaigaDocsIndexStore(
             synchronized(lock) {
                 generations[source] = (generations[source] ?: 0L) + 1L
                 snapshots.remove(source)
+                lastRefreshAttempts.remove(source)
 
                 listOfNotNull(
                     pendingLoads.remove(source),
@@ -55,9 +67,12 @@ internal class TaigaDocsIndexStore(
                 val currentJobs = (pendingLoads.values + pendingRefreshes.values).distinct()
 
                 snapshots.clear()
-                generations.clear()
+                (generations.keys + pendingLoads.keys + pendingRefreshes.keys).forEach { source ->
+                    generations[source] = (generations[source] ?: 0L) + 1L
+                }
                 pendingLoads.clear()
                 pendingRefreshes.clear()
+                lastRefreshAttempts.clear()
                 currentJobs
             }
 
@@ -82,16 +97,46 @@ internal class TaigaDocsIndexStore(
         val expectedGeneration = generations[source] ?: 0L
 
         return coroutineScope.async(Dispatchers.IO + CoroutineName("Taiga UI documentation index load")) {
-            val result = repository.load(source) ?: return@async null
-            val published = publish(source, expectedGeneration, result.index)
+            val result = repository.loadLocal(source)
+            val index =
+                synchronized(lock) {
+                    if ((generations[source] ?: 0L) != expectedGeneration) return@async null
+                    cached(source) ?: result?.index?.also { publish(source, expectedGeneration, it) }
+                }
 
-            if (published && result.refreshRecommended && repository.allowsAutomaticRefresh()) {
-                refreshLoad(source, allowCachedFallback = false)
+            if (index == null) {
+                return@async scheduleRefresh(source, null, expectedGeneration)?.await() ?: cached(source)
             }
 
-            result.index.takeIf { published }
+            scheduleRefresh(source, index, expectedGeneration)
+            index
         }
     }
+
+    private fun scheduleRefresh(
+        source: TaigaDocsSource,
+        index: TaigaDocsIndex?,
+        expectedGeneration: Long? = null,
+    ): Deferred<TaigaDocsIndex?>? =
+        synchronized(lock) {
+            if (snapshots[source] !== index ||
+                (expectedGeneration != null && (generations[source] ?: 0L) != expectedGeneration)
+            ) {
+                return@synchronized null
+            }
+            pendingRefreshes[source]?.let { return@synchronized it }
+
+            val current = now()
+            val retrieved = index?.provenance?.retrievedAt
+            val fresh = retrieved != null && retrieved.plus(TAIGA_DOCS_FRESHNESS).isAfter(current)
+            val throttled = lastRefreshAttempts[source]?.plus(RETRY_INTERVAL)?.isAfter(current) == true
+
+            if (fresh || throttled || !repository.allowsAutomaticRefresh()) {
+                null
+            } else {
+                refreshLoad(source, allowCachedFallback = false)
+            }
+        }
 
     private fun refreshLoad(
         source: TaigaDocsSource,
@@ -100,6 +145,9 @@ internal class TaigaDocsIndexStore(
         synchronized(lock) {
             pendingRefreshes[source]
                 ?: createRefreshLoad(source, allowCachedFallback).also { created ->
+                    if (!allowCachedFallback || repository.allowsExplicitRefresh()) {
+                        lastRefreshAttempts[source] = now()
+                    }
                     pendingRefreshes[source] = created
                     created.invokeOnCompletion {
                         synchronized(lock) {
@@ -144,4 +192,8 @@ internal class TaigaDocsIndexStore(
                 true
             }
         }
+
+    private companion object {
+        val RETRY_INTERVAL: Duration = Duration.ofMinutes(15)
+    }
 }

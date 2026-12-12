@@ -44,7 +44,7 @@ abstract class TaigaQuickDocumentationControllerTestCase : TaigaDocumentationPop
             },
         )
         // Keep network/cache timing out of lifecycle tests while using the real installed-API resolver.
-        val store = documentationField<TaigaDocsIndexStore>(project.service<TaigaDocsService>(), "indexStore")
+        val store = service<TaigaDocsCatalog>().indexStore
         val snapshots = documentationField<MutableMap<TaigaDocsSource, TaigaDocsIndex>>(store, "snapshots")
         val source = requireNotNull(TaigaDocsSources.forMajor(5))
         snapshots[source] = TaigaDocsIndex(source, emptyList())
