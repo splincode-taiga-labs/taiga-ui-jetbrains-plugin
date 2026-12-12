@@ -69,6 +69,8 @@ jobs:
                       25
                       21
 
+            - uses: gradle/actions/setup-gradle@v6
+
             - name: Verify Kotlin style
               env:
                   JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
@@ -376,6 +378,8 @@ jobs:
                   java-version: |
                       25
                       21
+
+            - uses: gradle/actions/setup-gradle@v6
 
             - name: Cache IntelliJ Platform IDEs
               uses: actions/cache@v4
