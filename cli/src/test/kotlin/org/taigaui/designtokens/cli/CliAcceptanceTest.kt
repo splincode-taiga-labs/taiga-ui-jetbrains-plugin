@@ -331,7 +331,12 @@ class CliAcceptanceTest {
         assertEquals("findings", result.data.string("status"))
         assertEquals(result, call("--project", root.toString(), "validate", "packages"))
         assertFalse(result.data.toString().contains(root.fileName.toString()))
-        val finding = result.data.getValue("findings").jsonArray.single().jsonObject
+        val finding =
+            result.data
+                .getValue("findings")
+                .jsonArray
+                .single()
+                .jsonObject
         assertEquals("TaigaPackageVersionMismatch", finding.string("id"))
         assertEquals("apps/modern/node_modules/@taiga-ui/cdk/package.json", finding.string("file"))
         assertEquals(expected.string("expectedVersion"), finding.string("expected"))
