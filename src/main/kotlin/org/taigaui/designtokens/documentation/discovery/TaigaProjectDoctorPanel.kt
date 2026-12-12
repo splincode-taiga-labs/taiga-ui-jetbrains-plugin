@@ -39,6 +39,7 @@ import org.taigaui.designtokens.icons.CdnIconCatalogCache
 import org.taigaui.designtokens.icons.TbankIconCatalogFetcher
 import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
 import org.taigaui.designtokens.releases.TaigaReleaseFeed
+import org.taigaui.designtokens.releases.TaigaReleaseLookupOptions
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.settings.TaigaNetworkMode
