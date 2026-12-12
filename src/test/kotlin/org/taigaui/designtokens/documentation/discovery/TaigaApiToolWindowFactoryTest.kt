@@ -7,6 +7,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.ToolWindow
@@ -31,6 +32,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import javax.swing.JButton
 import javax.swing.JLabel
+import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.TreePath
 
 class TaigaApiToolWindowFactoryTest : BasePlatformTestCase() {
@@ -140,6 +142,56 @@ class TaigaApiToolWindowFactoryTest : BasePlatformTestCase() {
         }
     }
 
+    fun testSelectsMonorepoApiByInstalledVersionAndProjectPath() {
+        val root = Path.of(requireNotNull(project.basePath))
+        val admin = root.resolve("apps/admin")
+        val legacy = root.resolve("apps/legacy")
+        installCore(root, "5.18.0")
+        installCore(legacy, "4.69.0")
+        Files.writeString(root.resolve("package.json"), "{}")
+        Files.writeString(Files.createDirectories(admin).resolve("project.json"), "{}")
+        Files.writeString(legacy.resolve("project.json"), "{}")
+        val adminFile = Files.writeString(admin.resolve("component.ts"), "export class Admin {}")
+        val legacyFile = Files.writeString(legacy.resolve("component.ts"), "export class Legacy {}")
+        openSource(adminFile)
+
+        val panel = createApiPanel()
+        val selector = panel.child<ComboBox<*>>()
+        val tree = panel.child<Tree>()
+        panel.child<SearchTextField>().text = "Button"
+
+        await("workspace API choices") { selector.isVisible }
+        assertEquals(
+            listOf(
+                "Auto (current file)",
+                "Taiga UI 5.18.0 (workspace root)",
+                "Taiga UI 5.18.0 (apps/admin)",
+                "Taiga UI 4.69.0 (apps/legacy)",
+            ),
+            (0 until selector.itemCount).map { selector.getItemAt(it).toString() },
+        )
+        val modernDocs = "https://taiga-ui.dev/components/button"
+        val legacyDocs = "https://taiga-ui.dev/v4/components/button"
+        await("admin API in Auto") { tree.selectedDocumentationUrl() == modernDocs }
+        openSource(legacyFile)
+        await("legacy API in Auto") { tree.selectedDocumentationUrl() == legacyDocs }
+
+        selector.selectedIndex = 2
+        await("pinned admin API") { tree.selectedDocumentationUrl() == modernDocs }
+        openSource(adminFile)
+        openSource(legacyFile)
+        assertEquals(2, selector.selectedIndex)
+        assertEquals(modernDocs, tree.selectedDocumentationUrl())
+
+        selector.selectedIndex = 0
+        await("legacy API after returning to Auto") { tree.selectedDocumentationUrl() == legacyDocs }
+    }
+
+    private fun Tree.selectedDocumentationUrl(): String? {
+        val node = lastSelectedPathComponent as? DefaultMutableTreeNode
+        return (node?.userObject as? TaigaApiEntry)?.entity?.documentationUri?.toString()
+    }
+
     private fun assertOpensSelectedEntry(
         tree: Tree,
         open: JButton,
@@ -207,9 +259,19 @@ class TaigaApiToolWindowFactoryTest : BasePlatformTestCase() {
     }
 
     private fun openApplication() {
-        val packageRoot = Files.createDirectories(workspace.resolve("node_modules/@taiga-ui/core"))
-        Files.writeString(packageRoot.resolve("package.json"), """{"name":"@taiga-ui/core","version":"5.18.0"}""")
-        val source = Files.writeString(workspace.resolve("component.ts"), "export class Example {}")
+        installCore(workspace, "5.18.0")
+        openSource(Files.writeString(workspace.resolve("component.ts"), "export class Example {}"))
+    }
+
+    private fun installCore(
+        directory: Path,
+        version: String,
+    ) {
+        val packageRoot = Files.createDirectories(directory.resolve("node_modules/@taiga-ui/core"))
+        Files.writeString(packageRoot.resolve("package.json"), """{"name":"@taiga-ui/core","version":"$version"}""")
+    }
+
+    private fun openSource(source: Path) {
         val file = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(source))
 
         myFixture.openFileInEditor(file)
