@@ -38,6 +38,7 @@ internal data class IconCatalogEntry(
 
 internal class IconCatalog(
     entries: List<IconCatalogEntry>,
+    val completeLocalRoot: Path? = null,
 ) {
     private val entriesByName = entries.associateBy(IconCatalogEntry::name)
 
@@ -114,6 +115,15 @@ internal class IconCatalogLoader(
         } else {
             source?.load(context) ?: EMPTY_CATALOG
         }
+    }
+
+    fun loadLocalForInspection(
+        scopeRoot: Path,
+        checkCanceled: () -> Unit,
+    ): IconCatalogLoadResult? {
+        val context = resolvedContexts[scopeRoot] ?: return null
+        val root = if (context.isProprietary) context.tdsIconsRoot else context.publicIconsRoot
+        return LocalIconCatalogScanner().load(root, checkCanceled).takeIf { it.catalog.completeLocalRoot != null }
     }
 
     fun isAffected(

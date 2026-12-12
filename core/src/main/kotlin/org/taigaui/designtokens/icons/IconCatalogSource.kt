@@ -1,6 +1,8 @@
 package org.taigaui.designtokens.icons
 
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageScope
+import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -133,27 +135,43 @@ internal class PublicIconCatalogSource(
 }
 
 internal class LocalIconCatalogScanner {
-    fun load(root: Path): IconCatalogLoadResult =
-        IconCatalogLoadResult(
-            catalog = IconCatalog(scan(root)),
-            cachePolicy = IconCatalogCachePolicy.LOCAL,
-        )
+    fun load(
+        root: Path,
+        checkCanceled: () -> Unit = {},
+    ): IconCatalogLoadResult = IconCatalogLoadResult(scan(root, checkCanceled), IconCatalogCachePolicy.LOCAL)
 
-    private fun scan(root: Path): List<IconCatalogEntry> {
-        if (!Files.isDirectory(root)) {
-            return emptyList()
+    private fun scan(
+        root: Path,
+        checkCanceled: () -> Unit,
+    ): IconCatalog {
+        if (!Files.isDirectory(root)) return IconCatalog(emptyList())
+        return try {
+            readEntries(root, checkCanceled)
+        } catch (_: IOException) {
+            IconCatalog(emptyList())
+        } catch (_: UncheckedIOException) {
+            IconCatalog(emptyList())
+        } catch (_: SecurityException) {
+            IconCatalog(emptyList())
         }
+    }
 
-        return runCatching {
-            Files.walk(root).use { paths ->
-                paths
-                    .filter(Files::isRegularFile)
-                    .filter { file -> file.fileName.toString().endsWith(SVG_EXTENSION, ignoreCase = true) }
-                    .map { file -> IconCatalogEntry(file.toIconName(root), IconSvgSource.Local(file)) }
-                    .sorted(compareBy(IconCatalogEntry::name))
-                    .toList()
+    private fun readEntries(
+        root: Path,
+        checkCanceled: () -> Unit,
+    ): IconCatalog {
+        val entries = mutableListOf<IconCatalogEntry>()
+        var complete = true
+        Files.walk(root).use { paths ->
+            paths.forEach { file ->
+                checkCanceled()
+                if (Files.isSymbolicLink(file)) complete = false
+                if (file.fileName.toString().endsWith(SVG_EXTENSION, ignoreCase = true) && Files.isRegularFile(file)) {
+                    entries.add(IconCatalogEntry(file.toIconName(root), IconSvgSource.Local(file)))
+                }
             }
-        }.getOrElse { emptyList() }
+        }
+        return IconCatalog(entries, root.takeIf { complete && entries.isNotEmpty() })
     }
 
     private fun Path.toIconName(root: Path): String {

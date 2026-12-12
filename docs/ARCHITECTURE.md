@@ -413,6 +413,9 @@ Future local unit conversions should stay in this subsystem unless they require 
 ## Icon subsystem
 
 Icon completion and icon hover share one catalog service and one SVG renderer.
+The UnknownTaigaUIIcon inspection reuses this service and its per-scope invalidation. It can populate a cold cache
+from the local SVG scanner on a background thread. Only nonempty, fully scanned local trees without symbolic links
+provide negative evidence. Inspection never calls the CDN or loads SVG previews.
 
 Public and proprietary catalogs are mutually exclusive. The CDN is only a proprietary fallback when local `tds-icons` is unavailable.
 
