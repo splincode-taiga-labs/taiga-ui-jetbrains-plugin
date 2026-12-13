@@ -4,12 +4,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Test
+import org.taigaui.designtokens.diagnostics.assertReleased
 import org.taigaui.designtokens.index.DesignTokenDeclaration
 import org.taigaui.designtokens.index.DesignTokenIndex
 import org.taigaui.designtokens.resolution.DesignTokenValueResolution
+import java.lang.ref.WeakReference
 import java.nio.file.Path
 
 class DesignTokenResolutionSnapshotCacheTest {
+    @Test
+    fun testLeakReplacedTokenSnapshots() {
+        val cache = DesignTokenResolutionSnapshotCache()
+        val probes = List(12) { buildSnapshot(cache, it) }
+        assertReleased(cache, "Replaced token snapshots", probes.dropLast(1))
+        assertEquals(1, cache.size)
+        cache.clear()
+        assertReleased(cache, "Cleared token snapshot", probes.takeLast(1))
+    }
+
+    private fun buildSnapshot(
+        cache: DesignTokenResolutionSnapshotCache,
+        revision: Int,
+    ): WeakReference<DesignTokenResolutionSnapshot> {
+        val installed = index("--tui-color", "var(--tui-color-$revision)")
+        val inputs =
+            DesignTokenResolutionSnapshotInputs(
+                installedIndex = installed,
+                projectIndex = null,
+                nameCatalogIndex = installed,
+            )
+        return WeakReference(cache.getOrBuild(contextKey(), inputs))
+    }
+
     @Test
     fun `reuses snapshot while index inputs are unchanged`() {
         val contextKey = contextKey()

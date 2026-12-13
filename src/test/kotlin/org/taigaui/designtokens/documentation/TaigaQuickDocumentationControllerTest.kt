@@ -25,12 +25,31 @@ import com.intellij.ui.popup.AbstractPopup
 import com.intellij.util.concurrency.AppExecutorUtil
 import com.intellij.util.ui.UIUtil
 import kotlinx.coroutines.Job
+import org.taigaui.designtokens.diagnostics.assertReleased
 import java.awt.Dimension
 import java.awt.Point
+import java.lang.ref.WeakReference
 import java.nio.file.Files
 import javax.swing.JButton
 
 class TaigaQuickDocumentationControllerTest : TaigaQuickDocumentationControllerTestCase() {
+    fun testLeakClosedDocumentationEditors() {
+        val probes = closeCardWithEditors()
+        UIUtil.dispatchAllInvocationEvents()
+        assertReleased(controller, "Closed binding and template editors", probes)
+    }
+
+    private fun closeCardWithEditors(): List<WeakReference<*>> {
+        open("<button tuiButton size=\"m\">Save</button>", "size")
+        val actions = documentationField<TaigaDocumentationCodeActions>(controller, "codeActions")
+        val editors = documentationField<TaigaDocumentationCardEditors>(actions, "editors")
+        val binding = WeakReference(requireNotNull(editors.binding))
+        val template = WeakReference(requireNotNull(editors.template))
+        button("Close").doClick()
+        assertNull(panelOrNull())
+        return listOf(binding, template)
+    }
+
     fun testRequiredInputReturnsFocusAndCaretAfterAutomaticRefreshAndOneUndo() {
         open("<button tuiButton>Save</button>", "tuiButton")
         val before = panel()

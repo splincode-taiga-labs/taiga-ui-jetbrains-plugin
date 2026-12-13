@@ -48,4 +48,14 @@ reports="$candidate/build/comparison"
 run_validation "$baseline" "$reports/main"
 run_validation "$candidate" "$reports/candidate"
 python3 scripts/validation_benchmark.py "$reports/candidate" --baseline "$reports/main" --load-test \
-    | tee "$reports/summary.md"
+    > "$reports/summary.md"
+python3 scripts/validation_gate.py "$reports" > "$reports/gate.md"
+if [[ $(cat "$reports/verdict.txt") == retry ]]; then
+    run_validation "$candidate" "$reports/confirmation/candidate"
+    run_validation "$baseline" "$reports/confirmation/main"
+    python3 scripts/validation_benchmark.py "$reports/confirmation/candidate" \
+        --baseline "$reports/confirmation/main" --load-test > "$reports/confirmation/summary.md"
+    python3 scripts/validation_gate.py "$reports" --confirm > "$reports/gate.md"
+fi
+cat "$reports/gate.md" >> "$reports/summary.md"
+cat "$reports/summary.md"

@@ -3,12 +3,46 @@ package org.taigaui.designtokens.icons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.taigaui.designtokens.diagnostics.assertReleased
+import java.lang.ref.WeakReference
 import java.net.URI
 import java.nio.file.Path
 
 class IconCatalogCacheTest {
+    @Test
+    fun testLeakInvalidatedCatalogs() {
+        val cache = IconCatalogCache()
+        val probes = List(12) { publishCatalog(cache) }
+        assertReleased(cache, "Invalidated icon catalogs", probes)
+    }
+
+    @Test
+    fun testLeakDetectorRejectsAnIntentionallyRetainedCatalog() {
+        val cache = IconCatalogCache()
+        val probe = publishCatalog(cache, invalidate = false)
+        val failure =
+            assertThrows(AssertionError::class.java) {
+                assertReleased(cache, "Pinned catalog", listOf(probe))
+            }
+        assertTrue(failure.message.orEmpty().contains("Pinned catalog still reachable"))
+        cache.clear()
+        assertReleased(cache, "Cleared catalog", listOf(probe))
+    }
+
+    private fun publishCatalog(
+        cache: IconCatalogCache,
+        invalidate: Boolean = true,
+    ): WeakReference<IconCatalog> {
+        val root = scopeRoot("retention")
+        val loaded = result(IconCatalogCachePolicy.LOCAL, "@tui.eye")
+        assertTrue(cache.publish(root, cache.generation(root), loaded))
+        if (invalidate) assertTrue(cache.invalidate(root))
+        return WeakReference(loaded.catalog)
+    }
+
     @Test
     fun `local catalog does not expire`() {
         var now = 1_000L

@@ -15,7 +15,9 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 45
         outputs:
-            report: ${{ steps.summary.outputs.report }}
+            verdict: ${{ steps.summary.outputs.verdict }}
+            leaks: ${{ steps.leaks.outcome }}
+            report: ${{ steps.comparison.outputs.report }}
             artifact: ${{ steps.samples.outputs.artifact-id }}
         steps:
             - uses: actions/checkout@v4
@@ -52,6 +54,23 @@ jobs:
               run: |
                   npm ci --prefix test-fixtures/angular-ui-validation --no-audit --no-fund
                   bash scripts/compare-validation.sh ../baseline
+                  echo "verdict=$(cat build/comparison/verdict.txt)" >> "$GITHUB_OUTPUT"
+
+            - name: Check object retention after cleanup
+              id: leaks
+              continue-on-error: true
+              working-directory: candidate
+              env:
+                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+              run: ./gradlew test --tests '*testLeak*' --rerun -Djava.net.useSystemProxies=false
+
+            - name: Prepare comparison report
+              id: comparison
+              working-directory: candidate
+              env:
+                  LEAK_RESULT: ${{ steps.leaks.outcome }}
+              run: |
+                  printf '\n**Object retention checks** %s\n' "$LEAK_RESULT" >> build/comparison/summary.md
                   echo "report=$(base64 -w0 build/comparison/summary.md)" >> "$GITHUB_OUTPUT"
                   cat build/comparison/summary.md >> "$GITHUB_STEP_SUMMARY"
                   echo "Main $(cat build/comparison/main/revision.txt), PR merge $(cat build/comparison/candidate/revision.txt)" >> "$GITHUB_STEP_SUMMARY"
@@ -63,6 +82,23 @@ jobs:
                   name: validation-comparison
                   path: candidate/build/comparison/
                   if-no-files-found: warn
+
+    gate:
+        name: Performance gate
+        needs: compare
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Require completed comparisons without confirmed regressions
+              env:
+                  RESULT: ${{ needs.compare.result }}
+                  VERDICT: ${{ needs.compare.outputs.verdict }}
+              run: test "$RESULT" = success && test "$VERDICT" = pass
+            - name: Require successful object retention checks
+              if: always()
+              env:
+                  LEAK_RESULT: ${{ needs.compare.outputs.leaks }}
+              run: test "$LEAK_RESULT" = success
 
     report:
         name: Attach performance report

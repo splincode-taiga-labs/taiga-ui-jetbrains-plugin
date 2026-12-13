@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from validation_benchmark import summary
+from validation_gate import evaluate
 
 
 class ValidationBenchmarkTest(unittest.TestCase):
@@ -17,7 +18,8 @@ class ValidationBenchmarkTest(unittest.TestCase):
             for scenario in ("editor", "doctor"):
                 self.write(directory, scenario, firstUs=first)
 
-    def write(self, directory, scenario, **changes):
+    @staticmethod
+    def write(directory, scenario, **changes):
         report = dict(scenario=scenario, fixture=2, files=1, findings=8, taiga="4.93.0",
                       ide="WS", java="21", os="Linux", arch="x86_64", firstUs=5000,
                       processors=4, cpuUs=[5000] + [13000] * 12,
@@ -61,3 +63,53 @@ class ValidationBenchmarkTest(unittest.TestCase):
         for scenario in ("editor", "doctor"):
             self.write(self.root, scenario, os="Mac OS X", rssBytes=[])
         self.assertIn("| n/a |", summary(self.root))
+
+
+class ValidationGateTest(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for pair in (self.root, self.root / "confirmation"):
+            for side in ("main", "candidate"):
+                path = pair / side
+                path.mkdir(parents=True)
+                for scenario in ("editor", "doctor", "angular-1000"):
+                    self.sample(path, scenario)
+
+    def sample(self, path, scenario="editor", wall=200, cpu=500):
+        ValidationBenchmarkTest.write(
+            path, scenario, files=2000 if scenario == "angular-1000" else 1,
+            findings=40 if scenario == "angular-1000" else 8,
+            repeatsUs=[wall * 1000] * 11 + [10000000], cpuUs=[cpu * 1000] * 13)
+
+    def test_confirmed_slowdown_blocks_even_at_threshold(self):
+        self.sample(self.root / "candidate", wall=260)
+        self.assertEqual("retry", evaluate(self.root)[0])
+        self.sample(self.root / "confirmation/candidate", wall=280)
+        verdict, message = evaluate(self.root, confirm=True)
+        self.assertEqual("fail", verdict)
+        self.assertIn("editor p50", message)
+
+    def test_different_metric_or_scenario_does_not_confirm(self):
+        self.sample(self.root / "candidate", wall=350)
+        self.sample(self.root / "confirmation/candidate", cpu=900)
+        self.sample(self.root / "confirmation/candidate", "doctor", wall=400)
+        self.assertEqual("pass", evaluate(self.root, confirm=True)[0])
+
+    def test_cpu_regression_requires_both_thresholds(self):
+        for pair in (self.root, self.root / "confirmation"):
+            self.sample(pair / "candidate", cpu=700)
+        self.assertEqual("fail", evaluate(self.root, confirm=True)[0])
+        self.sample(self.root / "candidate", cpu=699)
+        self.assertEqual("pass", evaluate(self.root)[0])
+
+    def test_small_absolute_cost_and_single_slow_sample_do_not_block(self):
+        self.sample(self.root / "candidate", "angular-1000", wall=400, cpu=1000)
+        self.assertEqual("pass", evaluate(self.root)[0])
+
+    def test_missing_confirmation_cannot_pass(self):
+        self.sample(self.root / "candidate", wall=400)
+        (self.root / "confirmation/main/editor.json").unlink()
+        with self.assertRaises(FileNotFoundError):
+            evaluate(self.root, confirm=True)

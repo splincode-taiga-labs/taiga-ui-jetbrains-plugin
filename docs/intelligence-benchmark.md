@@ -65,7 +65,7 @@ Pass `--baseline /path/to/first-report` to the Python command on the second run.
 
 ### Pull request comparison and Angular load test
 
-The **WebStorm performance** workflow runs a focused Gradle test selection twice on the same Linux runner, first on main and then on the PR merge commit. For PRs targeting main, the baseline is the exact base commit of the event. Other PRs use main at checkout. The summary records both revisions. Download `validation-comparison` for both sets of samples. Compare this pair separately from the full Build job. The runner's filesystem cache can favor the second process. No percentage threshold blocks merges.
+The **WebStorm performance** workflow runs a focused Gradle test selection twice on the same Linux runner, first on main and then on the PR merge commit. For PRs targeting main, the baseline is the exact base commit of the event. Other PRs use main at checkout. The summary records both revisions. Download `validation-comparison` for both sets of samples. Compare this pair separately from the full Build job. The runner's filesystem cache can favor the second process. The Performance gate below checks repeat measurements.
 
 The workflow generates 1,000 standalone Angular components with Taiga UI buttons and external templates, then compiles them with strict Angular template checking. Both WebStorm projects use the same generated input and installed packages. The load test measures five consecutive offline Doctor calls per sample. Each feature has 200 components and 400 source files. Every sample must cover all 2,000 files and report the 40 seeded duplicate event modifiers in the expected templates. A separate untimed root scan must stop at 500 files and report partial coverage. Installation, generation, compilation and project setup are outside the measured interval.
 
@@ -85,3 +85,17 @@ A successful comparison updates one GitHub Actions comment on the PR with both t
 The comparison uses the candidate's measurement helper for both test JVMs. The script temporarily replaces the clean baseline helper when needed and restores it on exit. Each sample records elapsed time, process CPU time across all threads, used JVM heap and Linux resident memory (RSS). CPU time includes background IDE, JIT and GC work. The repeat CPU figure averages 12 durations. Average active cores divide total repeat CPU time by total repeat wall time. CPU timers can round short calls down to zero. A zero baseline has no percentage delta.
 
 Heap and RSS are the largest readings immediately after the 13 calls. These snapshots can miss transient peaks and include the whole test process. RSS is unavailable outside Linux. Neither metric isolates plugin allocations or proves a leak. Reports include processor count and reject incompatible environments.
+
+### Performance gate
+
+Select **Performance gate** as a required status check in the rules for the main branch to enforce this policy. The job fails on an incomplete comparison, a confirmed slowdown or a failed retention check. The PR comment and artifact are produced independently of the verdict.
+
+A slowdown must meet both the relative and absolute increases below. The first hit triggers another comparison on the same runner, this time candidate first. Only the same metric on the same scenario crossing both thresholds again fails the check. The artifact includes the confirmation samples. First-request time, p95 and memory snapshots remain informational.
+
+| Scenario      | Repeat p50 elapsed time | Repeat mean process CPU time |
+| ------------- | ----------------------- | ---------------------------- |
+| Editor        | 30% and 50 ms           | 40% and 200 ms               |
+| Doctor        | 30% and 10 ms           | 40% and 20 ms                |
+| Angular 1,000 | 30% and 1,000 ms        | 40% and 2,000 ms             |
+
+Run `./gradlew test --tests '*testLeak*' --rerun` for the targeted retention checks. These tests keep the owning cache or controller alive while checking weak references after invalidation, replacement, clearing and documentation card closure. A deliberately pinned catalog verifies detection before clearing. A separate disposable reference distinguishes a missing collection cycle from a retained object. These checks cover specific lifecycles. They cannot rule out leaks elsewhere. Explicit collection is confined to tests outside measured samples.
