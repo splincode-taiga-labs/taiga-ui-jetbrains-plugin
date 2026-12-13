@@ -370,6 +370,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             }
             root.refresh(false, true)
             val inspect = tool("taiga_ui_inspect_app")
+
             fun request(
                 source: String,
                 version: String = "5.36.0",

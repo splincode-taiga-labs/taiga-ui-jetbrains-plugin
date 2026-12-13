@@ -1,6 +1,7 @@
 package org.taigaui.designtokens.diagnostics
 
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
@@ -21,11 +22,12 @@ internal data class UpgradeImpact(
         file: PsiFile,
         relative: String,
         limit: Int,
+        indicator: ProgressIndicator,
     ): List<TaigaDoctorFinding> {
         if (file.virtualFile?.extension != "html") return emptyList()
         val findings = mutableListOf<TaigaDoctorFinding>()
         PsiTreeUtil.processElements(file) { element ->
-            ProgressManager.checkCanceled()
+            indicator.checkCanceled()
             if (element is XmlTag && element.name in SELECT_LISTS) {
                 binding(element, relative)?.let(findings::add)
             }
@@ -38,8 +40,8 @@ internal data class UpgradeImpact(
         tag: XmlTag,
         relative: String,
     ): TaigaDoctorFinding? {
-        val marker = tag.getAttribute("*tuiTextfieldDropdown") ?: return null
-        if (!tag.isInstalledList(installed)) return null
+        val marker = tag.getAttribute("*tuiTextfieldDropdown")
+        if (marker == null || !tag.isInstalledList(installed)) return null
         val message =
             if (verifiedTarget) {
                 "Installed $installed uses *tuiTextfieldDropdown. The $target Select bundle uses *tuiDropdown. " +
