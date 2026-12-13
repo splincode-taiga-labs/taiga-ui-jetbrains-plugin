@@ -22,10 +22,10 @@ internal class GenerateTaigaSelectIntention : ModCommandAction {
     override fun getFamilyName(): String = "Generate Taiga UI person Select"
 
     override fun getPresentation(context: ActionContext): Presentation? =
-        context.file().selectTarget()?.let { Presentation.of("${getFamilyName()} (${it.version})") }
+        context.file().originalFile.selectTarget()?.let { Presentation.of("${getFamilyName()} (${it.version})") }
 
     override fun perform(context: ActionContext): ModCommand {
-        val file = context.file()
+        val file = context.file().originalFile
         val contract = file.selectTarget() ?: return ModCommand.nop()
         val source = if (contract.v5) TEMPLATE.replace("*tuiTextfieldDropdown new", "*tuiDropdown") else TEMPLATE
         return ModUpdateFileText(

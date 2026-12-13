@@ -2,6 +2,8 @@ package org.taigaui.designtokens.completion
 
 import com.intellij.modcommand.ActionContext
 import com.intellij.modcommand.ModCommand
+import com.intellij.modcommand.ModCommandExecutor
+import com.intellij.modcommand.ModUpdateFileText
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PlatformTestUtil
@@ -25,9 +27,12 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
             checkExports()
             val intention = myFixture.findSingleIntention("Generate Taiga UI person Select ($release)")
             assertEquals("", myFixture.editor.document.text)
-            myFixture.launchAction(intention)
+            val context = context()
+            val command = action.perform(context)
+            assertTrue("Expected a file edit for $app, got $command", command is ModUpdateFileText)
+            ModCommandExecutor.executeInteractively(context, intention.text, myFixture.editor) { command }
             val code = awaitDocument { it.isNotEmpty() }
-            assertTrue(code.contains("export class PersonSelectComponent"))
+            assertTrue("Expected a component in $app, got $code", code.contains("export class PersonSelectComponent"))
             assertEquals(app == "four", code.contains("*tuiTextfieldDropdown new"))
             assertEquals(app == "five", code.contains("*tuiDropdown"))
             myFixture.performEditorAction("\$Undo")
