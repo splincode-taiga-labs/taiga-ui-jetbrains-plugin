@@ -7,6 +7,7 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
+import java.io.IOException
 
 internal data class InstalledControlPackage(
     val root: VirtualFile,
@@ -40,7 +41,7 @@ internal fun PsiElement.controlPackage(
 
 // Both bundles must agree. Neither the installed version nor a missing marker proves a syntax.
 @Suppress("ReturnCount")
-internal fun PsiElement.resolveSelectContract(
+internal fun resolveSelectContract(
     core: InstalledControlPackage,
     kit: InstalledControlPackage,
 ): SelectContract? {
@@ -56,20 +57,24 @@ internal fun PsiElement.resolveSelectContract(
     return SelectContract(core, kit, requiresNew = textfield)
 }
 
-private fun PsiElement.declaration(
+private fun declaration(
     root: VirtualFile,
     path: String,
     prefix: String,
 ): String? {
     ProgressManager.checkCanceled()
     val file = root.findFileByRelativePath(path)?.takeIf { it.length <= 65536 } ?: return null
-    return manager
-        .findFile(file)
-        ?.viewProvider
-        ?.contents
-        ?.lineSequence()
-        ?.map(String::trim)
-        ?.singleOrNull { it.startsWith(prefix) }
+    // A package replacement can reach the VFS before the previous PSI document is committed.
+    return try {
+        file
+            .contentsToByteArray()
+            .decodeToString()
+            .lineSequence()
+            .map(String::trim)
+            .singleOrNull { it.startsWith(prefix) }
+    } catch (_: IOException) {
+        null
+    }
 }
 
 private const val FIELD_PATH = "components/textfield/textfield.d.ts"
