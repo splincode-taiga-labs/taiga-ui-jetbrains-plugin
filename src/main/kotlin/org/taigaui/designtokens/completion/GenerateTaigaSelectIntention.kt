@@ -43,7 +43,7 @@ private val TEMPLATE by lazy {
 
 private const val CORE = "@taiga-ui/core"
 private const val KIT = "@taiga-ui/kit"
-private val IMPORTS =
+internal val SELECT_IMPORTS =
     setOf(
         TaigaImportTarget("Component", "@angular/core"),
         TaigaImportTarget("ReactiveFormsModule", "@angular/forms"),
@@ -65,14 +65,14 @@ private fun PsiFile.selectTarget(): SelectContract? {
     val contract = installedSelectContract(core, CORE) ?: return null
     if (installedSelectContract(kit, KIT) != contract) return null
     if (!core.matchesField(contract) || !kit.matchesSelect(contract)) return null
-    return contract.takeIf { verifyInstalledExports(IMPORTS, roots) == IMPORTS }
+    return contract.takeIf { verifyInstalledExports(SELECT_IMPORTS, roots) == SELECT_IMPORTS }
 }
 
 private fun VirtualFile.ancestors(): Sequence<VirtualFile> = generateSequence(parent) { it.parent }.take(24)
 
-private fun VirtualFile.packageRoots(): Map<String, VirtualFile>? {
+internal fun VirtualFile.packageRoots(): Map<String, VirtualFile>? {
     val roots = mutableMapOf<String, VirtualFile>()
-    for (pkg in IMPORTS.map { it.packageName }.distinct()) {
+    for (pkg in SELECT_IMPORTS.map { it.packageName }.distinct()) {
         ProgressManager.checkCanceled()
         val root = ancestors().firstNotNullOfOrNull { it.findFileByRelativePath("node_modules/$pkg") }
         roots[pkg] = root ?: return null

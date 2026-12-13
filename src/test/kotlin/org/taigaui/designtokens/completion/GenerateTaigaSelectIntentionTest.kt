@@ -4,16 +4,24 @@ import com.intellij.modcommand.ActionContext
 import com.intellij.modcommand.ModCommand
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.psi.PsiDocumentManager
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
+import com.intellij.testFramework.fixtures.CodeInsightFixtureTestCase
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.JUnit4
+import org.taigaui.designtokens.imports.verifyInstalledExports
 
-class GenerateTaigaSelectIntentionTest : BasePlatformTestCase() {
+@RunWith(JUnit4::class)
+class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleFixtureBuilder<*>>() {
     private val action = GenerateTaigaSelectIntention()
 
+    @Test
     fun testNativeActionAndUndoInMixedWorkspace() {
         install("four", "4.69.0")
         install("five", "5.36.0")
         for ((app, release) in listOf("four" to "4.69.0", "five" to "5.36.0")) {
             open(app)
+            checkExports()
             val intention = myFixture.findSingleIntention("Generate Taiga UI person Select ($release)")
             assertEquals("", myFixture.editor.document.text)
             myFixture.launchAction(intention)
@@ -26,9 +34,11 @@ class GenerateTaigaSelectIntentionTest : BasePlatformTestCase() {
         }
     }
 
+    @Test
     fun testChangedFilePreservesExistingImports() {
         install("app", "4.112.0")
         open("app")
+        checkExports()
         val context = context()
         assertNotNull(action.getPresentation(context))
         val existing = "import {Component} from '@angular/core';"
@@ -38,6 +48,7 @@ class GenerateTaigaSelectIntentionTest : BasePlatformTestCase() {
         assertEquals(existing, myFixture.editor.document.text)
     }
 
+    @Test
     fun testUnavailableExportAndUnknownVersion() {
         install("partial", "4.69.0", includeSelect = false)
         install("unknown", "5.0.0")
@@ -45,6 +56,13 @@ class GenerateTaigaSelectIntentionTest : BasePlatformTestCase() {
             open(app)
             assertNull(action.getPresentation(context()))
         }
+    }
+
+    private fun checkExports() {
+        val file = myFixture.file
+        val roots = requireNotNull(file.virtualFile.packageRoots())
+        assertEquals(SELECT_IMPORTS, file.verifyInstalledExports(SELECT_IMPORTS, roots))
+        assertNotNull(action.getPresentation(context()))
     }
 
     private fun context(): ActionContext = ActionContext.from(myFixture.editor, myFixture.file)
@@ -61,14 +79,29 @@ class GenerateTaigaSelectIntentionTest : BasePlatformTestCase() {
     ) {
         val v5 = version.startsWith("5.")
         val root = "apps/$app/node_modules"
+        val packages = listOf("@angular/core", "@angular/forms", "@taiga-ui/core", "@taiga-ui/kit")
         val core = "$root/@taiga-ui/core"
         val kit = "$root/@taiga-ui/kit"
         myFixture.addFileToProject("apps/$app/project.json", """{"projectType":"application"}""")
-        myFixture.addFileToProject("apps/$app/package.json", """{"name":"$app"}""")
-        for (pkg in listOf("@angular/core", "@angular/forms", "@taiga-ui/core", "@taiga-ui/kit")) {
+        myFixture.addFileToProject(
+            "apps/$app/package.json",
+            """
+            {"name":"$app","dependencies":{"@angular/core":"22.2.6","@angular/forms":"22.2.6",
+            "@taiga-ui/core":"$version","@taiga-ui/kit":"$version"}}
+            """.trimIndent(),
+        )
+        myFixture.addFileToProject(
+            "apps/$app/tsconfig.json",
+            """{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler"}}""",
+        )
+        for (pkg in packages) {
+            val release = if (pkg.startsWith("@angular/")) "22.2.6" else version
             myFixture.addFileToProject(
                 "$root/$pkg/package.json",
-                """{"name":"$pkg","version":"$version","types":"index.d.ts"}""",
+                """
+                {"name":"$pkg","version":"$release","type":"module","types":"./index.d.ts",
+                "exports":{".":{"types":"./index.d.ts","default":"./index.mjs"}}}
+                """.trimIndent(),
             )
         }
         myFixture.addFileToProject("$root/@angular/core/index.d.ts", "export declare class Component {}")
@@ -82,6 +115,11 @@ class GenerateTaigaSelectIntentionTest : BasePlatformTestCase() {
             "$kit/index.d.ts",
             "export declare class TuiChevron {} export declare class TuiDataListWrapper {} $select",
         )
+        for (pkg in packages) {
+            val file = myFixture.findFileInTempDir("$root/$pkg/index.d.ts")
+            val declarations = file.contentsToByteArray().decodeToString()
+            myFixture.addFileToProject("$root/$pkg/index.mjs", declarations.replace("declare ", ""))
+        }
         val directive = if (v5) "TuiDropdownContent" else "TuiTextfieldDropdownDirective"
         val field = "$core/components/textfield/textfield"
         val dropdown = if (v5) "$core/portals/dropdown/dropdown-content" else "$field-dropdown"
