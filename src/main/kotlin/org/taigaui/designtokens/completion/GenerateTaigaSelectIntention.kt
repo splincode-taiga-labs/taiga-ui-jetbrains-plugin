@@ -14,7 +14,8 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import org.taigaui.designtokens.diagnostics.SelectContract
-import org.taigaui.designtokens.diagnostics.installedSelectContract
+import org.taigaui.designtokens.diagnostics.controlPackage
+import org.taigaui.designtokens.diagnostics.resolveSelectContract
 import org.taigaui.designtokens.imports.TaigaImportTarget
 import org.taigaui.designtokens.imports.verifyInstalledExports
 
@@ -31,7 +32,8 @@ internal class GenerateTaigaSelectIntention : ModCommandAction {
     override fun perform(context: ActionContext): ModCommand {
         val file = context.file().originalFile
         val contract = file.selectTarget() ?: return ModCommand.nop()
-        val source = if (contract.v5) TEMPLATE.replace("*tuiTextfieldDropdown new", "*tuiDropdown") else TEMPLATE
+        val source =
+            if (contract.requiresNew) TEMPLATE else TEMPLATE.replace("*tuiTextfieldDropdown new", "*tuiDropdown")
         return ModUpdateFileText(
             file.virtualFile,
             "",
@@ -71,8 +73,9 @@ internal fun PsiFile.verifiedSelectContract(): SelectContract? {
     val roots = virtualFile?.packageRoots() ?: return null
     val core = roots.getValue(CORE)
     val kit = roots.getValue(KIT)
-    val contract = installedSelectContract(core, CORE) ?: return null
-    if (installedSelectContract(kit, KIT) != contract) return null
+    val field = controlPackage(core, CORE) ?: return null
+    val select = controlPackage(kit, KIT) ?: return null
+    val contract = resolveSelectContract(field, select) ?: return null
     if (!core.matchesField(contract) || !kit.matchesSelect(contract)) return null
     return contract.takeIf { verifyInstalledExports(SELECT_IMPORTS, roots) == SELECT_IMPORTS }
 }
@@ -102,33 +105,30 @@ private fun VirtualFile.isAppSource(manager: PsiManager): Boolean {
 
 private fun VirtualFile.matchesField(contract: SelectContract): Boolean {
     val dropdown =
-        if (contract.v5) {
-            declares("portals/dropdown/dropdown-content.directive", "ng-template[tuiDropdown]")
-        } else {
+        if (contract.requiresNew) {
             declares("components/textfield/textfield-dropdown.directive", "ng-template[tuiTextfieldDropdown]")
+        } else {
+            declares("portals/dropdown/dropdown-content.directive", "ng-template[tuiDropdown]")
         }
     return dropdown &&
-        declares("components/textfield/textfield", "typeof TuiTextfieldComponent", "typeof ${contract.dropdown}") &&
         declares("components/textfield/textfield.component", "tui-textfield:not([multi])")
 }
 
 private fun VirtualFile.matchesSelect(contract: SelectContract): Boolean {
     val wrapper = "components/data-list-wrapper/data-list-wrapper"
-    val bundle = if (contract.v5) wrapper else "$wrapper.module"
-    val selector = "tui-data-list-wrapper:not([labels])" + if (contract.v5) "" else "[new]"
+    val bundle = if (contract.requiresNew) "$wrapper.module" else wrapper
     return declares("components/select/select", "typeof TuiSelectDirective") &&
         declares("components/select/select.directive", "input[tuiSelect]") &&
         declares("directives/chevron/chevron.directive", "[tuiChevron]") &&
-        declares(bundle, "typeof TuiDataListWrapperComponent") &&
-        declares("$wrapper.component", selector, "\"alias\": \"items\"")
+        declares(bundle, "typeof TuiDataListWrapperComponent")
 }
 
 private fun VirtualFile.declares(
     path: String,
-    vararg markers: String,
+    marker: String,
 ): Boolean {
     ProgressManager.checkCanceled()
     val file = findFileByRelativePath("$path.d.ts") ?: return false
     val text = if (file.length <= 65536) file.contentsToByteArray().decodeToString() else ""
-    return markers.all(text::contains)
+    return marker in text
 }

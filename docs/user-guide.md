@@ -157,12 +157,12 @@ Open the **Taiga UI** tab in Search Everywhere (press **Shift** twice) to search
 
 ## Select and accessible names in Angular templates
 
-These inspections use the installed declarations in the component's Angular scope. Select checks require matching core and kit releases. Unknown releases and mixed versions are skipped.
+These inspections use the installed declarations in the component's Angular scope. Select checks and generation support matching stable 4.x or 5.x versions of `@taiga-ui/core` and `@taiga-ui/kit`. The plugin reads the dropdown directive in `TuiTextfield` and the selector of `TuiDataListWrapperComponent` to choose the syntax. It skips missing or conflicting declarations. A compatible new minor or patch release needs no plugin update.
 
-| Verified Taiga UI  | Dropdown                                          | Option                                  |
-| ------------------ | ------------------------------------------------- | --------------------------------------- |
-| 4.69.0 and 4.112.0 | `*tuiTextfieldDropdown` with `new` on the wrapper | `<button tuiOption new [value]="item">` |
-| 5.36.0             | `*tuiDropdown` without a `new` requirement        | `<button tuiOption [value]="item">`     |
+| Tested examples         | Dropdown                                          | Option                                  |
+| ----------------------- | ------------------------------------------------- | --------------------------------------- |
+| 4.69.0, 4.93.0, 4.112.0 | `*tuiTextfieldDropdown` with `new` on the wrapper | `<button tuiOption new [value]="item">` |
+| 5.18.0, 5.36.0          | `*tuiDropdown` without a `new` requirement        | `<button tuiOption [value]="item">`     |
 
 The option inspection needs a working sibling with a `[value]` binding. In 5.36.0 Angular marks this input optional, but clicking an unbound option in the tested Select leaves the control unchanged.
 
@@ -170,7 +170,7 @@ The option inspection needs a working sibling with a `[value]` binding. In 5.36.
 
 Open an empty `*.component.ts` file under `src/app`, press **Alt+Enter**, and choose **Generate Taiga UI person Select**. Review the IDE preview before applying. Undo restores the empty file. The standalone example binds an accessible Person field to a reactive form control with Ada and Lin as options. Customize the selector, name and items before integrating it into your app.
 
-The action checks the local imports and declarations for the versions above. It needs an application `project.json` or a single application in `angular.json` at the parent of `src`. It skips existing code and unresolved packages. It does not install packages, configure providers or add a root component. The host must already be configured for Taiga UI.
+The action checks the local imports and declarations for the active application. It needs an application `project.json` or a single application in `angular.json` at the parent of `src`. It skips existing code and unresolved packages. It does not install packages, configure providers or add a root component. The host must already be configured for Taiga UI.
 
 ### Accessible names
 
@@ -213,7 +213,7 @@ Before running schematics, call `taiga_ui_inspect_app` in WebStorm MCP. Choose a
 
 The preview reads local files only. It never installs the target, invokes a CLI or changes a migration plan. Omit `targetSource` if no reference app exists. In that case `targetSelectMetadata` is `unknown`, even when the guide covers v5. The requested version alone does not establish that a release exists.
 
-- `confirmed_change` compares a resolved Select dropdown in an external v4 template with the verified v5 Select bundle. For example, check the change from `*tuiTextfieldDropdown` to `*tuiDropdown` and test selection after migration. The verified releases are listed above.
+- `confirmed_change` compares a resolved Select dropdown in an external v4 template with the verified v5 Select bundle. For example, check the change from `*tuiTextfieldDropdown` to `*tuiDropdown` and test selection after migration. Both installations must provide evidence of the syntax change.
 - `manual_review` includes legacy imports, wrong-package imports, locally deprecated tokens, exact migration TODOs and Select candidates without verified target declarations. These are not claims of removal in a specific release.
 
 The report always sets `partial` because it covers selected patterns. Check `scanTruncated` separately. The scan inspects at most 500 source files of up to 1 MiB each and returns up to 50 findings. Run it separately for each affected app and shared library with a resolvable local v4 installation. The preview does not infer a shared library's consumers.

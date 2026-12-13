@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import manifest from './package.json' with { type: 'json' };
 
 // Run via npm so the temporary install uses the caller's npm CLI on all platforms.
-for (const version of ['4.112.0', '5.36.0']) {
+for (const version of ['4.93.0', '4.112.0', '5.18.0', '5.36.0']) {
     const cwd = mkdtempSync(join(tmpdir(), 'taiga-controls-'));
     const options = {
         cwd,
