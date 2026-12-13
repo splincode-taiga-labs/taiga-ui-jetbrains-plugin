@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { before, after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -10,7 +11,27 @@ let browser;
 let bundle;
 
 before(async () => {
+    const path =
+        process.env.TAIGA_SELECT_TEMPLATE ??
+        new URL('../../src/main/resources/templates/person-select.ts', import.meta.url);
+    const source = readFileSync(path, 'utf8');
     const artifact = await build({
+        plugins: [
+            {
+                name: 'generated-select',
+                setup(builder) {
+                    builder.onResolve({ filter: /^generated-select$/ }, () => ({
+                        path: 'component.ts',
+                        namespace: 'generated',
+                    }));
+                    builder.onLoad({ filter: /.*/, namespace: 'generated' }, () => ({
+                        contents: v5 ? source.replace('*tuiTextfieldDropdown new', '*tuiDropdown') : source,
+                        loader: 'ts',
+                        resolveDir: fileURLToPath(new URL('.', import.meta.url)),
+                    }));
+                },
+            },
+        ],
         entryPoints: [fileURLToPath(new URL('./browser.ts', import.meta.url))],
         tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
         bundle: true,
@@ -185,4 +206,12 @@ test(`Taiga UI ${core.version} icon actions and Select need accessible names in 
             1,
         );
     }
+});
+
+test('generated Select writes the chosen person', async (t) => {
+    const page = await fixture(t);
+    await page.evaluate(() => window.mountPerson());
+    await page.getByLabel('Person').click({ timeout: 5000 });
+    await page.locator('tui-data-list').getByText('Ada', { exact: true }).click({ timeout: 5000 });
+    await page.locator('output').getByText('Ada', { exact: true }).waitFor({ timeout: 5000 });
 });

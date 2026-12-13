@@ -7,6 +7,7 @@ import com.intellij.json.psi.JsonObject
 import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.lang.javascript.evaluation.JSTypeEvaluationLocationProvider
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
@@ -184,6 +185,14 @@ private fun PsiElement.installedContract(packageName: String): SelectContract? {
         generateSequence(file.parent) { it.parent }
             .take(12)
             .firstOrNull { it.path.endsWith("/node_modules/$packageName") } ?: return null
+    return installedSelectContract(root, packageName)
+}
+
+@Suppress("ReturnCount")
+internal fun PsiElement.installedSelectContract(
+    root: VirtualFile,
+    packageName: String,
+): SelectContract? {
     val manifest = root.findChild("package.json") ?: return null
     val json = (manager.findFile(manifest) as? JsonFile)?.topLevelValue as? JsonObject ?: return null
     if ((json.findProperty("name")?.value as? JsonStringLiteral)?.value != packageName) return null

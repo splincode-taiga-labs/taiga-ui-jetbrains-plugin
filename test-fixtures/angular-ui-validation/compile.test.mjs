@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -237,4 +237,13 @@ test('two consumers of the same option template resolve their own installed inpu
         const [value] = receiver.inputs.getByBindingPropertyName('value');
         assert.equal(value.required, required);
     }
+});
+
+test('generated Select compiles against the installed exports', (t) => {
+    const path =
+        process.env.TAIGA_SELECT_TEMPLATE ??
+        new URL('../../src/main/resources/templates/person-select.ts', import.meta.url);
+    const source = readFileSync(path, 'utf8');
+    const generated = v5 ? source.replace('*tuiTextfieldDropdown new', '*tuiDropdown') : source;
+    assert.deepEqual(compile(t, generated).errors, []);
 });
