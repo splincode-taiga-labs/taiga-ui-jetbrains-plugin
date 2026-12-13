@@ -167,6 +167,8 @@ internal enum class TaigaDoctorMode(
             "InvalidTaigaUIEventModifierInHostBinding",
             "WrongTaigaUIImport",
             "TaigaSelectMissingNew",
+            "TaigaIconButtonName",
+            "TaigaSelectName",
             "TaigaSelectMissingOptionValue",
         ),
     ),

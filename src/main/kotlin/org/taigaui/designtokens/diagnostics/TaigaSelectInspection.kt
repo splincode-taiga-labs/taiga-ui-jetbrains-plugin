@@ -32,7 +32,7 @@ class TaigaSelectInspection : LocalInspectionTool() {
                 if (!tag.isPlainDropdown()) return
                 val verified =
                     tag.inVerifiedSelect {
-                        tag.matchesInstalled(KIT, "TuiDataListWrapperComponent")
+                        tag.matchesTaiga469(KIT, "TuiDataListWrapperComponent")
                     }
                 if (verified) {
                     holder.registerProblem(
@@ -62,8 +62,8 @@ class TaigaSelectOptionValueInspection : LocalInspectionTool() {
                 val example = buttons.firstOrNull { it.isPlainOption(BOUND_OPTION) } ?: return
                 val verified =
                     tag.inVerifiedSelect {
-                        tag.matchesInstalled(CORE, "TuiDataListComponent") &&
-                            example.matchesInstalled(CORE, "TuiOptionWithValue", requiredInput = "value")
+                        tag.matchesTaiga469(CORE, "TuiDataListComponent") &&
+                            example.matchesTaiga469(CORE, "TuiOptionWithValue", requiredInput = "value")
                     }
                 if (!verified) return
                 missing.forEach { it.checkOptionValue(holder) }
@@ -73,7 +73,7 @@ class TaigaSelectOptionValueInspection : LocalInspectionTool() {
 
 private fun XmlTag.checkOptionValue(holder: ProblemsHolder) {
     val option = getAttribute("tuiOption") ?: return
-    if (matchesInstalled(CORE, "TuiOptionNew")) {
+    if (matchesTaiga469(CORE, "TuiOptionNew")) {
         holder.registerProblem(
             option,
             "Taiga UI 4.69.0 Select cannot select this option. Bind [value] to the item " +
@@ -102,9 +102,9 @@ private fun XmlTag.inVerifiedSelect(checkReceivers: () -> Boolean): Boolean {
     val documents = PsiDocumentManager.getInstance(project)
     if (documents.getCachedDocument(file)?.let { !documents.isCommitted(it) } == true) return false
     return JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(file) {
-        input.matchesInstalled(KIT, "TuiSelectDirective") &&
-            field.matchesInstalled(CORE, "TuiTextfieldComponent") &&
-            matchesInstalled(CORE, "TuiTextfieldDropdownDirective", Angular2TemplateBindings.get(dropdown)) &&
+        input.matchesTaiga469(KIT, "TuiSelectDirective") &&
+            field.matchesTaiga469(CORE, "TuiTextfieldComponent") &&
+            matchesTaiga469(CORE, "TuiTextfieldDropdownDirective", Angular2TemplateBindings.get(dropdown)) &&
             checkReceivers()
     }
 }
@@ -120,11 +120,12 @@ private fun XmlTag.hasStaticSelect(): Boolean =
     attributes.any { it.bindingName() == "tuiSelect" && it.value.isNullOrBlank() } &&
         attributes.none { it.bindingName().startsWith("*") }
 
-private fun XmlTag.matchesInstalled(
+internal fun XmlTag.matchesTaiga469(
     packageName: String,
     symbol: String,
     bindings: Angular2TemplateBindings? = null,
     requiredInput: String? = null,
+    checkNameSources: Boolean = false,
 ): Boolean {
     ProgressManager.checkCanceled()
     val scope = Angular2DeclarationsScope(this)
@@ -135,13 +136,25 @@ private fun XmlTag.matchesInstalled(
         } else {
             Angular2ApplicableDirectivesProvider(bindings)
         }
-    val receiver =
-        provider.matched.singleOrNull {
-            it.getName() == symbol && scope.contains(it)
-        } ?: return false
-    return receiver.sourceElement.isVerifiedPackage(packageName) &&
+    val directives = provider.matched.filter(scope::contains)
+    val receiver = directives.singleOrNull { it.getName() == symbol } ?: return false
+    val knownSources = !checkNameSources || directives.all { it.sourceElement.isKnownNameSource() }
+    return knownSources &&
+        receiver.sourceElement.isVerifiedPackage(packageName) &&
         (requiredInput == null || receiver.inputs.any { it.name == requiredInput && it.required })
 }
+
+// A directive matching the same selector can supply an accessible name through host bindings.
+private fun PsiElement.isKnownNameSource(): Boolean =
+    when (val pkg = taigaPackageName()) {
+        CORE, KIT -> isVerifiedPackage(pkg)
+        else ->
+            containingFile
+                ?.originalFile
+                ?.virtualFile
+                ?.path
+                ?.contains("/node_modules/@angular/forms/") == true
+    }
 
 @Suppress("ReturnCount")
 private fun PsiElement.isVerifiedPackage(packageName: String): Boolean {

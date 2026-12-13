@@ -18,6 +18,8 @@ class TaigaDoctorInspectionProfileTest : BasePlatformTestCase() {
                 "InvalidTaigaUIEventModifierInHostBinding",
                 "WrongTaigaUIImport",
                 "TaigaSelectMissingNew",
+                "TaigaIconButtonName",
+                "TaigaSelectName",
                 "TaigaSelectMissingOptionValue",
             ),
         )

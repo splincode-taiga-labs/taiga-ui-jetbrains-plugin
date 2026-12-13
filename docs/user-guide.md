@@ -155,6 +155,17 @@ When the IDE project contains multiple supported Taiga UI installations, the **A
 
 Open the **Taiga UI** tab in Search Everywhere (press **Shift** twice) to search the API for the active file. Search Everywhere and the API tab in Auto use the project root when no file is selected. Taiga UI 4 and 5 documentation is available from built-in snapshots on a fresh offline installation. Choose **Online** (default), **Cache first**, or **Offline only** in **Settings | Tools | Taiga UI**.
 
+## Accessible names in Angular templates
+
+The editor and Project Doctor check two cases verified in Chromium with Taiga UI 4.69.0. The Taiga directives must resolve in the template's Angular scope.
+
+- An empty `button[tuiIconButton]` with a static `iconStart="@tui.eye"` needs an action name such as `aria-label="Show password"`.
+- An `input[tuiSelect]` in a plain `tui-textfield` needs a name. For example, reference visible text with `aria-labelledby="person-label"` and `<span id="person-label">Person</span>`. The editor defers to the native HTML input label inspection when enabled.
+
+The checks skip potential name sources such as projected content, wrapping labels, IDs, ARIA bindings and extra directives. They do not validate the text or resolve dynamic labels. Choose wording that describes the action or field. No label is generated automatically.
+
+Check the rendered accessibility tree and test keyboard interaction for [buttons](https://www.w3.org/WAI/ARIA/apg/patterns/button/) and [comboboxes](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/). Verify [dialog focus](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) on open, Tab, Escape and return to the opener at runtime.
+
 ## Project Doctor
 
 Open **Taiga UI → Doctor** to see installed packages and their versions for the active file. The tab flags differences

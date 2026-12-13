@@ -36,7 +36,7 @@ function validateNumber(value: number, finite: boolean): boolean {
 }
 
 async function mount(
-    scenario: 'button' | 'output' | 'select' | 'option' | 'signal' | 'lifetime' | 'numbers',
+    scenario: 'accessible' | 'button' | 'output' | 'select' | 'option' | 'signal' | 'lifetime' | 'numbers',
     correct: boolean,
     includeNew = true,
 ) {
@@ -53,6 +53,11 @@ async function mount(
     });
     const button = correct ? '<button tuiButton [loading]="true">Save</button>' : '<button tuiButton>Save</button>';
     const templates = {
+        accessible: `
+            <button tuiIconButton iconStart="@tui.eye" ${correct ? 'aria-label="Show"' : ''}></button>
+            <span id="person-label">Person</span>
+            ${selectTemplate().replace('aria-label="Person"', correct ? 'aria-labelledby="person-label"' : '')}
+        `,
         button,
         output: `<button emitsValue (${correct ? 'saved' : 'typo'})="value = $event">Save</button>`,
         select: selectTemplate({ dropdown: correct, includeNew }),
@@ -82,6 +87,7 @@ async function mount(
     const component =
         Component({
             imports: {
+                accessible: [ReactiveFormsModule, TuiRoot, TuiButton, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
                 button: correct ? [TuiButton, TuiButtonLoading] : [],
                 output: [EmitsValue],
                 select: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
