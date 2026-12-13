@@ -15,6 +15,7 @@ import org.junit.Assume.assumeTrue
 import org.taigaui.designtokens.cli.runCli
 import org.taigaui.designtokens.core.jsonStrings
 import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
+import org.taigaui.designtokens.diagnostics.benchmarkValidation
 import org.taigaui.designtokens.documentation.TaigaDocsCache
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.documentation.TaigaDocsSources
@@ -27,6 +28,42 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 class TaigaOfflineMcpTest : TaigaMcpTestCase() {
+    fun testBenchmarkDoctorApp() =
+        withOfflineBundles {
+            val root = getOrCreateProjectBaseDir()
+            PsiTestUtil.addContentRoot(module, root)
+            val app = root.toNioPath().resolve("app")
+            val version = "5.18.0"
+            writeApp(app, version, "eye")
+            Files.writeString(app.resolve("project.json"), """{"projectType":"application"}""")
+            val template = """<button (click.stop.stop)="save()">Save</button>"""
+            val expected = (1..12).map { "view-$it.html" }
+            for (name in expected) {
+                Files.writeString(app.resolve(name), template)
+                Files.writeString(app.resolve(name.replace(".html", ".ts")), "export const active = true;")
+            }
+            root.refresh(false, true)
+            val inspect = tool("taiga_ui_inspect_app")
+            val request = buildJsonObject { put("source", "app") }
+            benchmarkValidation(
+                scenario = "doctor",
+                release = version,
+                files = 24,
+                findings = expected.size,
+                measure = { inspect.callInProject(request) },
+            ) { result ->
+                val report = result.successData()
+                assertEquals("app", report["application"]?.jsonPrimitive?.content)
+                assertEquals("false", report["partial"]?.jsonPrimitive?.content)
+                assertEquals("24", report["inspectedFiles"]?.jsonPrimitive?.content)
+                val findings = requireNotNull(report["findings"]).jsonArray.map { it.jsonObject }
+                assertTrue(findings.all { it["inspection"]?.jsonPrimitive?.content == "DuplicateTaigaUIEventModifier" })
+                val paths = findings.map { it.getValue("file").jsonPrimitive.content }
+                assertEquals(expected.map { "app/$it" }.sorted(), paths.sorted())
+            }
+            expected.forEach { assertEquals(template, Files.readString(app.resolve(it))) }
+        }
+
     fun testOfflineApiSearchUsesMatchingBundleOnColdAndWarmStarts() =
         withOfflineBundles {
             val root = getOrCreateProjectBaseDir()

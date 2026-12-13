@@ -46,3 +46,19 @@ The linked #225 CLI job passed independently of a Kotlin style failure in the pl
 - Run the app comparison above on representative v4 and v5 applications with the same shared library. Check that the plugin network request counters remain unchanged. Record truncated scans separately.
 - With MCP disabled, measure WebStorm highlighting after the first open and repeated edits. Check an unrelated edit, dependency replacement, cancellation, project close, generation preview and Undo. Keep the fixture size and edit sequence identical between the baseline and candidate.
 - Record the actual release candidate's Build and Plugin Verifier links in [#214](https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/issues/214). Track connected-client interoperability separately in [#165](https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/issues/165).
+
+### Headless WebStorm measurements
+
+The Build job records two scenarios in its summary and uploads the raw microsecond samples as `validation-timings`. Each scenario records the first request in an initialized test project and 12 repeats in the same process. The IDE, JVM and OS caches may already be warm. The nearest-rank p95 is the slowest of these 12 repeats. Treat it as a signal to rerun on a stable host. CI checks the workload and report, with no wall-clock threshold.
+
+- **Editor** measures WebStorm highlighting for eight Select controls with missing option values using Angular 17.3.0 declaration fixtures and Taiga UI 4.93.0 metadata. A same-length text change and document commit precede each sample. The timer includes the other active inspections. All eight Select warnings must remain visible.
+- **Doctor** measures the in-process MCP app call with offline access, a synthetic 5.18.0 package, 12 HTML templates and 12 TypeScript files. The app scan must return exactly the 12 expected duplicate event modifiers and complete coverage. This includes tool dispatch and excludes network transport.
+
+To compare two revisions with the same fixture, run the following command on each using the same machine and JDK. Copy the first report directory outside the checkout before switching revisions.
+
+```bash
+./gradlew test -PvalidationBenchmark --tests '*testBenchmarkSelectHighlighting' --tests '*testBenchmarkDoctorApp'
+python3 scripts/validation_benchmark.py build/reports/validation
+```
+
+Pass `--baseline /path/to/first-report` to the Python command on the second run. Percentages are relative to the first report. Positive values mean slower execution. The script checks fixture, environment and work counts. Bump the fixture number when changing the measured workload. Keep CI and local comparisons separate. Live WebStorm acceptance and connected MCP timings remain separate release checks.

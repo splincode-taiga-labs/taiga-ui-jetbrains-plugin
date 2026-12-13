@@ -240,6 +240,10 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.test {
+    if (providers.gradleProperty("validationBenchmark").isPresent) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("Measure the current WebStorm run") { true }
+    }
     finalizedBy(tasks.jacocoTestReport)
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

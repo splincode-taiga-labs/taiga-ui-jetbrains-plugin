@@ -13,6 +13,28 @@ import org.junit.Assert.assertThrows
 import org.taigaui.designtokens.documentation.TaigaDocumentationAngularFixture
 
 class TaigaSelectInspectionTest : BasePlatformTestCase() {
+    fun testBenchmarkSelectHighlighting() {
+        val version = "4.93.0"
+        configure(version = version)
+        val document = myFixture.editor.document
+        val template = OPTIONS.replace("tuiSelect", "tuiSelect aria-label='Person'").repeat(8)
+        benchmarkValidation(
+            scenario = "editor",
+            release = version,
+            files = 1,
+            findings = 8,
+            prepare = { index ->
+                val text = template.replace("Ada", if (index % 2 == 0) "Eva" else "Mia")
+                WriteCommandAction.runWriteCommandAction(project) { document.setText(text) }
+                PsiDocumentManager.getInstance(project).commitAllDocuments()
+            },
+            measure = { myFixture.doHighlighting() },
+        ) { highlights ->
+            val prefix = "Taiga UI $version Select cannot select this option"
+            assertEquals(8, highlights.count { it.description?.startsWith(prefix) == true })
+        }
+    }
+
     fun testInstalledSelectAndDependencyChange() {
         configure()
         assertEquals(1, findings(BROKEN))
