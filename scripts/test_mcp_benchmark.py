@@ -25,6 +25,44 @@ class BenchmarkTest(unittest.TestCase):
             "taiga_ui_get_examples": {"inputSchema": {"properties": {"source": {"type": "string"}}}},
         }
 
+    def test_validation_retains_partial_coverage_without_source_text(self):
+        args = SimpleNamespace(project=Path("apps/demo"), cache_dir=None)
+        report = dict(schemaVersion=1, partial=True, status="incomplete",
+                      findings=[{"file": self.path}], coverage={"analyzed": ["."], "skipped": [{"id": "test"}]})
+        process = SimpleNamespace(returncode=4, stdout=benchmark.encode(report))
+        with patch.object(benchmark.subprocess, "run", return_value=process) as run:
+            def cli(operation, query):
+                return benchmark.cli_call(args, "taiga", operation, query)
+            result = benchmark.measure_validation(cli, 2)
+            self.assertEqual(3, run.call_count)
+            self.assertEqual("validate", run.call_args.args[0][-1])
+            self.assertTrue(result["partial"])
+            self.assertEqual(1, result["findings"])
+            self.assertEqual(1, result["skipped"])
+            self.assertNotIn(self.path, str(result))
+            process.returncode = 0
+            with self.assertRaises(ValueError):
+                cli("validate", None)
+
+    def test_validation_routes_to_the_scoped_app_and_rejects_changed_coverage(self):
+        self.tools["taiga_ui_inspect_app"] = self.tools["taiga_ui_inspect_project"]
+        self.wire["structuredContent"] = dict(partial=False, inspectedFiles=12, findings=[])
+
+        def ide(operation, query):
+            return benchmark.mcp_call(self.session, self.source, operation, query, tools=self.tools,
+                                      project_path=self.path, mode="app", limit=50)
+        result = benchmark.measure_validation(ide, 1, ide=True)
+        self.assertEqual(12, result["inspected_files"])
+        self.assertEqual(self.session.send.call_args.args[1], {
+            "name": "taiga_ui_inspect_app",
+            "arguments": dict(source=self.source, projectPath=self.path, mode="app", limit=50),
+        })
+        responses = [ide("validate", None)]
+        self.wire["structuredContent"] = dict(partial=True, inspectedFiles=12, findings=[])
+        responses.append(ide("validate", None))
+        with self.assertRaises(ValueError):
+            benchmark.measure_validation(Mock(side_effect=responses), 1, ide=True)
+
     def test_request_measurement_matches_sent_payload(self):
         for operation, query, options, scoped in (
             ("inspect", None, {}, True),
