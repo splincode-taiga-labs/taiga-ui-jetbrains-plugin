@@ -99,3 +99,13 @@ A slowdown must meet both the relative and absolute increases below. The first h
 | Angular 1,000 | 30% and 1,000 ms        | 40% and 2,000 ms             |
 
 Run `./gradlew test --tests '*testLeak*' --rerun` for the targeted retention checks. These tests keep the owning cache or controller alive while checking weak references after invalidation, replacement, clearing and documentation card closure. A deliberately pinned catalog verifies detection before clearing. A separate disposable reference distinguishes a missing collection cycle from a retained object. These checks cover specific lifecycles. They cannot rule out leaks elsewhere. Explicit collection is confined to tests outside measured samples.
+
+### Release candidate acceptance
+
+Use one revision for Build, Plugin Verifier, CLI packages and the installed plugin. Record the revision, IDE build, OS, JDK, fixture versions and links in [#214](https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/issues/214). Report skips and failures separately. A headless WebStorm test cannot establish interactive behavior in an installed IDE.
+
+- Build runs a focused WebStorm test JVM with `-PwithoutMcp`. The Select test checks that MCP Server is unloaded before inspecting a template and changing the dependency. The same run covers upgrade cancellation, offline icon rendering and generation with Undo in a mixed workspace. Run the normal suite afterwards with MCP available.
+- The retention suite closes a dedicated WebStorm test project and checks that the token index, icon completion service and hover controller become collectible. It does not measure total process memory or prove that every object in the project was released.
+- Run the packaged CLI smoke test above. For CI restricted to dependency alignment use `taiga --offline --json --project . validate packages`. Treat any nonzero exit as requiring attention. Full `validate` reports incomplete coverage when Angular PSI or effective styles are unavailable.
+
+For the installed IDE, disable MCP Server, restart WebStorm and select **Offline only**. Open a mixed Angular workspace. Check the [supported inspections and limitations](user-guide.md#select-and-accessible-names-in-angular-templates) in each app. Run Doctor, cancel a scan and repeat it. Verify that review leaves source files unchanged. Preview Select generation in an empty component, cancel and confirm no edit. Apply it, undo once and compare the file with the original. Close and reopen the project and check the IDE log for disposal errors. Record the observed results separately from [connected-client checks](mcp-acceptance.md).

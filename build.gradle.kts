@@ -239,7 +239,10 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+val withoutMcp = providers.gradleProperty("withoutMcp").isPresent
+
 tasks.test {
+    systemProperty("taiga.test.withoutMcp", withoutMcp)
     if (providers.gradleProperty("validationBenchmark").isPresent) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Measure the current WebStorm run") { true }
@@ -264,6 +267,7 @@ tasks.jacocoTestReport {
 
 tasks.named<org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask>("prepareTestSandbox") {
     disabledPlugins.add("org.jetbrains.plugins.vue")
+    if (withoutMcp) disabledPlugins.add("com.intellij.mcpServer")
 }
 
 tasks {
