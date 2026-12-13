@@ -25,6 +25,7 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
         for ((app, release) in listOf("four" to "4.69.0", "five" to "5.36.0")) {
             open(app)
             checkExports()
+            assertEquals(release, myFixture.file.verifiedSelectContract()?.version)
             val intention = myFixture.findSingleIntention("Generate Taiga UI person Select ($release)")
             assertEquals("", myFixture.editor.document.text)
             val context = context()

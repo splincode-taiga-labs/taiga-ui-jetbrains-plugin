@@ -83,7 +83,7 @@ private fun XmlTag.isPlainOption(expected: Set<String>): Boolean =
         subTags.isEmpty()
 
 @Suppress("ReturnCount")
-private fun XmlTag.verifiedSelect(): SelectContract? {
+internal fun XmlTag.verifiedSelect(): SelectContract? {
     val dropdown = getAttribute("*tuiTextfieldDropdown") ?: getAttribute("*tuiDropdown") ?: return null
     val field = parentTag ?: return null
     if (!dropdown.value.isNullOrBlank() || field.name != "tui-textfield" || field.subTags.size != 2) return null

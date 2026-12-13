@@ -355,6 +355,53 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
         }
     }
 
+    fun testUpgradePreviewIsOfflineBoundedAndIsolated() =
+        withOfflineBundles {
+            val root = getOrCreateProjectBaseDir()
+            PsiTestUtil.addContentRoot(module, root)
+            val marker = "/* TODO: (Taiga UI migration) */"
+            for (name in listOf("app", "libs/shared", "app/nested")) {
+                val path = root.toNioPath().resolve(name)
+                writeApp(path, if (name == "app/nested") "5.36.0" else "4.112.0", "test")
+                Files.writeString(path.resolve("project.json"), "{}")
+                Files.writeString(path.resolve("styles.css"), marker)
+                Files.writeString(path.resolve("clean.ts"), "export const text = '@taiga-ui/legacy';")
+                Files.writeString(path.resolve("old.ts"), "import {TuiSelectModule} from '@taiga-ui/legacy';")
+            }
+            root.refresh(false, true)
+            val inspect = tool("taiga_ui_inspect_app")
+
+            fun request(
+                source: String,
+                version: String = "5.36.0",
+                limit: Int = 20,
+            ) = buildJsonObject {
+                put("source", source)
+                put("mode", "upgrade")
+                put("targetVersion", version)
+                put("limit", limit)
+            }
+            for (name in listOf("app", "libs/shared")) {
+                val report = inspect.callInProject(request(name)).successData()
+                assertEquals(name, report["application"]?.jsonPrimitive?.content)
+                assertEquals("4.112.0", report["installedVersion"]?.jsonPrimitive?.content)
+                assertEquals("unknown", report["targetSelectMetadata"]?.jsonPrimitive?.content)
+                assertEquals("true", report["partial"]?.jsonPrimitive?.content)
+                val findings = requireNotNull(report["findings"]).jsonArray.map { it.jsonObject }
+                val files = findings.map { requireNotNull(it["file"]).jsonPrimitive.content }.toSet()
+                assertEquals(setOf("$name/old.ts", "$name/styles.css"), files)
+                assertTrue(findings.all { it["confidence"]?.jsonPrimitive?.content == "manual_review" })
+                assertEquals(marker, Files.readString(root.toNioPath().resolve("$name/styles.css")))
+            }
+            val limited = inspect.callInProject(request("app", limit = 1)).successData()
+            assertEquals("true", limited["scanTruncated"]?.jsonPrimitive?.content)
+            assertEquals(1, limited["findings"]?.jsonArray?.size)
+            assertTrue(inspect.callInProject(request("app/nested")).isError)
+            for (version in listOf("", "latest", "4.112.0", "5.36.0-rc.1")) {
+                assertTrue(inspect.callInProject(request("app", version)).isError)
+            }
+        }
+
     fun testMigrationDiagnosticsUseOnlyTheSelectedApp() {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)

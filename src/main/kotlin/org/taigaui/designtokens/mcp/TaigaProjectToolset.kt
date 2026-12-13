@@ -16,12 +16,16 @@ import kotlinx.serialization.json.put
 import org.taigaui.designtokens.core.iconSearchResult
 import org.taigaui.designtokens.core.inspectProjectResult
 import org.taigaui.designtokens.core.jsonArray
+import org.taigaui.designtokens.diagnostics.TaigaDoctorFindings
 import org.taigaui.designtokens.diagnostics.TaigaDoctorMode
 import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
+import org.taigaui.designtokens.diagnostics.UpgradeImpact
 import org.taigaui.designtokens.diagnostics.collectTaigaDoctorFindings
+import org.taigaui.designtokens.diagnostics.upgradeImpact
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.icons.CdnIconCatalogCache
 import org.taigaui.designtokens.icons.IconCompletionService
+import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
 import org.taigaui.designtokens.releases.TaigaReleaseFeed
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
@@ -62,40 +66,38 @@ class TaigaProjectToolset : McpToolset {
     suspend fun taiga_ui_inspect_app(
         @McpDescription(TAIGA_SOURCE) source: String,
         @McpDescription(
-            "Use app for general diagnostics or migration for remaining v4-to-v5 findings.",
+            "Use app for diagnostics, upgrade for a v4-to-v5 impact preview, or migration for post-upgrade findings.",
         ) mode: String = "app",
         @McpDescription(TAIGA_SEARCH_LIMIT) limit: Int = 20,
+        @McpDescription("Exact stable v5 release required for upgrade, for example 5.36.0.")
+        targetVersion: String = "",
+        @McpDescription("Optional project-relative TypeScript file in an app with the target already installed.")
+        targetSource: String = "",
     ): McpToolCallResult =
         taigaSourceResult(source) { project, file ->
+            check(limit in 1..50) { "The result limit must be between 1 and 50." }
+            check(mode == "upgrade" || (targetVersion.isEmpty() && targetSource.isEmpty())) {
+                "Target parameters require upgrade mode."
+            }
             val doctorMode =
                 when (mode) {
                     "app" -> TaigaDoctorMode.APP
-                    "migration" -> TaigaDoctorMode.MIGRATION
-                    else -> error("Use app or migration for the inspection mode.")
+                    "migration", "upgrade" -> TaigaDoctorMode.MIGRATION
+                    else -> error("Use app, upgrade or migration for the inspection mode.")
                 }
-            check(limit in 1..50) { "The result limit must be between 1 and 50." }
+            val path = file.toNioPath()
+            val upgrade =
+                if (mode == "upgrade") {
+                    val reference = targetSource.takeIf { it.isNotEmpty() }?.let { project.taigaMcpSource(it) }
+                    project.upgradeImpact(path, targetVersion, reference)
+                } else {
+                    null
+                }
             val report =
-                checkNotNull(collectTaigaDoctorFindings(project, file.toNioPath(), doctorMode, limit)) {
+                checkNotNull(collectTaigaDoctorFindings(project, path, doctorMode, limit, upgrade)) {
                     "No application matches this source and inspection mode."
                 }
-
-            buildJsonObject {
-                put("application", report.application)
-                put("mode", mode)
-                put("inspectedFiles", report.inspectedFiles)
-                put("partial", report.partial)
-                put(
-                    "findings",
-                    report.findings.jsonArray { finding ->
-                        buildJsonObject {
-                            put("file", finding.file)
-                            put("line", finding.line)
-                            put("inspection", finding.inspection)
-                            put("message", finding.message)
-                        }
-                    },
-                )
-            }
+            report.appResult(mode, upgrade)
         }
 
     @McpTool
@@ -161,3 +163,41 @@ class TaigaProjectToolset : McpToolset {
 }
 
 private val DECIMAL = Regex("""[+-]?(?:\d+(?:\.\d*)?|\.\d+)""")
+
+private fun TaigaDoctorFindings.appResult(
+    mode: String,
+    upgrade: UpgradeImpact?,
+): JsonObject =
+    buildJsonObject {
+        put("application", application)
+        put("mode", mode)
+        put("inspectedFiles", inspectedFiles)
+        put("partial", partial || upgrade != null)
+        if (upgrade != null) {
+            put("installedVersion", upgrade.installed)
+            put("targetVersion", upgrade.target)
+            put("targetSelectMetadata", if (upgrade.verifiedTarget) "verified_local" else "unknown")
+            put("scanTruncated", partial)
+            put("guide", TAIGA_V5_MIGRATION_GUIDE)
+            put(
+                "limitations",
+                "Selected project only. Inspect shared libraries separately. Only verified Select dropdowns in " +
+                    "external templates are compared. Import, deprecated token and TODO findings need manual review. " +
+                    "Run official schematics and verify the resulting app.",
+            )
+        }
+        put(
+            "findings",
+            findings.jsonArray { finding ->
+                buildJsonObject {
+                    put("file", finding.file)
+                    put("line", finding.line)
+                    put("inspection", finding.inspection)
+                    put("message", finding.message)
+                    if (upgrade != null) {
+                        put("confidence", if (finding.confirmedChange) "confirmed_change" else "manual_review")
+                    }
+                }
+            },
+        )
+    }

@@ -116,6 +116,8 @@ migration lock, and CLI process. Inspection returns commands for a new migration
 plan, with a revision derived from the workspace and file contents. Execution checks the revision before
 confirmation and reloads the plan before launching the CLI. The MCP response includes a bounded tail of CLI output.
 
+Before migration, the optional `upgrade` mode of the existing MCP app inspection resolves the selected v4 scope using Doctor and runs the migration profile without the post-migration v5 prerequisite. It skips nested project and package boundaries. Select evidence comes from the same Angular PSI receiver checks as the editor. An optional reference TypeScript file is only used to verify local imports, selectors and the requested target release through the generation checks. Its app is not added to the scan. No release lookup or migration plan is needed. The report separates target evidence, limited pattern coverage and scan truncation.
+
 The Doctor migration analysis uses the same application scope and native results view with a temporary profile for Taiga UI 5.
 It adds inspections for the schematics' exact TODO marker and static legacy imports. PSI distinguishes comments and
 imports from string literals, and the stylesheet inspection also recognizes the line marker that the schematics emit in

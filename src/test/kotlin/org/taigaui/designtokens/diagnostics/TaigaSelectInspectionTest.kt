@@ -1,9 +1,12 @@
 package org.taigaui.designtokens.diagnostics
 
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.util.ProgressIndicatorBase
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.junit.Assert.assertThrows
 import org.taigaui.designtokens.documentation.TaigaDocumentationAngularFixture
 
 class TaigaSelectInspectionTest : BasePlatformTestCase() {
@@ -41,6 +44,28 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
     fun testOptionWithoutValueDirectiveInScope() {
         configure(includeValue = false)
         assertEquals(0, findings(OPTIONS))
+    }
+
+    fun testUpgradeRequiresAnInstalledDropdownAndTargetEvidence() {
+        configure()
+        val path = "src/component.html"
+        val indicator = ProgressIndicatorBase()
+        val impact = UpgradeImpact("4.69.0", "5.36.0", verifiedTarget = true)
+        val correct = BROKEN.replace("[items]", "new [items]")
+        assertEquals(0, findings(correct))
+        val finding = impact.bindings(myFixture.file, path, 1, indicator).single()
+        assertTrue(finding.confirmedChange)
+        assertEquals(2, finding.line)
+        assertTrue(finding.message.contains("*tuiDropdown"))
+        val unknown = impact.copy(verifiedTarget = false)
+        assertFalse(unknown.bindings(myFixture.file, path, 1, indicator).single().confirmedChange)
+        assertEmpty(impact.copy(installed = "4.112.0").bindings(myFixture.file, path, 1, indicator))
+        findings(correct.replace("tuiSelect", "tuiInput"))
+        assertEmpty(impact.bindings(myFixture.file, path, 1, indicator))
+        indicator.cancel()
+        assertThrows(ProcessCanceledException::class.java) {
+            impact.bindings(myFixture.file, path, 1, indicator)
+        }
     }
 
     fun testRecentV4() {
