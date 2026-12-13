@@ -18,8 +18,24 @@ run_validation() (
     cd "$1"
     test_file=src/test/kotlin/org/taigaui/designtokens/mcp/TaigaLoadBenchmarkTest.kt
     [[ ! -e "$test_file" ]] || { echo "Unexpected existing $test_file" >&2; exit 1; }
+    helper=src/test/kotlin/org/taigaui/designtokens/diagnostics/ValidationBenchmark.kt
+    backup=""
+    cleanup() {
+        rm -f "$test_file"
+        if [[ -n "$backup" ]]; then
+            cp "$backup" "$helper" && rm -f "$backup"
+        fi
+    }
+    trap cleanup EXIT
+    # Use identical measurement code even when main predates resource sampling.
+    if ! cmp -s "$candidate/$helper" "$helper"; then
+        git diff --quiet HEAD -- "$helper" || { echo "Modified benchmark helper in baseline" >&2; exit 1; }
+        saved=$(mktemp)
+        cp "$helper" "$saved"
+        backup=$saved
+        cp "$candidate/$helper" "$helper"
+    fi
     cp "$fixture/TaigaLoadBenchmarkTest.kt" "$test_file"
-    trap 'rm -f "$test_file"' EXIT
     ./gradlew test -PvalidationBenchmark -Djava.net.useSystemProxies=false \
         --tests '*testBenchmarkSelectHighlighting' --tests '*testBenchmarkDoctorApp' \
         --tests '*testBenchmarkThousandComponents' --stacktrace

@@ -77,3 +77,11 @@ bash scripts/compare-validation.sh ../main
 ```
 
 The report and both revisions are under `build/comparison`. To regenerate the table from the downloaded artifact, run `python3 scripts/validation_benchmark.py candidate --baseline main --load-test` with the paths to its two directories.
+
+### CPU and memory in pull requests
+
+A successful comparison updates one GitHub Actions comment on the PR with both tables, the tested head, a run link and downloadable samples. Fork and Dependabot runs keep the report in the Actions summary and artifact because their tokens can be read-only. Check the linked revision if a newer run is pending or failed.
+
+The comparison uses the candidate's measurement helper for both test JVMs. The script temporarily replaces the clean baseline helper when needed and restores it on exit. Each sample records elapsed time, process CPU time across all threads, used JVM heap and Linux resident memory (RSS). CPU time includes background IDE, JIT and GC work. The repeat CPU figure averages 12 durations. Average active cores divide total repeat CPU time by total repeat wall time. CPU timers can round short calls down to zero. A zero baseline has no percentage delta.
+
+Heap and RSS are the largest readings immediately after the 13 calls. These snapshots can miss transient peaks and include the whole test process. RSS is unavailable outside Linux. Neither metric isolates plugin allocations or proves a leak. Reports include processor count and reject incompatible environments.
