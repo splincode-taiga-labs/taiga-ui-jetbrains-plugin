@@ -68,7 +68,9 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
             <button tuiIconButton [iconStart]="icon"></button>
             <label>Show $ICON_BUTTON</label>
             """.trimIndent()
-        assertEquals(0, findings(named, BUTTON_MESSAGE))
+        for (template in named.lines()) {
+            assertEquals(template, 0, findings(template, BUTTON_MESSAGE))
+        }
     }
 
     fun testSelectAccessibleName() {

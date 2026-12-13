@@ -53,9 +53,11 @@ class TaigaSelectNameInspection : LocalInspectionTool() {
 
 private fun XmlTag.isUnnamedIconButton(): Boolean {
     val icon = getAttributeValue("iconStart").orEmpty()
-    val plain = icon.startsWith("@tui.") && !icon.contains("{{") && value.text.isBlank()
-    if (!plain || subTags.isNotEmpty()) return false
-    return hasOnlyAttributes(BUTTON_ATTRIBUTES) &&
+    if (!icon.startsWith("@tui.") || icon.contains("{{")) return false
+    // Angular interpolations can be separate PSI nodes missing from XmlTagValue.text.
+    val body = text.substringAfter('>').removeSuffix("</button>")
+    return body.isBlank() &&
+        hasOnlyAttributes(BUTTON_ATTRIBUTES) &&
         !insideLabel() &&
         JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(containingFile) {
             matchesTaiga469("@taiga-ui/core", "TuiButton", checkNameSources = true)
