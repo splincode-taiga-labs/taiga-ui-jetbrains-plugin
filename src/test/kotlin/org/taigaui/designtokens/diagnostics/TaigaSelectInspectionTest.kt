@@ -43,6 +43,32 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         assertEquals(0, findings(OPTIONS))
     }
 
+    fun testRecentV4() {
+        configure(version = "4.112.0")
+        assertEquals(1, findings(BROKEN, "Taiga UI 4.112.0 Select"))
+        assertEquals(1, findings(OPTIONS, "Taiga UI 4.112.0 Select"))
+        assertEquals(1, findings(ICON_BUTTON, BUTTON_MESSAGE))
+        assertEquals(1, findings(SELECT_FIELD, SELECT_MESSAGE))
+        val kit = myFixture.findFileInTempDir("node_modules/@taiga-ui/kit/package.json")
+        WriteCommandAction.runWriteCommandAction(project) {
+            VfsUtil.saveText(kit, manifest("@taiga-ui/kit", "4.69.0"))
+        }
+        assertEquals(0, findings(BROKEN, "Taiga UI"))
+        assertEquals(0, findings(SELECT_FIELD, SELECT_MESSAGE))
+    }
+
+    fun testV5UsesDropdownWithoutNewAndOptionalValueReceiver() {
+        configure(version = "5.36.0")
+        val template = OPTIONS.replace("tuiTextfieldDropdown", "tuiDropdown").replace(" new", "")
+        val prefix = "Taiga UI 5.36.0 Select"
+        assertEquals(1, findings(template, prefix))
+        assertEquals(0, findings(template.replace("tuiOption>Ada", "tuiOption [value]='items[0]'>Ada"), prefix))
+        assertEquals(0, findings(BROKEN.replace("tuiTextfieldDropdown", "tuiDropdown"), prefix))
+        assertEquals(0, findings(OPTIONS, prefix))
+        assertEquals(1, findings(ICON_BUTTON, BUTTON_MESSAGE))
+        assertEquals(1, findings(SELECT_FIELD, SELECT_MESSAGE))
+    }
+
     fun testUnimportedSelect() {
         configure(includeSelect = false)
         assertEquals(0, findings(BROKEN))
@@ -119,27 +145,33 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         includeValue: Boolean = true,
         includeButton: Boolean = true,
         includeHost: Boolean = false,
+        version: String = "4.69.0",
     ) {
+        val v5 = version.startsWith("5.")
+        val option = if (v5) "TuiOption" else "TuiOptionNew"
+        val dropdownName = if (v5) "TuiDropdownContent" else "TuiTextfieldDropdownDirective"
+        val dropdownAttr = if (v5) "tuiDropdown" else "tuiTextfieldDropdown"
+        val marker = if (v5) "" else "[new]"
         val files = myFixture.tempDirFixture
         files.createFile("angular.json", """{"projects":{"test":{"projectType":"application","root":""}}}""")
         files.createFile(
             "package.json",
-            """{"dependencies":{"@angular/core":"17.3.0","@taiga-ui/core":"4.69.0","@taiga-ui/kit":"4.69.0"}}""",
+            """{"dependencies":{"@angular/core":"17.3.0","@taiga-ui/core":"$version","@taiga-ui/kit":"$version"}}""",
         )
         files.createFile("node_modules/@angular/core/package.json", manifest("@angular/core", "17.3.0"))
         files.createFile("node_modules/@angular/core/index.d.ts", TaigaDocumentationAngularFixture.CORE_DECLARATIONS)
         for (pkg in listOf("@taiga-ui/core", "@taiga-ui/kit")) {
-            files.createFile("node_modules/$pkg/package.json", manifest(pkg, "4.69.0"))
+            files.createFile("node_modules/$pkg/package.json", manifest(pkg, version))
         }
         files.createFile(
             "node_modules/@taiga-ui/core/index.d.ts",
             declarations(
                 "TuiButton" to "button[tuiIconButton]",
                 "TuiTextfieldComponent" to "tui-textfield:not([multi])",
-                "TuiTextfieldDropdownDirective" to "ng-template[tuiTextfieldDropdown]",
+                dropdownName to "ng-template[$dropdownAttr]",
                 "TuiDataListComponent" to "tui-data-list",
-                "TuiOptionNew" to "button[tuiOption][new]",
-            ) + VALUE_DECLARATION,
+                option to "button[tuiOption]$marker",
+            ) + valueDeclaration(marker, !v5),
         )
         files.createFile(
             "node_modules/@taiga-ui/kit/index.d.ts",
@@ -152,7 +184,7 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         files.createFile("src/name.d.ts", declarations("AppName" to "button[tuiIconButton], input[tuiSelect]"))
         val host = if (includeHost) ", AppName" else ""
         val button = if (includeButton) ", TuiButton" else ""
-        val dropdown = if (includeDropdown) ", TuiTextfieldDropdownDirective" else ""
+        val dropdown = if (includeDropdown) ", $dropdownName" else ""
         val value = if (includeValue) ", TuiOptionWithValue" else ""
         val select = if (includeSelect) ", TuiSelectDirective" else ""
         files.createFile(
@@ -160,12 +192,12 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
             """
             import {Component} from '@angular/core';
             import {AppName} from './name';
-            import {TuiButton, TuiTextfieldComponent, TuiTextfieldDropdownDirective} from '@taiga-ui/core';
-            import {TuiDataListComponent, TuiOptionNew, TuiOptionWithValue} from '@taiga-ui/core';
+            import {TuiButton, TuiTextfieldComponent, $dropdownName} from '@taiga-ui/core';
+            import {TuiDataListComponent, $option, TuiOptionWithValue} from '@taiga-ui/core';
             import {TuiSelectDirective, TuiDataListWrapperComponent} from '@taiga-ui/kit';
             @Component({selector: 'example', templateUrl: './component.html', standalone: true,
                 imports: [TuiTextfieldComponent$button$dropdown, TuiDataListWrapperComponent$select,
-                    TuiDataListComponent, TuiOptionNew$value$host]})
+                    TuiDataListComponent, $option$value$host]})
             export class App { items = ['Ada']; flag = true; }
             """.trimIndent(),
         )
@@ -196,13 +228,6 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
             """<tui-textfield tuiChevron><input tuiSelect [formControl]="person" /></tui-textfield>"""
         const val BUTTON_MESSAGE = "Taiga UI icon button has no accessible name"
         const val SELECT_MESSAGE = "Taiga UI Select has no accessible name"
-        const val VALUE_DECLARATION = """
-            export declare class TuiOptionWithValue {
-                valueSetter: string;
-                static ɵdir: i0.ɵɵDirectiveDeclaration<TuiOptionWithValue, "button[tuiOption][value][new]", never,
-                    {"valueSetter": {"alias": "value"; "required": true}}, {}, never, never, true>;
-            }
-        """
         const val OPTIONS =
             """<tui-textfield tuiChevron><input tuiSelect />
             <tui-data-list *tuiTextfieldDropdown>
@@ -212,5 +237,16 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         const val BROKEN =
             """<tui-textfield tuiChevron><input tuiSelect />
             <tui-data-list-wrapper *tuiTextfieldDropdown [items]="items" /></tui-textfield>"""
+
+        fun valueDeclaration(
+            marker: String,
+            required: Boolean,
+        ) = """
+            export declare class TuiOptionWithValue {
+                valueSetter: string;
+                static ɵdir: i0.ɵɵDirectiveDeclaration<TuiOptionWithValue, "button[tuiOption][value]$marker", never,
+                    {"valueSetter": {"alias": "value"; "required": $required}}, {}, never, never, true>;
+            }
+        """
     }
 }

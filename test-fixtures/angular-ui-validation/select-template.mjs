@@ -1,6 +1,12 @@
+import core from './node_modules/@taiga-ui/core/package.json' with { type: 'json' };
+
+export const v5 = core.version.startsWith('5.');
+const dropdownDirective = v5 ? '*tuiDropdown' : '*tuiTextfieldDropdown';
+const option = v5 ? 'tuiOption' : 'tuiOption new';
+
 export function selectTemplate({ dropdown = true, includeNew = true } = {}) {
     const options = dropdown
-        ? `<tui-data-list-wrapper *tuiTextfieldDropdown${includeNew ? ' new' : ''} [items]="items" />`
+        ? `<tui-data-list-wrapper ${dropdownDirective}${includeNew && !v5 ? ' new' : ''} [items]="items" />`
         : '';
 
     return field(options);
@@ -14,8 +20,8 @@ function field(options) {
 }
 
 export function optionTemplate(includeValue) {
-    return field(`<tui-data-list *tuiTextfieldDropdown>
-            <button tuiOption new${includeValue ? ' [value]="items[0]"' : ''}>Ada</button>
-            <button tuiOption new [value]="items[1]">Lin</button>
+    return field(`<tui-data-list ${dropdownDirective}>
+            <button ${option}${includeValue ? ' [value]="items[0]"' : ''}>Ada</button>
+            <button ${option} [value]="items[1]">Lin</button>
         </tui-data-list>`);
 }

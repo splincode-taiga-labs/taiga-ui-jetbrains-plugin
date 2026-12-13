@@ -3,7 +3,6 @@ package org.taigaui.designtokens.diagnostics
 import com.intellij.codeInsight.daemon.HighlightDisplayKey
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.ProblemsHolder
-import com.intellij.lang.javascript.evaluation.JSTypeEvaluationLocationProvider
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.profile.codeInspection.InspectionProjectProfileManager
 import com.intellij.psi.PsiElementVisitor
@@ -59,9 +58,7 @@ private fun XmlTag.isUnnamedIconButton(): Boolean {
     return body.isBlank() &&
         hasOnlyAttributes(BUTTON_ATTRIBUTES) &&
         !insideLabel() &&
-        JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(containingFile) {
-            matchesTaiga469("@taiga-ui/core", "TuiButton", checkNameSources = true)
-        }
+        taigaContract("@taiga-ui/core", "TuiButton", checkNameSources = true) != null
 }
 
 private fun XmlTag.isUnnamedSelect(): Boolean {
@@ -73,10 +70,7 @@ private fun XmlTag.isUnnamedSelect(): Boolean {
     return plain &&
         hasOnlyAttributes(SELECT_ATTRIBUTES) &&
         !insideLabel() &&
-        JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(containingFile) {
-            matchesTaiga469("@taiga-ui/kit", "TuiSelectDirective", checkNameSources = true) &&
-                field.matchesTaiga469("@taiga-ui/core", "TuiTextfieldComponent", checkNameSources = true)
-        }
+        selectContract(field, checkNameSources = true) != null
 }
 
 // An id may be targeted by a label outside this template. Unknown directives can set host attributes.

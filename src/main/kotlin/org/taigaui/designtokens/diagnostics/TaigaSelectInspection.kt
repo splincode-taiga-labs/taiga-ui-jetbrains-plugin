@@ -2,9 +2,6 @@ package org.taigaui.designtokens.diagnostics
 
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.ProblemsHolder
-import com.intellij.json.psi.JsonFile
-import com.intellij.json.psi.JsonObject
-import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.lang.javascript.evaluation.JSTypeEvaluationLocationProvider
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiDocumentManager
@@ -30,14 +27,11 @@ class TaigaSelectInspection : LocalInspectionTool() {
                 ProgressManager.checkCanceled()
                 val dropdown = tag.getAttribute("*tuiTextfieldDropdown") ?: return
                 if (!tag.isPlainDropdown()) return
-                val verified =
-                    tag.inVerifiedSelect {
-                        tag.matchesTaiga469(KIT, "TuiDataListWrapperComponent")
-                    }
-                if (verified) {
+                val contract = tag.verifiedSelect() ?: return
+                if (!contract.v5 && tag.taigaContract(KIT, "TuiDataListWrapperComponent") == contract) {
                     holder.registerProblem(
                         dropdown,
-                        "Taiga UI 4.69.0 Select uses legacy options here. Add the static new attribute " +
+                        "Taiga UI ${contract.version} Select uses legacy options. Add new " +
                             "to tui-data-list-wrapper so the dropdown can open.",
                     )
                 }
@@ -54,36 +48,33 @@ class TaigaSelectOptionValueInspection : LocalInspectionTool() {
             @Suppress("ReturnCount")
             override fun visitXmlTag(tag: XmlTag) {
                 if (tag.name != "tui-data-list") return
-                if (tag.attributes.singleOrNull()?.bindingName() != "*tuiTextfieldDropdown") return
+                if (tag.attributes.size != 1) return
                 ProgressManager.checkCanceled()
+                val contract = tag.verifiedSelect() ?: return
+                if (tag.taigaContract(CORE, "TuiDataListComponent") != contract) return
                 val buttons = tag.subTags
-                val missing = buttons.filter { it.isPlainOption(OPTION) }
+                val missing = buttons.filter { it.isPlainOption(contract.attributes) }
                 if (missing.isEmpty()) return
-                val example = buttons.firstOrNull { it.isPlainOption(BOUND_OPTION) } ?: return
-                val verified =
-                    tag.inVerifiedSelect {
-                        tag.matchesTaiga469(CORE, "TuiDataListComponent") &&
-                            example.matchesTaiga469(CORE, "TuiOptionWithValue", requiredInput = "value")
-                    }
-                if (!verified) return
-                missing.forEach { it.checkOptionValue(holder) }
+                val example = buttons.firstOrNull { it.isPlainOption(contract.boundAttributes) } ?: return
+                if (example.taigaContract(CORE, "TuiOptionWithValue", valueRequired = !contract.v5) != contract) return
+                missing.forEach { it.checkOptionValue(holder, contract) }
             }
         }
 }
 
-private fun XmlTag.checkOptionValue(holder: ProblemsHolder) {
+private fun XmlTag.checkOptionValue(
+    holder: ProblemsHolder,
+    contract: SelectContract,
+) {
     val option = getAttribute("tuiOption") ?: return
-    if (matchesTaiga469(CORE, "TuiOptionNew")) {
+    if (taigaContract(CORE, contract.option) == contract) {
         holder.registerProblem(
             option,
-            "Taiga UI 4.69.0 Select cannot select this option. Bind [value] to the item " +
+            "Taiga UI ${contract.version} Select cannot select this option. Bind [value] to the item " +
                 "to activate TuiOptionWithValue.",
         )
     }
 }
-
-private val OPTION = setOf("tuiOption", "new")
-private val BOUND_OPTION = OPTION + "[value]"
 
 private fun XmlTag.isPlainOption(expected: Set<String>): Boolean =
     name == "button" &&
@@ -92,21 +83,30 @@ private fun XmlTag.isPlainOption(expected: Set<String>): Boolean =
         subTags.isEmpty()
 
 @Suppress("ReturnCount")
-private fun XmlTag.inVerifiedSelect(checkReceivers: () -> Boolean): Boolean {
-    val dropdown = getAttribute("*tuiTextfieldDropdown") ?: return false
-    val field = parentTag ?: return false
-    if (!dropdown.value.isNullOrBlank() || field.name != "tui-textfield" || field.subTags.size != 2) return false
-    val input = field.subTags.singleOrNull { it.name == "input" } ?: return false
-    if (!input.hasStaticSelect()) return false
-    val file = containingFile
+private fun XmlTag.verifiedSelect(): SelectContract? {
+    val dropdown = getAttribute("*tuiTextfieldDropdown") ?: getAttribute("*tuiDropdown") ?: return null
+    val field = parentTag ?: return null
+    if (!dropdown.value.isNullOrBlank() || field.name != "tui-textfield" || field.subTags.size != 2) return null
+    val input = field.subTags.singleOrNull { it.name == "input" } ?: return null
+    if (!input.hasStaticSelect() || !isCommittedTemplate()) return null
+    val contract = input.selectContract(field) ?: return null
+    if (contract.v5 != (dropdown.bindingName() == "*tuiDropdown")) return null
+    return contract.takeIf { taigaContract(CORE, it.dropdown, Angular2TemplateBindings.get(dropdown)) == it }
+}
+
+private fun XmlTag.isCommittedTemplate(): Boolean {
     val documents = PsiDocumentManager.getInstance(project)
-    if (documents.getCachedDocument(file)?.let { !documents.isCommitted(it) } == true) return false
-    return JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(file) {
-        input.matchesTaiga469(KIT, "TuiSelectDirective") &&
-            field.matchesTaiga469(CORE, "TuiTextfieldComponent") &&
-            matchesTaiga469(CORE, "TuiTextfieldDropdownDirective", Angular2TemplateBindings.get(dropdown)) &&
-            checkReceivers()
-    }
+    val document = documents.getCachedDocument(containingFile) ?: return true
+    return documents.isCommitted(document)
+}
+
+internal fun XmlTag.selectContract(
+    field: XmlTag,
+    checkNameSources: Boolean = false,
+): SelectContract? {
+    val contract = taigaContract(KIT, "TuiSelectDirective", checkNameSources = checkNameSources) ?: return null
+    val parent = field.taigaContract(CORE, "TuiTextfieldComponent", checkNameSources = checkNameSources)
+    return contract.takeIf { parent == it }
 }
 
 private const val KIT = "@taiga-ui/kit"
@@ -120,34 +120,36 @@ private fun XmlTag.hasStaticSelect(): Boolean =
     attributes.any { it.bindingName() == "tuiSelect" && it.value.isNullOrBlank() } &&
         attributes.none { it.bindingName().startsWith("*") }
 
-internal fun XmlTag.matchesTaiga469(
+internal fun XmlTag.taigaContract(
     packageName: String,
     symbol: String,
     bindings: Angular2TemplateBindings? = null,
-    requiredInput: String? = null,
+    valueRequired: Boolean? = null,
     checkNameSources: Boolean = false,
-): Boolean {
-    ProgressManager.checkCanceled()
-    val scope = Angular2DeclarationsScope(this)
-    // Structural directives match the implicit ng-template, not the wrapper element.
-    val provider =
-        if (bindings == null) {
-            Angular2ApplicableDirectivesProvider(this)
-        } else {
-            Angular2ApplicableDirectivesProvider(bindings)
-        }
-    val directives = provider.matched.filter(scope::contains)
-    val receiver = directives.singleOrNull { it.getName() == symbol } ?: return false
-    val knownSources = !checkNameSources || directives.all { it.sourceElement.isKnownNameSource() }
-    return knownSources &&
-        receiver.sourceElement.isVerifiedPackage(packageName) &&
-        (requiredInput == null || receiver.inputs.any { it.name == requiredInput && it.required })
-}
+): SelectContract? =
+    JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(containingFile) {
+        ProgressManager.checkCanceled()
+        val scope = Angular2DeclarationsScope(this)
+        // Structural directives match the implicit ng-template, not the wrapper element.
+        val provider =
+            if (bindings == null) {
+                Angular2ApplicableDirectivesProvider(this)
+            } else {
+                Angular2ApplicableDirectivesProvider(bindings)
+            }
+        val directives = provider.matched.filter(scope::contains)
+        val receiver = directives.singleOrNull { it.getName() == symbol }
+        val contract = receiver?.sourceElement?.installedContract(packageName)
+        val knownSources = !checkNameSources || directives.all { it.sourceElement.isKnownNameSource(contract) }
+        val value = receiver?.inputs?.singleOrNull { it.name == "value" }
+        val matches = valueRequired == null || value?.required == valueRequired
+        contract?.takeIf { knownSources && matches }
+    }
 
 // A directive matching the same selector can supply an accessible name through host bindings.
-private fun PsiElement.isKnownNameSource(): Boolean =
+private fun PsiElement.isKnownNameSource(contract: SelectContract?): Boolean =
     when (val pkg = taigaPackageName()) {
-        CORE, KIT -> isVerifiedPackage(pkg)
+        CORE, KIT -> contract != null && installedContract(pkg) == contract
         else ->
             containingFile
                 ?.originalFile
@@ -157,15 +159,12 @@ private fun PsiElement.isKnownNameSource(): Boolean =
     }
 
 @Suppress("ReturnCount")
-private fun PsiElement.isVerifiedPackage(packageName: String): Boolean {
-    if (taigaPackageName() != packageName) return false
-    val file = containingFile.originalFile.virtualFile ?: return false
+private fun PsiElement.installedContract(packageName: String): SelectContract? {
+    if (taigaPackageName() != packageName) return null
+    val file = containingFile.originalFile.virtualFile ?: return null
     val root =
         generateSequence(file.parent) { it.parent }
             .take(12)
-            .firstOrNull { it.path.endsWith("/node_modules/$packageName") } ?: return false
-    val manifest = root.findChild("package.json") ?: return false
-    val json = (manager.findFile(manifest) as? JsonFile)?.topLevelValue as? JsonObject ?: return false
-    return (json.findProperty("name")?.value as? JsonStringLiteral)?.value == packageName &&
-        (json.findProperty("version")?.value as? JsonStringLiteral)?.value == "4.69.0"
+            .firstOrNull { it.path.endsWith("/node_modules/$packageName") } ?: return null
+    return installedSelectContract(root, packageName)
 }
