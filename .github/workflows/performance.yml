@@ -1,0 +1,59 @@
+name: WebStorm performance
+
+on:
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: validation-performance-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+jobs:
+    compare:
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  path: candidate
+                  persist-credentials: false
+
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || 'main' }}
+                  path: baseline
+                  persist-credentials: false
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - uses: actions/setup-java@v4
+              with:
+                  distribution: temurin
+                  java-version: |
+                      25
+                      21
+
+            - uses: gradle/actions/setup-gradle@v6
+              with:
+                  cache-read-only: true
+
+            - name: Compile Angular and compare WebStorm fixtures
+              working-directory: candidate
+              env:
+                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+              run: |
+                  npm ci --prefix test-fixtures/angular-ui-validation --no-audit --no-fund
+                  bash scripts/compare-validation.sh ../baseline
+                  cat build/comparison/summary.md >> "$GITHUB_STEP_SUMMARY"
+                  echo "Main $(cat build/comparison/main/revision.txt), PR merge $(cat build/comparison/candidate/revision.txt)" >> "$GITHUB_STEP_SUMMARY"
+
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: validation-comparison
+                  path: candidate/build/comparison/
+                  if-no-files-found: warn

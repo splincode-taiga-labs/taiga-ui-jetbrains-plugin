@@ -17,12 +17,24 @@ def load(directory, scenario):
     return report, (first, *(ordered[math.ceil(p * len(ordered)) - 1] for p in (.5, .95)))
 
 
-def summary(current, baseline=None):
+def summary(current, baseline=None, load_test=False):
     rows = ["## WebStorm validation timings", "",
             "| Scenario | Taiga UI | Files | Findings | First ms | Repeat p50 ms | Repeat p95 ms |",
             "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
-    for scenario in ("editor", "doctor"):
+    scenarios = ["editor", "doctor"]
+    if load_test:
+        scenarios.append("angular-1000")
+    if baseline:
+        rows[1:1] = ["", "Candidate times with percentage change from main. Positive values mean slower execution."]
+    environment = None
+    for scenario in scenarios:
         meta, times = load(current, scenario)
+        current_env = tuple(meta[key] for key in ("ide", "java", "os", "arch"))
+        if environment is not None and current_env != environment:
+            raise ValueError(f"Inconsistent environment for {scenario}")
+        environment = current_env
+        if scenario == "angular-1000" and (meta["files"], meta["findings"]) != (2000, 40):
+            raise ValueError("Unexpected Angular load coverage")
         cells = [f"{t / 1000:.3f}" for t in times]
         if baseline:
             previous, old_times = load(baseline, scenario)
@@ -41,5 +53,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("current", type=Path)
     parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--load-test", action="store_true")
     args = parser.parse_args()
-    print(summary(args.current, args.baseline))
+    print(summary(args.current, args.baseline, args.load_test))

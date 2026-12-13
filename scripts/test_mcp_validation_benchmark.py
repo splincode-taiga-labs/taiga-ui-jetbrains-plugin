@@ -32,3 +32,14 @@ class ValidationBenchmarkTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 self.write(self.root, "doctor", **changes)
                 summary(self.root, self.before)
+
+    def test_load_comparison_requires_both_complete_runs(self):
+        self.write(self.root, "angular-1000", files=2000, findings=40)
+        with self.assertRaises(FileNotFoundError):
+            summary(self.root, self.before, load_test=True)
+        self.write(self.before, "angular-1000", files=2000, findings=40)
+        self.assertIn("angular-1000 | 4.93.0 | 2000 | 40", summary(self.root, self.before, load_test=True))
+        for directory in (self.root, self.before):
+            self.write(directory, "angular-1000", files=500, findings=10)
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            summary(self.root, self.before, load_test=True)
