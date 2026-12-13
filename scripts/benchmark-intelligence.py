@@ -41,6 +41,13 @@ def cli_call(args, executable, operation, query):
     if args.cache_dir:
         command.extend(("--cache-dir", str(args.cache_dir)))
     result = subprocess.run(command + words, capture_output=True, timeout=30, check=False)
+    if operation == "validate" and result.returncode in (0, 1, 4):
+        report = json.loads(result.stdout)
+        expected = {0: "clean", 1: "findings", 4: "incomplete"}[result.returncode]
+        if (report.get("schemaVersion") != 1 or report.get("status") != expected
+                or report.get("partial") is not (result.returncode == 4)):
+            raise ValueError("Validation exit code disagrees with schema 1.")
+        return encode(words), report, len(result.stdout)
     if result.returncode:
         raise ValueError(f"{operation} exited with {result.returncode}: {result.stderr.decode(errors='replace')}")
     return encode(words), json.loads(result.stdout), len(result.stdout)
@@ -54,7 +61,7 @@ def mcp_call(session, source, operation, query, *, tools=None, project_path=None
         arguments["sectionId"] = query
     elif operation == "examples":
         arguments["names"] = [query]
-    name = "taiga_ui_" + TOOLS[operation]
+    name = "taiga_ui_inspect_app" if operation == "validate" else "taiga_ui_" + TOOLS[operation]
     request = {"name": name, "arguments": project_arguments(tools or {}, name, arguments, project_path)}
     wire = session.send("tools/call", request)
     if wire.get("isError"):
@@ -118,6 +125,27 @@ def measure(transport, args, skills, tokenizer):
     return rows
 
 
+def measure_validation(transport, iterations, *, ide=False):
+    """Retain aggregate coverage only. Incomplete results must stay visible."""
+    durations = []
+    baseline = None
+    for _ in range(iterations + 1):
+        start = perf_counter()
+        _, output, size = transport("validate", None)
+        durations.append((perf_counter() - start) * 1000)
+        row = {"partial": output["partial"], "findings": len(output["findings"])}
+        if ide:
+            row["inspected_files"] = output["inspectedFiles"]
+        else:
+            row.update(status=output["status"], scopes=len(output["coverage"]["analyzed"]),
+                       skipped=len(output["coverage"]["skipped"]))
+        if baseline is not None and row != baseline:
+            raise ValueError("Validation coverage or finding count changed between samples.")
+        baseline = row
+    return dict(baseline, first_ms=round(durations[0], 3), p50_ms=percentile(durations[1:], .5),
+                p95_ms=percentile(durations[1:], .95), last_response_bytes=size)
+
+
 def verify_contract(cli, mcp, args):
     for operation in ("search", "api", "examples", "context"):
         query = query_for(operation, args)
@@ -152,6 +180,7 @@ def main():
     parser.add_argument("--source", help="Project-relative MCP path matching --project")
     parser.add_argument("--project-path", help="Opened IDE project root for MCP calls, separate from the CLI app")
     parser.add_argument("--iterations", type=int, default=12)
+    parser.add_argument("--validation", action="store_true", help="Measure only CLI validation and optional IDE app analysis")
     parser.add_argument("--component", default="tuiButton")
     parser.add_argument("--section", default="components/button")
     parser.add_argument("--token", default="background")
@@ -176,10 +205,13 @@ def main():
     report = {
         "platform": platform.platform(),
         "iterations": args.iterations,
-        "cli": measure(cli, args, False, tokenizer),
-        "skills_cli": measure(cli, args, True, tokenizer),
-        "cli_peak_child_rss_kib": peak_rss(),
     }
+    if args.validation:
+        report["cli_validation"] = measure_validation(cli, args.iterations)
+    else:
+        report["cli"] = measure(cli, args, False, tokenizer)
+        report["skills_cli"] = measure(cli, args, True, tokenizer)
+    report["cli_peak_child_rss_kib"] = peak_rss()
     if args.endpoint:
         start = perf_counter()
         with connect(args.endpoint, transport=args.transport) as session:
@@ -205,15 +237,20 @@ def main():
             before = mcp("inspect", None)[1]
             if before["networkPolicy"] != "OFFLINE_ONLY":
                 raise ValueError("Set the IDE to Offline only before benchmarking.")
-            report["mcp"] = measure(mcp, args, False, tokenizer)
-            report["skills_mcp"] = measure(mcp, args, True, tokenizer)
-            report["mcp_context_field_bytes"] = {key: len(encode(value)) for key, value in mcp("context", None)[1].items()}
-            _, full, full_bytes = mcp("search", args.component)
-            _, compact, compact_bytes = mcp("search", args.component, compact=True)
-            if [item["sectionId"] for item in full["matches"]] != [item["sectionId"] for item in compact["matches"]]:
-                raise ValueError("Compact search changed the matching section IDs.")
-            report["mcp_search_response_bytes"] = {"full": full_bytes, "compact": compact_bytes}
-            verify_contract(cli, mcp, args)
+            if args.validation:
+                def inspect_app(operation, query):
+                    return mcp(operation, query, mode="app", limit=50)
+                report["mcp_app_analysis"] = measure_validation(inspect_app, args.iterations, ide=True)
+            else:
+                report["mcp"] = measure(mcp, args, False, tokenizer)
+                report["skills_mcp"] = measure(mcp, args, True, tokenizer)
+                report["mcp_context_field_bytes"] = {key: len(encode(value)) for key, value in mcp("context", None)[1].items()}
+                _, full, full_bytes = mcp("search", args.component)
+                _, compact, compact_bytes = mcp("search", args.component, compact=True)
+                if [item["sectionId"] for item in full["matches"]] != [item["sectionId"] for item in compact["matches"]]:
+                    raise ValueError("Compact search changed the matching section IDs.")
+                report["mcp_search_response_bytes"] = {"full": full_bytes, "compact": compact_bytes}
+                verify_contract(cli, mcp, args)
             after = mcp("inspect", None)[1]
             report["mcp_plugin_network_requests"] = {
                 name: count - before["networkRequests"][name]
