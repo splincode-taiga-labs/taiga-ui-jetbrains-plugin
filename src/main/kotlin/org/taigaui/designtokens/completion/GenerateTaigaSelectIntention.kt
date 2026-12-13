@@ -22,7 +22,11 @@ internal class GenerateTaigaSelectIntention : ModCommandAction {
     override fun getFamilyName(): String = "Generate Taiga UI person Select"
 
     override fun getPresentation(context: ActionContext): Presentation? =
-        context.file().originalFile.selectTarget()?.let { Presentation.of("${getFamilyName()} (${it.version})") }
+        context
+            .file()
+            .originalFile
+            .selectTarget()
+            ?.let { Presentation.of("${getFamilyName()} (${it.version})") }
 
     override fun perform(context: ActionContext): ModCommand {
         val file = context.file().originalFile
