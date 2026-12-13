@@ -133,6 +133,13 @@ internal data class TaigaImportTarget(
 
 internal fun PsiFile.verifyTaigaExports(candidates: Collection<TaigaImportTarget>): Set<TaigaImportTarget> {
     val packages = originalFile.virtualFile?.installedTaigaPackages().orEmpty()
+    return verifyInstalledExports(candidates, packages)
+}
+
+internal fun PsiFile.verifyInstalledExports(
+    candidates: Collection<TaigaImportTarget>,
+    packages: Map<String, VirtualFile>,
+): Set<TaigaImportTarget> {
     val targets = candidates.filter { it.packageName in packages && IDENTIFIER.matches(it.symbol) }
     if (targets.isEmpty()) return emptySet()
 
@@ -151,12 +158,15 @@ internal fun PsiFile.verifyTaigaExports(candidates: Collection<TaigaImportTarget
         }
     // Resolve imports as if they appeared in the requested app file, including its tsconfig and package scope.
     (probeFile as? PsiFileImpl)?.setOriginalFile(originalFile)
-    val declarations = (probeFile as? JSFile)?.taigaImports().orEmpty()
+    val declarations = (probeFile as? JSFile)?.statements?.filterIsInstance<ES6ImportDeclaration>().orEmpty()
     return if (declarations.size == targets.size) {
         targets.zip(declarations).mapNotNullTo(mutableSetOf()) { (target, declaration) ->
             ProgressManager.checkCanceled()
             val root = packages.getValue(target.packageName)
-            target.takeIf { declaration.resolvesWithin(root) && declaration.importSpecifiers.single().hasResolution() }
+            val resolved = declaration.importSpecifiers.singleOrNull()?.hasResolution() == true
+            target.takeIf {
+                resolved && declaration.taigaPackageName == target.packageName && declaration.resolvesWithin(root)
+            }
         }
     } else {
         emptySet()

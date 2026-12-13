@@ -19,6 +19,7 @@ import * as core from '@taiga-ui/core';
 import { TuiButton, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
 import { provideEventPlugins } from '@taiga-ui/event-plugins';
 import { TuiButtonLoading, TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
+import { PersonSelectComponent } from 'generated-select';
 import { Observable, Subject } from 'rxjs';
 import { optionTemplate, selectTemplate } from './select-template.mjs';
 
@@ -142,4 +143,18 @@ async function mount(
     };
 }
 
-Object.assign(window, { mount });
+async function mountPerson() {
+    @Component({
+        imports: [TuiRoot, PersonSelectComponent],
+        template: '<tui-root><app-person-select #select /><output>{{ select.person.value }}</output></tui-root>',
+    })
+    class Host {}
+    TestBed.configureTestingModule({
+        providers: ['provideTaiga' in core ? core.provideTaiga() : provideEventPlugins()],
+    });
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+}
+
+Object.assign(window, { mount, mountPerson });

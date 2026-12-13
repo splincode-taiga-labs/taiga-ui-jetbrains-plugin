@@ -7,7 +7,11 @@ import manifest from './package.json' with { type: 'json' };
 // Run via npm so the temporary install uses the caller's npm CLI on all platforms.
 for (const version of ['4.112.0', '5.36.0']) {
     const cwd = mkdtempSync(join(tmpdir(), 'taiga-controls-'));
-    const options = { cwd, stdio: 'inherit' };
+    const options = {
+        cwd,
+        stdio: 'inherit',
+        env: { ...process.env, TAIGA_SELECT_TEMPLATE: join(cwd, 'person-select.ts') },
+    };
     try {
         const devDependencies = { ...manifest.devDependencies };
         for (const name of ['core', 'kit', 'cdk', 'i18n', 'legacy']) {
@@ -27,12 +31,16 @@ for (const version of ['4.112.0', '5.36.0']) {
         ]) {
             copyFileSync(new URL(file, import.meta.url), join(cwd, file));
         }
+        copyFileSync(
+            new URL('../../src/main/resources/templates/person-select.ts', import.meta.url),
+            join(cwd, 'person-select.ts'),
+        );
         execFileSync(process.execPath, [process.env.npm_execpath, 'install', '--no-audit', '--no-fund'], options);
         execFileSync(
             process.execPath,
             [
                 '--test',
-                '--test-name-pattern=modern Select|option value|accessible names|only writes|complete select',
+                '--test-name-pattern=modern Select|option value|generated Select|accessible names|only writes|complete select',
                 'compile.test.mjs',
                 'runtime.test.mjs',
             ],

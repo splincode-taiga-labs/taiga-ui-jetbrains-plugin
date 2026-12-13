@@ -166,6 +166,12 @@ These inspections use the installed declarations in the component's Angular scop
 
 The option inspection needs a working sibling with a `[value]` binding. In 5.36.0 Angular marks this input optional, but clicking an unbound option in the tested Select leaves the control unchanged.
 
+### Generate a Select
+
+Open an empty `*.component.ts` file under `src/app`, press **Alt+Enter**, and choose **Generate Taiga UI person Select**. Review the IDE preview before applying. Undo restores the empty file. The standalone example binds an accessible Person field to a reactive form control with Ada and Lin as options. Customize the selector, name and items before integrating it into your app.
+
+The action checks the local imports and declarations for the versions above. It needs an application `project.json` or a single application in `angular.json` at the parent of `src`. It skips existing code and unresolved packages. It does not install packages, configure providers or add a root component. The host must already be configured for Taiga UI.
+
 ### Accessible names
 
 The editor and Project Doctor check two cases verified in Chromium on the releases above.
