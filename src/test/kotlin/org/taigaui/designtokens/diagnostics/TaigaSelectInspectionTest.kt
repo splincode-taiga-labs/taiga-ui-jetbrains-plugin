@@ -68,6 +68,19 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         }
     }
 
+    fun testDeclarationChangeWithoutVersionChange() {
+        configure(version = "4.93.0")
+        val prefix = "Taiga UI 4.93.0 Select"
+        assertEquals(1, findings(BROKEN, prefix))
+        val field = myFixture.findFileInTempDir("node_modules/@taiga-ui/core/components/textfield/textfield.d.ts")
+        WriteCommandAction.runWriteCommandAction(project) {
+            VfsUtil.saveText(field, "export declare const TuiTextfield: readonly [typeof TuiTextfieldComponent];")
+        }
+        assertEquals(0, findings(BROKEN, prefix))
+        assertEquals(0, findings(SELECT_FIELD, SELECT_MESSAGE))
+        assertEquals(1, findings(ICON_BUTTON, BUTTON_MESSAGE))
+    }
+
     fun testRecentV4() {
         configure(version = "4.112.0")
         assertEquals(1, findings(BROKEN, "Taiga UI 4.112.0 Select"))
@@ -178,6 +191,8 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         val dropdownAttr = if (v5) "tuiDropdown" else "tuiTextfieldDropdown"
         val marker = if (v5) "" else "[new]"
         val files = myFixture.tempDirFixture
+        val plain = "tui-data-list-wrapper:not([labels])"
+        val wrapper = if (v5) plain else "$plain, $plain[new]"
         files.createFile("angular.json", """{"projects":{"test":{"projectType":"application","root":""}}}""")
         files.createFile(
             "package.json",
@@ -188,6 +203,15 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         for (pkg in listOf("@taiga-ui/core", "@taiga-ui/kit")) {
             files.createFile("node_modules/$pkg/package.json", manifest(pkg, version))
         }
+        files.createFile(
+            "node_modules/@taiga-ui/core/components/textfield/textfield.d.ts",
+            "export declare const TuiTextfield: readonly [typeof TuiTextfieldComponent, typeof $dropdownName];",
+        )
+        files.createFile(
+            "node_modules/@taiga-ui/kit/components/data-list-wrapper/data-list-wrapper.component.d.ts",
+            """static ɵcmp: i0.ɵɵComponentDeclaration<TuiDataListWrapperComponent<any>, "$wrapper", never, """ +
+                """{"items": {"alias": "items"}}>;""",
+        )
         files.createFile(
             "node_modules/@taiga-ui/core/index.d.ts",
             declarations(
@@ -202,8 +226,7 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
             "node_modules/@taiga-ui/kit/index.d.ts",
             declarations(
                 "TuiSelectDirective" to "input[tuiSelect]",
-                "TuiDataListWrapperComponent" to
-                    "tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]",
+                "TuiDataListWrapperComponent" to wrapper,
             ),
         )
         files.createFile("src/name.d.ts", declarations("AppName" to "button[tuiIconButton], input[tuiSelect]"))

@@ -62,13 +62,13 @@ internal data class UpgradeImpact(
 
 private fun XmlTag.isInstalledList(installed: String): Boolean {
     val select = verifiedSelect() ?: return false
-    val list =
+    val matches =
         if (name == "tui-data-list") {
-            taigaContract("@taiga-ui/core", "TuiDataListComponent")
+            receiverPackage("@taiga-ui/core", "TuiDataListComponent") == select.core
         } else {
-            taigaContract("@taiga-ui/kit", "TuiDataListWrapperComponent")
+            receiverPackage("@taiga-ui/kit", "TuiDataListWrapperComponent") == select.kit
         }
-    return select.version == installed && list == select
+    return select.version == installed && select.requiresNew && matches
 }
 
 private val SELECT_LISTS = setOf("tui-data-list", "tui-data-list-wrapper")
@@ -99,7 +99,8 @@ private fun Project.verifiesTarget(
         .nonBlocking<Boolean> {
             ProgressManager.checkCanceled()
             val file = PsiManager.getInstance(this).findFile(source)
-            file?.verifiedSelectContract()?.version == version
+            val target = file?.verifiedSelectContract()
+            target?.version == version && !target.requiresNew
         }.withDocumentsCommitted(this)
         .inSmartMode(this)
         .expireWith(this)

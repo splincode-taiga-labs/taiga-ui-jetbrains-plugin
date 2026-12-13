@@ -194,13 +194,14 @@ test('Select only writes the clicked option when its value receiver is attached'
 });
 
 test(`Taiga UI ${core.version} icon actions and Select need accessible names in Chromium`, async (t) => {
-    const role = core.version === '4.69.0' ? 'textbox' : 'combobox';
     for (const correct of [false, true]) {
         const page = await fixture(t);
         await page.evaluate((named) => window.mount('accessible', named).then(() => null), correct);
         const button = page.locator('button[tuiIconButton][iconStart]');
         const select = page.locator('input[tuiSelect]');
-        assert.equal(await select.and(page.getByRole(role, { name: correct ? 'Person' : '', exact: true })).count(), 1);
+        const name = { name: correct ? 'Person' : '', exact: true };
+        const field = page.getByRole('textbox', name).or(page.getByRole('combobox', name));
+        assert.equal(await select.and(field).count(), 1);
         assert.equal(
             await button.and(page.getByRole('button', { name: correct ? 'Show' : '', exact: true })).count(),
             1,

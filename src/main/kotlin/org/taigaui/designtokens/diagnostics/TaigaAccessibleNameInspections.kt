@@ -58,7 +58,7 @@ private fun XmlTag.isUnnamedIconButton(): Boolean {
     return body.isBlank() &&
         hasOnlyAttributes(BUTTON_ATTRIBUTES) &&
         !insideLabel() &&
-        taigaContract("@taiga-ui/core", "TuiButton", checkNameSources = true) != null
+        receiverPackage("@taiga-ui/core", "TuiButton", checkNameSources = true) != null
 }
 
 private fun XmlTag.isUnnamedSelect(): Boolean {

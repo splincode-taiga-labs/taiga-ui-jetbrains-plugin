@@ -5,6 +5,7 @@ import com.intellij.modcommand.ModCommand
 import com.intellij.modcommand.ModCommandExecutor
 import com.intellij.modcommand.ModUpdateFileText
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
@@ -42,6 +43,24 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
     }
 
     @Test
+    fun testCompatibleReleaseAndContradictoryDeclarations() {
+        install("compatible", "5.18.0")
+        open("compatible")
+        assertNotNull(action.getPresentation(context()))
+        val path = "apps/compatible/node_modules/@taiga-ui/core/components/textfield/textfield.d.ts"
+        val file = myFixture.findFileInTempDir(path)
+        WriteCommandAction.runWriteCommandAction(project) {
+            VfsUtil.saveText(
+                file,
+                "export declare const TuiTextfield: readonly [typeof TuiTextfieldComponent, " +
+                    "typeof TuiTextfieldDropdownDirective];",
+            )
+        }
+        assertNull(action.getPresentation(context()))
+        assertEquals(ModCommand.nop(), action.perform(context()))
+    }
+
+    @Test
     fun testChangedFilePreservesExistingImports() {
         install("app", "4.112.0")
         open("app")
@@ -56,9 +75,9 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
     }
 
     @Test
-    fun testUnavailableExportAndUnknownVersion() {
+    fun testUnavailableExportAndPrerelease() {
         install("partial", "4.69.0", includeSelect = false)
-        install("unknown", "5.0.0")
+        install("unknown", "5.36.0-rc.1")
         for (app in listOf("partial", "unknown")) {
             open(app)
             assertNull(action.getPresentation(context()))
@@ -141,7 +160,10 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
         val field = "$core/components/textfield/textfield"
         val dropdown = if (v5) "$core/portals/dropdown/dropdown-content" else "$field-dropdown"
         val attr = if (v5) "tuiDropdown" else "tuiTextfieldDropdown"
-        myFixture.addFileToProject("$field.d.ts", "typeof TuiTextfieldComponent, typeof $directive")
+        myFixture.addFileToProject(
+            "$field.d.ts",
+            "export declare const TuiTextfield: readonly [typeof TuiTextfieldComponent, typeof $directive];",
+        )
         myFixture.addFileToProject("$field.component.d.ts", "tui-textfield:not([multi])")
         myFixture.addFileToProject("$dropdown.directive.d.ts", "ng-template[$attr]")
         myFixture.addFileToProject("$kit/components/select/select.d.ts", "typeof TuiSelectDirective")
@@ -150,10 +172,12 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
         val wrapper = "$kit/components/data-list-wrapper/data-list-wrapper"
         val bundle = if (v5) wrapper else "$wrapper.module"
         myFixture.addFileToProject("$bundle.d.ts", "typeof TuiDataListWrapperComponent")
-        val marker = if (v5) "" else "[new]"
+        val plain = "tui-data-list-wrapper:not([labels])"
+        val selector = if (v5) plain else "$plain, $plain[new]"
         myFixture.addFileToProject(
             "$wrapper.component.d.ts",
-            """tui-data-list-wrapper:not([labels])$marker "alias": "items" """,
+            """static ɵcmp: i0.ɵɵComponentDeclaration<TuiDataListWrapperComponent<any>, "$selector", never, """ +
+                """{"items": {"alias": "items"}}>;""",
         )
     }
 }
