@@ -4,6 +4,7 @@ import com.intellij.modcommand.ActionContext
 import com.intellij.modcommand.ModCommand
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
 import com.intellij.testFramework.fixtures.CodeInsightFixtureTestCase
 import org.junit.Test
@@ -25,12 +26,12 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
             val intention = myFixture.findSingleIntention("Generate Taiga UI person Select ($release)")
             assertEquals("", myFixture.editor.document.text)
             myFixture.launchAction(intention)
-            val code = myFixture.editor.document.text
+            val code = awaitDocument { it.isNotEmpty() }
             assertTrue(code.contains("export class PersonSelectComponent"))
             assertEquals(app == "four", code.contains("*tuiTextfieldDropdown new"))
             assertEquals(app == "five", code.contains("*tuiDropdown"))
             myFixture.performEditorAction("\$Undo")
-            assertEquals("", myFixture.editor.document.text)
+            assertEquals("", awaitDocument { it.isEmpty() })
         }
     }
 
@@ -56,6 +57,16 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
             open(app)
             assertNull(action.getPresentation(context()))
         }
+    }
+
+    private fun awaitDocument(ready: (String) -> Boolean): String {
+        val document = myFixture.editor.document
+        repeat(500) {
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            if (ready(document.text)) return document.text
+            Thread.sleep(10)
+        }
+        return document.text
     }
 
     private fun checkExports() {
