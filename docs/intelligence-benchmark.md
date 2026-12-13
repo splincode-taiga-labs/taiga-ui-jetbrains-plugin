@@ -62,3 +62,26 @@ python3 scripts/validation_benchmark.py build/reports/validation
 ```
 
 Pass `--baseline /path/to/first-report` to the Python command on the second run. Percentages are relative to the first report. Positive values mean slower execution. The script checks fixture, environment and work counts. Bump the fixture number when changing the measured workload. Keep CI and local comparisons separate. Live WebStorm acceptance and connected MCP timings remain separate release checks.
+
+### Pull request comparison and Angular load test
+
+The **WebStorm performance** workflow runs a focused Gradle test selection twice on the same Linux runner, first on main and then on the PR merge commit. For PRs targeting main, the baseline is the exact base commit of the event. Other PRs use main at checkout. The summary records both revisions. Download `validation-comparison` for both sets of samples. Compare this pair separately from the full Build job. The runner's filesystem cache can favor the second process. No percentage threshold blocks merges.
+
+The workflow generates 1,000 standalone Angular components with Taiga UI buttons and external templates, then compiles them with strict Angular template checking. Both WebStorm projects use the same generated input and installed packages. The load test measures five consecutive offline Doctor calls per sample. Each feature has 200 components and 400 source files. Every sample must cover all 2,000 files and report the 40 seeded duplicate event modifiers in the expected templates. A separate untimed root scan must stop at 500 files and report partial coverage. Installation, generation, compilation and project setup are outside the measured interval.
+
+To reproduce on Linux with two clean checkouts, run from the candidate root. The script stages a temporary test class in each checkout and removes it on exit. Use a baseline that includes the validation benchmark helper from #229.
+
+```bash
+npm ci --prefix test-fixtures/angular-ui-validation
+bash scripts/compare-validation.sh ../main
+```
+
+The report and both revisions are under `build/comparison`. To regenerate the table from the downloaded artifact, run `python3 scripts/validation_benchmark.py candidate --baseline main --load-test` with the paths to its two directories.
+
+### CPU and memory in pull requests
+
+A successful comparison updates one GitHub Actions comment on the PR with both tables, the tested head, a run link and downloadable samples. Fork and Dependabot runs keep the report in the Actions summary and artifact because their tokens can be read-only. Check the linked revision if a newer run is pending or failed.
+
+The comparison uses the candidate's measurement helper for both test JVMs. The script temporarily replaces the clean baseline helper when needed and restores it on exit. Each sample records elapsed time, process CPU time across all threads, used JVM heap and Linux resident memory (RSS). CPU time includes background IDE, JIT and GC work. The repeat CPU figure averages 12 durations. Average active cores divide total repeat CPU time by total repeat wall time. CPU timers can round short calls down to zero. A zero baseline has no percentage delta.
+
+Heap and RSS are the largest readings immediately after the 13 calls. These snapshots can miss transient peaks and include the whole test process. RSS is unavailable outside Linux. Neither metric isolates plugin allocations or proves a leak. Reports include processor count and reject incompatible environments.
