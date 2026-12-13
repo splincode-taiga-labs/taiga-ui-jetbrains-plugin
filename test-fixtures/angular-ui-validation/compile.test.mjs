@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NgtscProgram } from '@angular/compiler-cli';
 import ts from 'typescript';
-import { optionTemplate, selectTemplate } from './select-template.mjs';
+import { optionTemplate, selectTemplate, v5 } from './select-template.mjs';
 
 const fixture = dirname(fileURLToPath(import.meta.url));
 const options = {
@@ -125,8 +125,8 @@ function selectSource(template) {
     `;
 }
 
-test('v4 modern Select compiles with and without the new attribute while retaining the dropdown', (t) => {
-    for (const includeNew of [false, true]) {
+test('modern Select resolves the installed dropdown and wrapper', (t) => {
+    for (const includeNew of v5 ? [false] : [false, true]) {
         const template = selectTemplate({ includeNew });
         const result = compile(t, selectSource(template));
         assert.deepEqual(result.errors, [], `includeNew=${includeNew}`);
@@ -136,10 +136,16 @@ test('v4 modern Select compiles with and without the new attribute while retaini
         const directives = result.compiler.getTemplateTypeChecker().getUsedDirectives(app);
         const selectors = new Map(directives.map(({ ref, selector }) => [ref.node.name.text, selector]));
         assert.equal(selectors.get('TuiSelectDirective'), 'input[tuiSelect]');
-        assert.equal(selectors.get('TuiTextfieldDropdownDirective'), 'ng-template[tuiTextfieldDropdown]');
+        if (v5) {
+            assert.equal(selectors.get('TuiDropdownContent'), 'ng-template[tuiDropdown]');
+        } else {
+            assert.equal(selectors.get('TuiTextfieldDropdownDirective'), 'ng-template[tuiTextfieldDropdown]');
+        }
         assert.equal(
             selectors.get('TuiDataListWrapperComponent'),
-            'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]',
+            v5
+                ? 'tui-data-list-wrapper:not([labels])'
+                : 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]',
         );
         assert.equal(selectors.has('TuiDataListGroupWrapperComponent'), false);
     }
@@ -178,7 +184,7 @@ test('the dialog result generic is inherited from the installed popover service'
     assert.deepEqual(compile(t, dialog('number')).errors, []);
 });
 
-test('v4 strict templates miss the required value when its selector does not match', (t) => {
+test('strict templates miss an option value when its selector does not match', (t) => {
     for (const includeValue of [false, true]) {
         const { compiler, errors, source } = compile(t, selectSource(optionTemplate(includeValue)));
         assert.deepEqual(errors, []);
@@ -191,11 +197,11 @@ test('v4 strict templates miss the required value when its selector does not mat
         assert.equal(buttons.length, 2);
         for (const [index, button] of buttons.entries()) {
             const directives = checker.getDirectivesOfNode(app, button);
-            assert.ok(directives.some(({ ref }) => ref.node.name.text === 'TuiOptionNew'));
+            assert.ok(directives.some(({ ref }) => ref.node.name.text === (v5 ? 'TuiOption' : 'TuiOptionNew')));
             const receiver = directives.find(({ ref }) => ref.node.name.text === 'TuiOptionWithValue');
             assert.equal(Boolean(receiver), includeValue || index === 1);
             if (receiver) {
-                assert.equal(receiver.inputs.getByClassPropertyName('valueSetter').required, true);
+                assert.equal(receiver.inputs.getByBindingPropertyName('value')[0].required, !v5);
             }
         }
     }

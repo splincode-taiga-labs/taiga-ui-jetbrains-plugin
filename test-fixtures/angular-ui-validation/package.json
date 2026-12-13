@@ -4,6 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "test:releases": "node check-releases.mjs",
         "test": "node --test compile.test.mjs runtime.test.mjs"
     },
     "devDependencies": {

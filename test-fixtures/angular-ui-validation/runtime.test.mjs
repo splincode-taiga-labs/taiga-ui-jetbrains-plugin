@@ -3,6 +3,8 @@ import { before, after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import core from './node_modules/@taiga-ui/core/package.json' with { type: 'json' };
+import { v5 } from './select-template.mjs';
 
 let browser;
 let bundle;
@@ -90,7 +92,7 @@ test('a complete select opens a dropdown and writes the selected value', async (
     await option.waitFor({ state: 'hidden', timeout: 5000 });
 });
 
-test('v4 modern Select needs new on the retained dropdown to select a value at runtime', async (t) => {
+test('v4 modern Select needs new on the retained dropdown to select a value at runtime', { skip: v5 }, async (t) => {
     const expectedError = /Class constructor [^ ]*TuiSelectOption[^ ]* cannot be invoked without 'new'/;
     const broken = await fixture(t, expectedError);
     await broken.evaluate(() => window.mount('select', true, false).then(() => null));
@@ -152,7 +154,7 @@ test('number validation rejects NaN, infinities and out-of-range values and acce
     ]);
 });
 
-test('v4 Select only writes the clicked option when its value receiver is attached', async (t) => {
+test('Select only writes the clicked option when its value receiver is attached', async (t) => {
     for (const includeValue of [false, true]) {
         const page = await fixture(t);
         await page.evaluate((value) => window.mount('option', value).then(() => null), includeValue);
@@ -170,13 +172,17 @@ test('v4 Select only writes the clicked option when its value receiver is attach
     }
 });
 
-test('Taiga UI 4.69.0 icon actions and Select need accessible names in Chromium', async (t) => {
+test(`Taiga UI ${core.version} icon actions and Select need accessible names in Chromium`, async (t) => {
+    const role = core.version === '4.69.0' ? 'textbox' : 'combobox';
     for (const correct of [false, true]) {
         const page = await fixture(t);
         await page.evaluate((named) => window.mount('accessible', named).then(() => null), correct);
         const button = page.locator('button[tuiIconButton][iconStart]');
         const select = page.locator('input[tuiSelect]');
-        assert.equal(await select.and(page.getByRole('textbox', { name: correct ? 'Person' : '', exact: true })).count(), 1);
-        assert.equal(await button.and(page.getByRole('button', { name: correct ? 'Show' : '', exact: true })).count(), 1);
+        assert.equal(await select.and(page.getByRole(role, { name: correct ? 'Person' : '', exact: true })).count(), 1);
+        assert.equal(
+            await button.and(page.getByRole('button', { name: correct ? 'Show' : '', exact: true })).count(),
+            1,
+        );
     }
 });

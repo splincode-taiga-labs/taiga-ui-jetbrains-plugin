@@ -1,0 +1,44 @@
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import manifest from './package.json' with { type: 'json' };
+
+// Run via npm so the temporary install uses the caller's npm CLI on all platforms.
+for (const version of ['4.112.0', '5.36.0']) {
+    const cwd = mkdtempSync(join(tmpdir(), 'taiga-controls-'));
+    const options = { cwd, stdio: 'inherit' };
+    try {
+        const devDependencies = { ...manifest.devDependencies };
+        for (const name of ['core', 'kit', 'cdk', 'i18n', 'legacy']) {
+            devDependencies[`@taiga-ui/${name}`] = version;
+        }
+        if (version.startsWith('5.')) {
+            delete devDependencies['@taiga-ui/legacy'];
+            devDependencies['@taiga-ui/event-plugins'] = '5.2.1';
+        }
+        writeFileSync(join(cwd, 'package.json'), JSON.stringify({ ...manifest, devDependencies }));
+        for (const file of [
+            'package-lock.json',
+            'browser.ts',
+            'select-template.mjs',
+            'compile.test.mjs',
+            'runtime.test.mjs',
+        ]) {
+            copyFileSync(new URL(file, import.meta.url), join(cwd, file));
+        }
+        execFileSync(process.execPath, [process.env.npm_execpath, 'install', '--no-audit', '--no-fund'], options);
+        execFileSync(
+            process.execPath,
+            [
+                '--test',
+                '--test-name-pattern=modern Select|option value|accessible names|only writes|complete select',
+                'compile.test.mjs',
+                'runtime.test.mjs',
+            ],
+            options,
+        );
+    } finally {
+        rmSync(cwd, { recursive: true, force: true });
+    }
+}

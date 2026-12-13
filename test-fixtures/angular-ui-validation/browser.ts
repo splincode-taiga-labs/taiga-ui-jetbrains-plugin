@@ -15,6 +15,7 @@ import { getTestBed, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { By } from '@angular/platform-browser';
+import * as core from '@taiga-ui/core';
 import { TuiButton, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
 import { provideEventPlugins } from '@taiga-ui/event-plugins';
 import { TuiButtonLoading, TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
@@ -87,7 +88,15 @@ async function mount(
     const component =
         Component({
             imports: {
-                accessible: [ReactiveFormsModule, TuiRoot, TuiButton, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
+                accessible: [
+                    ReactiveFormsModule,
+                    TuiRoot,
+                    TuiButton,
+                    TuiTextfield,
+                    TuiSelect,
+                    TuiChevron,
+                    TuiDataListWrapper,
+                ],
                 button: correct ? [TuiButton, TuiButtonLoading] : [],
                 output: [EmitsValue],
                 select: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
@@ -99,7 +108,9 @@ async function mount(
             template: templates[scenario],
         })(Fixture) ?? Fixture;
 
-    TestBed.configureTestingModule({ providers: [provideEventPlugins()] });
+    TestBed.configureTestingModule({
+        providers: ['provideTaiga' in core ? core.provideTaiga() : provideEventPlugins()],
+    });
     const fixture = TestBed.createComponent(component);
     fixture.detectChanges();
     await fixture.whenStable();

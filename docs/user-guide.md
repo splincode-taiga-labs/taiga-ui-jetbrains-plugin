@@ -155,9 +155,20 @@ When the IDE project contains multiple supported Taiga UI installations, the **A
 
 Open the **Taiga UI** tab in Search Everywhere (press **Shift** twice) to search the API for the active file. Search Everywhere and the API tab in Auto use the project root when no file is selected. Taiga UI 4 and 5 documentation is available from built-in snapshots on a fresh offline installation. Choose **Online** (default), **Cache first**, or **Offline only** in **Settings | Tools | Taiga UI**.
 
-## Accessible names in Angular templates
+## Select and accessible names in Angular templates
 
-The editor and Project Doctor check two cases verified in Chromium with Taiga UI 4.69.0. The Taiga directives must resolve in the template's Angular scope.
+These inspections use the installed declarations in the component's Angular scope. Select checks require matching core and kit releases. Unknown releases and mixed versions are skipped.
+
+| Verified Taiga UI  | Dropdown                                          | Option                                  |
+| ------------------ | ------------------------------------------------- | --------------------------------------- |
+| 4.69.0 and 4.112.0 | `*tuiTextfieldDropdown` with `new` on the wrapper | `<button tuiOption new [value]="item">` |
+| 5.36.0             | `*tuiDropdown` without a `new` requirement        | `<button tuiOption [value]="item">`     |
+
+The option inspection needs a working sibling with a `[value]` binding. In 5.36.0 Angular marks this input optional, but clicking an unbound option in the tested Select leaves the control unchanged.
+
+### Accessible names
+
+The editor and Project Doctor check two cases verified in Chromium on the releases above.
 
 - An empty `button[tuiIconButton]` with a static `iconStart="@tui.eye"` needs an action name such as `aria-label="Show password"`.
 - An `input[tuiSelect]` in a plain `tui-textfield` needs a name. For example, reference visible text with `aria-labelledby="person-label"` and `<span id="person-label">Person</span>`. The editor defers to the native HTML input label inspection when enabled.
