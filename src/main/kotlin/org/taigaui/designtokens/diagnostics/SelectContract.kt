@@ -6,6 +6,8 @@ import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import org.angular2.entities.Angular2EntitiesProvider
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
 import java.io.IOException
 
@@ -37,6 +39,32 @@ internal fun PsiElement.controlPackage(
     val version = (json.findProperty("version")?.value as? JsonStringLiteral)?.value ?: return null
     val release = TaigaReleaseVersion.parse(version) ?: return null
     return InstalledControlPackage(root, version).takeIf { release.stable && release.major in 4..5 }
+}
+
+// A shared template can have multiple consumers. Angular may expose just one of them.
+@Suppress("ReturnCount")
+internal fun PsiFile.hasSelectScope(
+    core: InstalledControlPackage,
+    kit: InstalledControlPackage,
+): Boolean {
+    val template = originalFile.virtualFile ?: return false
+    val component = Angular2EntitiesProvider.findTemplateComponent(this)?.sourceElement ?: return false
+    val owner = component.containingFile.originalFile.virtualFile ?: return false
+    if (template.parent == owner.parent) return true
+    val scope = template.selectAncestors().firstOrNull { it.isProjectBoundary() } ?: return false
+    if (owner.selectAncestors().firstOrNull { it.isProjectBoundary() } != scope) return false
+    return template.resolves("@taiga-ui/core", core) && template.resolves("@taiga-ui/kit", kit)
+}
+
+private fun VirtualFile.selectAncestors(): Sequence<VirtualFile> = generateSequence(parent) { it.parent }.take(24)
+
+private fun VirtualFile.resolves(
+    name: String,
+    installed: InstalledControlPackage,
+): Boolean {
+    ProgressManager.checkCanceled()
+    val root = selectAncestors().firstNotNullOfOrNull { it.findFileByRelativePath("node_modules/$name") }
+    return root == installed.root
 }
 
 // Both bundles must agree. Neither the installed version nor a missing marker proves a syntax.

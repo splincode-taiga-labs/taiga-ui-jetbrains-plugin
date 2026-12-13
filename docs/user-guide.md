@@ -164,6 +164,8 @@ These inspections use the installed declarations in the component's Angular scop
 | 4.69.0, 4.93.0, 4.112.0 | `*tuiTextfieldDropdown` with `new` on the wrapper | `<button tuiOption new [value]="item">` |
 | 5.18.0, 5.36.0          | `*tuiDropdown` without a `new` requirement        | `<button tuiOption [value]="item">`     |
 
+For a template shared across app or package boundaries, the editor and Project Doctor skip Select findings when they cannot establish one installation for both the component and the template. Check each application's own template with its installed dependencies. A skipped warning does not prove that the shared template works in both apps.
+
 The option inspection needs a working sibling with a `[value]` binding. In 5.36.0 Angular marks this input optional, but clicking an unbound option in the tested Select leaves the control unchanged.
 
 ### Generate a Select
