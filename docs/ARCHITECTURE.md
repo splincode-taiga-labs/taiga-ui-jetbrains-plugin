@@ -103,6 +103,8 @@ or the nearest npm package boundary. It passes that directory and a temporary pr
 inspections to WebStorm's batch inspection runner. WebStorm owns background analysis, cancellation, the results view,
 and quick fixes. The temporary profile leaves the user's inspection profile unchanged.
 
+For Select inspections, Angular resolves the component and directive receivers in the current template. When the template lives in another directory, it must share the component's nearest project boundary and resolve the same core and kit package roots. This bounded check avoids attributing one consumer's Select syntax to a shared template across projects. It does not enumerate consumers or follow imports outside the Doctor scope.
+
 The Project view migration action resolves the nearest Angular or Nx CLI workspace above the selected folder and
 shows the workspace root before running the official v4 to v5 update. Nx resolves through the installed package's `bin` mapping and runs with the selected Node executable. The project service serializes migrations and
 runs the local CLI in the background. Nx generates and executes its migration plan in separate steps.

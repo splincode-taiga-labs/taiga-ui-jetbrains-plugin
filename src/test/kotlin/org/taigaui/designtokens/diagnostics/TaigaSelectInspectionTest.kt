@@ -1,11 +1,14 @@
 package org.taigaui.designtokens.diagnostics
 
+import com.intellij.codeInspection.InspectionEngine
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.util.ProgressIndicatorBase
 import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.util.PairProcessor
 import org.junit.Assert.assertThrows
 import org.taigaui.designtokens.documentation.TaigaDocumentationAngularFixture
 
@@ -165,6 +168,64 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         assertEquals(0, findings(SELECT_FIELD, SELECT_MESSAGE))
     }
 
+    fun testSharedTemplateDoesNotInheritEitherConsumersOptionContract() {
+        val files = myFixture.tempDirFixture
+        files.createFile("package.json", """{"private":true}""")
+        files.createFile("libs/shared/project.json", """{"projectType":"library"}""")
+        val shared = files.createFile("libs/shared/options.html", OPTIONS)
+        install("apps/legacy/", "4.93.0")
+        install("apps/modern/", "5.18.0")
+        val legacy = files.createFile("apps/legacy/src/views/component.html", OPTIONS)
+        val modern =
+            files.createFile(
+                "apps/modern/src/views/component.html",
+                OPTIONS.replace("tuiTextfieldDropdown", "tuiDropdown").replace(" new", ""),
+            )
+        enableSelectInspections()
+        checkOptions(legacy, "4.93.0")
+        checkOptions(shared, null)
+        checkOptions(modern, "5.18.0")
+        checkOptions(shared, null)
+        val kit = myFixture.findFileInTempDir("apps/legacy/node_modules/@taiga-ui/kit/package.json")
+        WriteCommandAction.runWriteCommandAction(project) {
+            VfsUtil.saveText(kit, manifest("@taiga-ui/kit", "5.18.0"))
+        }
+        checkOptions(legacy, null)
+        checkOptions(modern, "5.18.0")
+    }
+
+    private fun checkOptions(
+        file: VirtualFile,
+        version: String?,
+    ) {
+        myFixture.configureFromExistingVirtualFile(file)
+        val psi = myFixture.file
+        val before = psi.text
+        val highlights = myFixture.doHighlighting()
+        val editor = highlights.mapNotNull { it.description }.filter { "cannot select this option" in it }
+        val tools = taigaDoctorInspections(TaigaDoctorMode.APP).filter { it.shortName == OPTION_INSPECTION }
+        assertEquals(1, tools.size)
+        val doctor =
+            InspectionEngine
+                .inspectEx(
+                    tools,
+                    psi,
+                    psi.textRange,
+                    psi.textRange,
+                    false,
+                    false,
+                    true,
+                    ProgressIndicatorBase(),
+                    PairProcessor.alwaysTrue(),
+                ).values
+                .flatten()
+                .map { it.descriptionTemplate }
+        assertEquals(file.path, if (version == null) 0 else 1, editor.size)
+        if (version != null) assertTrue(editor.single().startsWith("Taiga UI $version Select"))
+        assertEquals(file.path, editor, doctor)
+        assertEquals(before, psi.text)
+    }
+
     private fun findings(
         template: String,
         prefix: String = "Taiga UI 4.69.0 Select",
@@ -185,6 +246,30 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         includeHost: Boolean = false,
         version: String = "4.69.0",
     ) {
+        install("", version, includeSelect, includeDropdown, includeValue, includeButton, includeHost)
+        enableSelectInspections()
+        val file = myFixture.tempDirFixture.createFile("src/component.html", BROKEN)
+        myFixture.configureFromExistingVirtualFile(file)
+    }
+
+    private fun enableSelectInspections() {
+        myFixture.enableInspections(
+            TaigaSelectInspection(),
+            TaigaSelectOptionValueInspection(),
+            TaigaIconButtonNameInspection(),
+            TaigaSelectNameInspection(),
+        )
+    }
+
+    private fun install(
+        base: String,
+        version: String,
+        includeSelect: Boolean = true,
+        includeDropdown: Boolean = true,
+        includeValue: Boolean = true,
+        includeButton: Boolean = true,
+        includeHost: Boolean = false,
+    ) {
         val v5 = version.startsWith("5.")
         val option = if (v5) "TuiOption" else "TuiOptionNew"
         val dropdownName = if (v5) "TuiDropdownContent" else "TuiTextfieldDropdownDirective"
@@ -193,27 +278,30 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         val files = myFixture.tempDirFixture
         val plain = "tui-data-list-wrapper:not([labels])"
         val wrapper = if (v5) plain else "$plain, $plain[new]"
-        files.createFile("angular.json", """{"projects":{"test":{"projectType":"application","root":""}}}""")
+        files.createFile("${base}angular.json", """{"projects":{"test":{"projectType":"application","root":""}}}""")
         files.createFile(
-            "package.json",
+            "${base}package.json",
             """{"dependencies":{"@angular/core":"17.3.0","@taiga-ui/core":"$version","@taiga-ui/kit":"$version"}}""",
         )
-        files.createFile("node_modules/@angular/core/package.json", manifest("@angular/core", "17.3.0"))
-        files.createFile("node_modules/@angular/core/index.d.ts", TaigaDocumentationAngularFixture.CORE_DECLARATIONS)
+        files.createFile("${base}node_modules/@angular/core/package.json", manifest("@angular/core", "17.3.0"))
+        files.createFile(
+            "${base}node_modules/@angular/core/index.d.ts",
+            TaigaDocumentationAngularFixture.CORE_DECLARATIONS,
+        )
         for (pkg in listOf("@taiga-ui/core", "@taiga-ui/kit")) {
-            files.createFile("node_modules/$pkg/package.json", manifest(pkg, version))
+            files.createFile("${base}node_modules/$pkg/package.json", manifest(pkg, version))
         }
         files.createFile(
-            "node_modules/@taiga-ui/core/components/textfield/textfield.d.ts",
+            "${base}node_modules/@taiga-ui/core/components/textfield/textfield.d.ts",
             "export declare const TuiTextfield: readonly [typeof TuiTextfieldComponent, typeof $dropdownName];",
         )
         files.createFile(
-            "node_modules/@taiga-ui/kit/components/data-list-wrapper/data-list-wrapper.component.d.ts",
+            "${base}node_modules/@taiga-ui/kit/components/data-list-wrapper/data-list-wrapper.component.d.ts",
             """static ɵcmp: i0.ɵɵComponentDeclaration<TuiDataListWrapperComponent<any>, "$wrapper", never, """ +
                 """{"items": {"alias": "items"}}>;""",
         )
         files.createFile(
-            "node_modules/@taiga-ui/core/index.d.ts",
+            "${base}node_modules/@taiga-ui/core/index.d.ts",
             declarations(
                 "TuiButton" to "button[tuiIconButton]",
                 "TuiTextfieldComponent" to "tui-textfield:not([multi])",
@@ -223,20 +311,19 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
             ) + valueDeclaration(marker, !v5),
         )
         files.createFile(
-            "node_modules/@taiga-ui/kit/index.d.ts",
+            "${base}node_modules/@taiga-ui/kit/index.d.ts",
             declarations(
                 "TuiSelectDirective" to "input[tuiSelect]",
                 "TuiDataListWrapperComponent" to wrapper,
             ),
         )
-        files.createFile("src/name.d.ts", declarations("AppName" to "button[tuiIconButton], input[tuiSelect]"))
+        files.createFile("${base}src/name.d.ts", declarations("AppName" to "button[tuiIconButton], input[tuiSelect]"))
         val host = if (includeHost) ", AppName" else ""
         val button = if (includeButton) ", TuiButton" else ""
         val dropdown = if (includeDropdown) ", $dropdownName" else ""
         val value = if (includeValue) ", TuiOptionWithValue" else ""
         val select = if (includeSelect) ", TuiSelectDirective" else ""
-        files.createFile(
-            "src/component.ts",
+        val component =
             """
             import {Component} from '@angular/core';
             import {AppName} from './name';
@@ -247,16 +334,15 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
                 imports: [TuiTextfieldComponent$button$dropdown, TuiDataListWrapperComponent$select,
                     TuiDataListComponent, $option$value$host]})
             export class App { items = ['Ada']; flag = true; }
-            """.trimIndent(),
-        )
-        myFixture.enableInspections(
-            TaigaSelectInspection(),
-            TaigaSelectOptionValueInspection(),
-            TaigaIconButtonNameInspection(),
-            TaigaSelectNameInspection(),
-        )
-        myFixture.configureFromExistingVirtualFile(files.createFile("src/component.html", BROKEN))
+            """.trimIndent()
+        val local = if (base.isEmpty()) component else component.replace("./component.html", "./views/component.html")
+        files.createFile("${base}src/component.ts", local)
+        if (base.isNotEmpty()) {
+            val shared = component.replace("./component.html", "../../../libs/shared/options.html")
+            files.createFile("${base}src/consumer.ts", shared.replace("class App", "class Consumer"))
+        }
     }
+
 
     private fun manifest(
         name: String,
@@ -271,6 +357,7 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         }
 
     private companion object {
+        const val OPTION_INSPECTION = "TaigaSelectMissingOptionValue"
         const val ICON_BUTTON = """<button tuiIconButton iconStart="@tui.eye"></button>"""
         const val SELECT_FIELD =
             """<tui-textfield tuiChevron><input tuiSelect [formControl]="person" /></tui-textfield>"""

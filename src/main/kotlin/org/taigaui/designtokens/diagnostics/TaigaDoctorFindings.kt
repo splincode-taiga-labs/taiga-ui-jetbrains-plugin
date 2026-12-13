@@ -151,7 +151,7 @@ private fun inspectionFiles(
         }.expireWith(project)
         .executeSynchronously()
 
-private fun VirtualFile.isProjectBoundary(): Boolean = isDirectory && PROJECT_MARKERS.any { findChild(it) != null }
+internal fun VirtualFile.isProjectBoundary(): Boolean = isDirectory && PROJECT_MARKERS.any { findChild(it) != null }
 
 private val PROJECT_MARKERS = listOf("project.json", "package.json", "angular.json")
 

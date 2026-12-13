@@ -108,6 +108,7 @@ internal fun XmlTag.selectContract(
 ): SelectContract? {
     val kit = receiverPackage(KIT, "TuiSelectDirective", checkNameSources = checkNameSources) ?: return null
     val core = field.receiverPackage(CORE, "TuiTextfieldComponent", checkNameSources = checkNameSources) ?: return null
+    if (!containingFile.hasSelectScope(core, kit)) return null
     return resolveSelectContract(core, kit)
 }
 
