@@ -62,5 +62,6 @@ internal fun <T> benchmarkValidation(
 
 private fun residentBytes(): Long {
     val line = Files.readAllLines(Path.of("/proc/self/status")).single { it.startsWith("VmRSS:") }
-    return line.substringAfter(':').substringBefore("kB").trim().toLong() * 1024
+    val kibibytes = line.substringAfter(':').substringBefore("kB")
+    return kibibytes.trim().toLong() * 1024
 }
