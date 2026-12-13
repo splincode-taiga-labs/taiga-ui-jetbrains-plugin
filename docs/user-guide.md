@@ -340,7 +340,8 @@ The cache contains catalog metadata, not downloaded SVG previews.
 
 The editor and Doctor underline a static `@tui.*` name when it is absent from the app's local icon catalog.
 For example, `<tui-icon icon="@tui.eyee" />` gets a spelling hint if the installed catalog contains only `@tui.eye`.
-Check your custom resolver before changing the name. The inspection never edits the template.
+Check your custom resolver before changing the name. Press **Alt+Enter** to choose from up to three similar local names in the same icon group.
+The fix changes only the name, preserves Angular quotes and supports Undo. If the file or catalog changes, rerun the inspection.
 
 The check requires an unambiguous Angular input on a supported Taiga UI core icon or button directive.
 It skips dynamic expressions, asset paths, incomplete local catalogs and CDN-only setups, including cached remote lists.

@@ -37,19 +37,31 @@ class UnknownTaigaIconInspection : LocalInspectionTool() {
                     val local = catalog ?: return
                     val root = local.completeLocalRoot ?: return
                     if (local.svgSource(icon.name) == null) {
-                        val start = icon.startOffset - tag.textRange.startOffset
-                        holder
-                            .problem(
-                                tag,
-                                "${icon.name} is absent from the local @taiga-ui/${root.parent.fileName} catalog. " +
-                                    "Check the spelling or your custom icon resolver.",
-                            ).highlight(ProblemHighlightType.WEAK_WARNING)
-                            .range(TextRange.from(start, icon.name.length))
-                            .register()
+                        holder.reportUnknownIcon(tag, icon, local, root)
                     }
                 }
             }
         }
+}
+
+private fun ProblemsHolder.reportUnknownIcon(
+    tag: XmlTag,
+    icon: TaigaDocumentationIcon,
+    local: IconCatalog,
+    root: Path,
+) {
+    val start = icon.startOffset - tag.textRange.startOffset
+    val problem =
+        problem(
+            tag,
+            "${icon.name} is absent from the local @taiga-ui/${root.parent.fileName} catalog. " +
+                "Check the spelling or your custom icon resolver.",
+        ).highlight(ProblemHighlightType.WEAK_WARNING)
+            .range(TextRange.from(start, icon.name.length))
+    for (name in local.suggestions(icon.name)) {
+        problem.fix(ReplaceTaigaIconQuickFix(tag.project, icon.name, name))
+    }
+    problem.register()
 }
 
 @Suppress("ReturnCount")
