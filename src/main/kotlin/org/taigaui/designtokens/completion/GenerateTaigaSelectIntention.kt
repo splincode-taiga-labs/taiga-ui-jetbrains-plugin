@@ -63,7 +63,12 @@ private fun PsiFile.selectTarget(): SelectContract? {
     if (textLength != 0 || !name.endsWith(".component.ts") || this !is JSFile) return null
     val target = virtualFile ?: return null
     if (!isWritable || !manager.isInProject(this) || !target.isAppSource(manager)) return null
-    val roots = target.packageRoots() ?: return null
+    return verifiedSelectContract()
+}
+
+@Suppress("ReturnCount")
+internal fun PsiFile.verifiedSelectContract(): SelectContract? {
+    val roots = virtualFile?.packageRoots() ?: return null
     val core = roots.getValue(CORE)
     val kit = roots.getValue(KIT)
     val contract = installedSelectContract(core, CORE) ?: return null

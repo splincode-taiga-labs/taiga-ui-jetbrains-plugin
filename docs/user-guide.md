@@ -197,6 +197,29 @@ Click **Analyze App** to run the Taiga UI inspections for the active application
 unknown or deprecated design tokens, and invalid event modifiers in its inspection results. Select a finding to jump to
 the source and use the existing quick fix when one is available.
 
+### Preview a v4 to v5 upgrade
+
+Before running schematics, call `taiga_ui_inspect_app` in WebStorm MCP. Choose an exact stable v5 version. If you have an app with that version installed in the same workspace, pass one of its TypeScript files as `targetSource`.
+
+```json
+{
+    "source": "apps/store/src/app/product.html",
+    "mode": "upgrade",
+    "targetVersion": "5.36.0",
+    "targetSource": "apps/reference/src/main.ts",
+    "limit": 20
+}
+```
+
+The preview reads local files only. It never installs the target, invokes a CLI or changes a migration plan. Omit `targetSource` if no reference app exists. In that case `targetSelectMetadata` is `unknown`, even when the guide covers v5. The requested version alone does not establish that a release exists.
+
+- `confirmed_change` compares a resolved Select dropdown in an external v4 template with the verified v5 Select bundle. For example, check the change from `*tuiTextfieldDropdown` to `*tuiDropdown` and test selection after migration. The verified releases are listed above.
+- `manual_review` includes legacy imports, wrong-package imports, locally deprecated tokens, exact migration TODOs and Select candidates without verified target declarations. These are not claims of removal in a specific release.
+
+The report always sets `partial` because it covers selected patterns. Check `scanTruncated` separately. The scan inspects at most 500 source files of up to 1 MiB each and returns up to 50 findings. Run it separately for each affected app and shared library with a resolvable local v4 installation. The preview does not infer a shared library's consumers.
+
+### Run and review a migration
+
 To upgrade from Taiga UI 4, right-click a workspace folder in the Project view and select **Taiga UI → Run v4 to v5 Migration**.
 Confirm the workspace directory to run the official Angular CLI or Nx migration. Follow the output in the **Run** window.
 The workspace must have Taiga UI CDK 4 and its local CLI installed.

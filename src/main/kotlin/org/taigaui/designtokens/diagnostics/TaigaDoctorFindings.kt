@@ -20,6 +20,7 @@ internal data class TaigaDoctorFinding(
     val line: Int?,
     val inspection: String,
     val message: String,
+    val confirmedChange: Boolean = false,
 )
 
 internal data class TaigaDoctorFindings(
@@ -34,14 +35,16 @@ internal suspend fun collectTaigaDoctorFindings(
     source: Path,
     mode: TaigaDoctorMode,
     limit: Int,
+    upgrade: UpgradeImpact? = null,
 ): TaigaDoctorFindings? {
-    val directory = resolveTaigaDoctorDirectory(project, source, mode) ?: return null
+    val scopeMode = if (upgrade == null) mode else TaigaDoctorMode.APP
+    val directory = resolveTaigaDoctorDirectory(project, source, scopeMode) ?: return null
     val root = Path.of(checkNotNull(project.basePath))
     val application = root.relativize(directory.toNioPath()).joinToString("/").ifEmpty { "." }
 
     return coroutineToIndicator { indicator: ProgressIndicator ->
-        val candidates = inspectionFiles(project, directory, indicator)
-        val inspections = taigaDoctorInspections(mode)
+        val candidates = inspectionFiles(project, directory, indicator, upgrade != null)
+        val scan = DoctorScan(taigaDoctorInspections(mode), indicator, upgrade)
         val findings = mutableListOf<TaigaDoctorFinding>()
         var inspected = 0
 
@@ -50,7 +53,7 @@ internal suspend fun collectTaigaDoctorFindings(
             val relative = root.relativize(file.toNioPath()).joinToString("/")
             val remaining = limit + 1 - findings.size
 
-            findings += project.inspectDoctorFile(file, relative, inspections, remaining, indicator)
+            findings += project.inspectDoctorFile(file, relative, scan, remaining)
             inspected++
 
             if (findings.size > limit) break
@@ -65,44 +68,53 @@ internal suspend fun collectTaigaDoctorFindings(
     }
 }
 
+private data class DoctorScan(
+    val inspections: List<LocalInspectionToolWrapper>,
+    val indicator: ProgressIndicator,
+    val upgrade: UpgradeImpact?,
+)
+
 private fun Project.inspectDoctorFile(
     file: VirtualFile,
     relative: String,
-    inspections: List<LocalInspectionToolWrapper>,
+    scan: DoctorScan,
     limit: Int,
-    indicator: ProgressIndicator,
 ): List<TaigaDoctorFinding> =
     ReadAction
         .nonBlocking<List<TaigaDoctorFinding>> {
             val psi = PsiManager.getInstance(this).findFile(file) ?: return@nonBlocking emptyList()
-            InspectionEngine
-                .inspectEx(
-                    inspections,
-                    psi,
-                    psi.textRange,
-                    psi.textRange,
-                    false,
-                    false,
-                    true,
-                    indicator,
-                    PairProcessor.alwaysTrue(),
-                ).toSortedMap(compareBy { it.shortName })
-                .asSequence()
-                .flatMap { (inspection, descriptors) ->
-                    descriptors.asSequence().sortedBy { it.lineNumber }.map { descriptor ->
-                        TaigaDoctorFinding(
-                            relative,
-                            descriptor.lineNumber.takeIf { it >= 0 }?.plus(1),
-                            inspection.shortName,
-                            ProblemDescriptorUtil
-                                .renderDescriptionMessage(
-                                    descriptor,
-                                    descriptor.psiElement,
-                                ).take(1_000),
-                        )
-                    }
-                }.take(limit)
-                .toList()
+            val bindings = scan.upgrade?.bindings(psi, relative, limit).orEmpty()
+            if (bindings.size >= limit) return@nonBlocking bindings
+            val findings =
+                InspectionEngine
+                    .inspectEx(
+                        scan.inspections,
+                        psi,
+                        psi.textRange,
+                        psi.textRange,
+                        false,
+                        false,
+                        true,
+                        scan.indicator,
+                        PairProcessor.alwaysTrue(),
+                    ).toSortedMap(compareBy { it.shortName })
+                    .asSequence()
+                    .flatMap { (inspection, descriptors) ->
+                        descriptors.asSequence().sortedBy { it.lineNumber }.map { descriptor ->
+                            TaigaDoctorFinding(
+                                relative,
+                                descriptor.lineNumber.takeIf { it >= 0 }?.plus(1),
+                                inspection.shortName,
+                                ProblemDescriptorUtil
+                                    .renderDescriptionMessage(
+                                        descriptor,
+                                        descriptor.psiElement,
+                                    ).take(1_000),
+                            )
+                        }
+                    }.take(limit - bindings.size)
+                    .toList()
+            bindings + findings
         }.withDocumentsCommitted(this)
         .inSmartMode(this)
         .expireWith(this)
@@ -112,6 +124,7 @@ private fun inspectionFiles(
     project: Project,
     directory: VirtualFile,
     indicator: ProgressIndicator,
+    upgrade: Boolean,
 ): List<VirtualFile> =
     ReadAction
         .nonBlocking<List<VirtualFile>> {
@@ -125,7 +138,8 @@ private fun inspectionFiles(
                         indicator.checkCanceled()
                         !file.`is`(VFileProperty.SYMLINK) &&
                             file.name !in EXCLUDED_DIRECTORIES &&
-                            index.isInContent(file)
+                            index.isInContent(file) &&
+                            (!upgrade || file == directory || !file.isProjectBoundary())
                     },
                     { file ->
                         if (!file.isDirectory && file.extension in SOURCE_EXTENSIONS) add(file)
@@ -136,6 +150,11 @@ private fun inspectionFiles(
             }
         }.expireWith(project)
         .executeSynchronously()
+
+private fun VirtualFile.isProjectBoundary(): Boolean =
+    isDirectory && PROJECT_MARKERS.any { findChild(it) != null }
+
+private val PROJECT_MARKERS = listOf("project.json", "package.json", "angular.json")
 
 private const val MAX_FILES = 500
 private const val MAX_FILE_BYTES = 1024 * 1024L

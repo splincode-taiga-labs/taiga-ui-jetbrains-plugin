@@ -376,7 +376,7 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
                 },
             )
         assertTrue(invalidMode.isError)
-        assertTrue(invalidMode.toString().contains("Use app or migration for the inspection mode."))
+        assertTrue(invalidMode.toString().contains("Use app, upgrade or migration for the inspection mode."))
 
         for (limit in listOf(0, 51)) {
             val invalidLimit =

@@ -43,6 +43,23 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         assertEquals(0, findings(OPTIONS))
     }
 
+    fun testUpgradeRequiresAnInstalledDropdownAndTargetEvidence() {
+        configure()
+        val path = "src/component.html"
+        val impact = UpgradeImpact("4.69.0", "5.36.0", verifiedTarget = true)
+        val correct = BROKEN.replace("[items]", "new [items]")
+        assertEquals(0, findings(correct))
+        val finding = impact.bindings(myFixture.file, path, 1).single()
+        assertTrue(finding.confirmedChange)
+        assertEquals(2, finding.line)
+        assertTrue(finding.message.contains("*tuiDropdown"))
+        val unknown = impact.copy(verifiedTarget = false)
+        assertFalse(unknown.bindings(myFixture.file, path, 1).single().confirmedChange)
+        assertEmpty(impact.copy(installed = "4.112.0").bindings(myFixture.file, path, 1))
+        findings(correct.replace("tuiSelect", "tuiInput"))
+        assertEmpty(impact.bindings(myFixture.file, path, 1))
+    }
+
     fun testRecentV4() {
         configure(version = "4.112.0")
         assertEquals(1, findings(BROKEN, "Taiga UI 4.112.0 Select"))
