@@ -343,7 +343,6 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         }
     }
 
-
     private fun manifest(
         name: String,
         version: String,
