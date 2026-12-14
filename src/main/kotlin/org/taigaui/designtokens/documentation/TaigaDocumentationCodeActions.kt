@@ -14,6 +14,7 @@ internal class TaigaDocumentationCodeActions(
     private val onRenamed: (String) -> Unit,
 ) : Disposable {
     private val editors = TaigaDocumentationCardEditors(project)
+
     // Popup callbacks can outlive their card; never capture the editor adapters in them.
     private var viewToken = Any()
 
@@ -66,7 +67,11 @@ internal class TaigaDocumentationCodeActions(
                 editors.template?.let { adapter ->
                     applyCardChange(request, focusEditor = edit.kind == TaigaTemplateEditKind.ADD_REQUIRED) {
                         val result =
-                            if (edit in resolved.templateEdits()) adapter.apply(edit) else "Reopen the card before applying"
+                            if (edit in resolved.templateEdits()) {
+                                adapter.apply(edit)
+                            } else {
+                                "Reopen the card before applying"
+                            }
                         if (result.startsWith("Replaced")) edit.replacement?.let(onRenamed)
                         result
                     }
