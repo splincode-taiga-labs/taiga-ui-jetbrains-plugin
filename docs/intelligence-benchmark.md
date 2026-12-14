@@ -78,6 +78,12 @@ bash scripts/compare-validation.sh ../main
 
 The report and both revisions are under `build/comparison`. To regenerate the table from the downloaded artifact, run `python3 scripts/validation_benchmark.py candidate --baseline main --load-test` with the paths to its two directories.
 
+### Angular template worker
+
+Generate the same 1,000 components with `node test-fixtures/angular-ui-validation/generate-load.mjs` after installing the [adapter fixtures](angular-templates.md#reproduce). Run `node tools/angular/benchmark.mjs` in each checkout on the same host with the same Node version and lockfiles. The first call measures the scan after module imports. Twelve further scans reuse the Node process, rebuilding the declaration cache each time. The CLI and IDE normally start a new process per request. These samples isolate the parser and do not measure startup, IDE highlighting or end-to-end command latency.
+
+The report shows nearest-rank p50 and p95 for elapsed time and process CPU across all threads. With twelve samples p95 is the slowest repeat. Heap and RSS are the largest post-scan snapshots, not lifetime peaks or proof of collection. Compare repeated runs before attributing a change to the patch. The WebStorm gate and retention checks remain separate.
+
 ### CPU and memory in pull requests
 
 A successful comparison updates one GitHub Actions comment on the PR with both tables, the tested head, a run link and downloadable samples. Fork and Dependabot runs keep the report in the Actions summary and artifact because their tokens can be read-only. Check the linked revision if a newer run is pending or failed.
