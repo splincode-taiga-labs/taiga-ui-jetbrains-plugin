@@ -211,6 +211,38 @@ test('valid controls, dynamic ownership and option templates follow installed di
     assert.ok(result.skipped.some((s) => s.reason === 'projection'));
 });
 
+test('WebMCP discards evidence after a consumer switch or compatible package replacement', async (t) => {
+    const dir = directory(t, tmpdir());
+    const pack = 'node_modules/@taiga-ui-labs/webmcp';
+    const target = join(dir, pack);
+    cpSync(join(fixture, pack), target, { recursive: true });
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    let finish;
+    const tool = {
+        annotations: { readOnlyHint: true },
+        execute: () =>
+            new Promise((resolve) => {
+                finish = () => resolve({ content: [{ type: 'text', text: '{"selected":true}' }] });
+            }),
+    };
+    const bridge = { project: dir, connected: true, tool };
+    const switched = readControl(dir, bridge);
+    bridge.project = fixture;
+    finish();
+    assert.deepEqual(await switched, { status: 'skipped' });
+    bridge.project = dir;
+    const upgraded = readControl(dir, bridge);
+    write(manifest, JSON.stringify({ ...pkg, version: '0.1.99' }));
+    finish();
+    assert.deepEqual(await upgraded, { status: 'skipped' });
+    const controller = new AbortController();
+    const cancelled = readControl(dir, bridge, controller.signal);
+    controller.abort();
+    await assert.rejects(cancelled, { name: 'AbortError' });
+    finish();
+});
+
 test('workspace boundaries and sibling packages never authorize fixes', (t) => {
     const dir = directory(t, root);
     for (const [app, version] of [

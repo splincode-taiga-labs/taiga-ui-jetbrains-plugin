@@ -73,13 +73,16 @@ export async function readControl(app, bridge, signal) {
     const root = realpathSync(app);
     const connected = () =>
         bridge?.project === root && bridge.connected === true && bridge.tool?.annotations?.readOnlyHint === true;
-    if (!webmcp(root) || !connected()) return { status: 'skipped' };
+    const helper = webmcp(root);
+    if (!helper || !connected()) return { status: 'skipped' };
     signal?.throwIfAborted();
     try {
         const tool = bridge.tool;
         const result = await boundedRead(tool, signal);
         signal?.throwIfAborted();
-        if (!connected() || bridge.tool !== tool || !webmcp(root)) return { status: 'skipped' };
+        if (!connected() || bridge.tool !== tool) return { status: 'skipped' };
+        const current = webmcp(root);
+        if (current?.file !== helper.file || current.version !== helper.version) return { status: 'skipped' };
         const text = result.content[0]?.text;
         if (result.isError || typeof text !== 'string' || Buffer.byteLength(text) > 4096) return { status: 'failed' };
         const state = JSON.parse(text);
