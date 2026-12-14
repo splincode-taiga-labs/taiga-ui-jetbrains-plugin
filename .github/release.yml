@@ -1,25 +1,25 @@
 changelog:
     categories:
         - title: 🚀 Features
-            labels:
-                - enhancement
-                - feature
+          labels:
+              - enhancement
+              - feature
         - title: 🐛 Bug Fixes
-            labels:
-                - bug
-                - fix
+          labels:
+              - bug
+              - fix
         - title: ⚡ Performance
-            labels:
-                - performance
-                - perf
+          labels:
+              - performance
+              - perf
         - title: 📚 Documentation
-            labels:
-                - documentation
-                - docs
+          labels:
+              - documentation
+              - docs
         - title: 📦 Dependencies
-            labels:
-                - dependencies
-                - deps
+          labels:
+              - dependencies
+              - deps
         - title: 🛠️ Other Changes
-            labels:
-                - '*'
+          labels:
+              - '*'
