@@ -40,7 +40,14 @@ export function resolver(app, root, cache) {
         const source = read(file, 4194304);
         bytes += source.length;
         if (++count > 3500 || bytes > 16000000) throw Error('declaration limit');
-        return ts.createSourceFile(file, source, lang, true);
+        const parsed = ts.createSourceFile(file, source, lang, true);
+        // The checker flattens export type * into the same symbol table as runtime exports.
+        const typeStar = (node) => ts.isExportDeclaration(node) && node.isTypeOnly && !node.exportClause;
+        if (parsed.parseDiagnostics.length || !parsed.statements.some(typeStar)) return parsed;
+        return ts.factory.updateSourceFile(
+            parsed,
+            parsed.statements.filter((node) => !typeStar(node)),
+        );
     };
     host.resolveModuleNames = (names, file) =>
         names.map((name) => {
@@ -67,13 +74,14 @@ export function resolver(app, root, cache) {
         return symbol;
     }
     const indexes = new Map();
-    for (const file of roots) {
-        const source = program.getSourceFile(file);
-        if (!source?.symbol || source.parseDiagnostics.length) continue;
-        indexes.set(
-            owner(file).pkg.name,
-            new Map(checker.getExportsOfModule(source.symbol).map((s) => [s.name, deref(s)])),
-        );
+    function lookup(pkg, name) {
+        if (!indexes.has(pkg)) {
+            const file = roots.find((path) => owner(path).pkg.name === pkg);
+            const source = file && program.getSourceFile(file);
+            if (!source?.symbol || source.parseDiagnostics.length) return;
+            indexes.set(pkg, new Map(checker.getExportsOfModule(source.symbol).map((s) => [s.name, s])));
+        }
+        return deref(indexes.get(pkg).get(name));
     }
     const memo = new Map();
     function contracts(pkg, name) {
@@ -98,7 +106,7 @@ export function resolver(app, root, cache) {
                 }
             }
         }
-        visit(indexes.get(pkg)?.get(name));
+        visit(lookup(pkg, name));
         memo.set(key, result);
         return result;
     }
