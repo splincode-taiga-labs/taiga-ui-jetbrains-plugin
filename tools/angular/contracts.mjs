@@ -57,7 +57,15 @@ export function resolver(app, root, cache) {
         });
     const program = ts.createProgram(roots, options, host);
     const checker = program.getTypeChecker();
-    const deref = (s) => (s?.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s);
+    function deref(symbol) {
+        const seen = new Set();
+        while (symbol?.flags & ts.SymbolFlags.Alias) {
+            if (seen.has(symbol) || symbol.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration)) return;
+            seen.add(symbol);
+            symbol = checker.getImmediateAliasedSymbol(symbol);
+        }
+        return symbol;
+    }
     const indexes = new Map();
     for (const file of roots) {
         const source = program.getSourceFile(file);
