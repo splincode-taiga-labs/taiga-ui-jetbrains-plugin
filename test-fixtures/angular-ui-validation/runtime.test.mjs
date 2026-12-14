@@ -71,7 +71,7 @@ async function fixture(t, expectedError) {
     );
     await page.goto(url);
     await page.addStyleTag({
-        content: ':root { --tui-height-l: 3.5rem; --tui-padding-l: 1rem; } tui-textfield { width: 20rem; }',
+        content: ':root { --tui-font-offset: 0px; --tui-height-l: 3.5rem; --tui-padding-l: 1rem; } tui-textfield { width: 20rem; }',
     });
     await page.addScriptTag({ content: bundle });
     return page;
