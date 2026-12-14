@@ -45,19 +45,22 @@ export async function checkSelection(app, { host, kind = 'select', label, select
     if (!helper || !host || !['select', 'comboBox'].includes(kind) || typeof selected !== 'function')
         return { status: 'skipped' };
     signal?.throwIfAborted();
-    const cancel = () =>
+    const stopped = Promise.withResolvers();
+    const cancel = () => {
+        stopped.reject(signal.reason);
         void host
             .page()
             .close()
             .catch(() => {});
+    };
     signal?.addEventListener('abort', cancel, { once: true });
     try {
-        const api = await import(pathToFileURL(helper.file));
+        const api = await Promise.race([import(pathToFileURL(helper.file)), stopped.promise]);
         signal?.throwIfAborted();
         const field = kind === 'select' ? api.tuiSelect(host) : api.tuiComboBox(host);
-        await field.selectOption(label);
+        await Promise.race([field.selectOption(label), stopped.promise]);
         signal?.throwIfAborted();
-        const ok = await selected();
+        const ok = await Promise.race([selected(), stopped.promise]);
         signal?.throwIfAborted();
         return { scenario: kind, status: ok === true ? 'passed' : 'failed' };
     } catch {
