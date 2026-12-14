@@ -14,6 +14,8 @@ internal class TaigaDocumentationCodeActions(
     private val onRenamed: (String) -> Unit,
 ) : Disposable {
     private val editors = TaigaDocumentationCardEditors(project)
+    // Popup callbacks can outlive their card; never capture the editor adapters in them.
+    private var viewToken = Any()
 
     val binding: TaigaDocumentationBindingEditor?
         get() = editors.binding
@@ -23,6 +25,7 @@ internal class TaigaDocumentationCodeActions(
         resolved: TaigaResolvedDocumentation,
         compactHover: Boolean,
     ) {
+        viewToken = Any()
         if (compactHover) {
             editors.dispose()
         } else {
@@ -36,26 +39,41 @@ internal class TaigaDocumentationCodeActions(
         }
     }
 
-    fun applyBinding(
-        request: TaigaQuickDocumentationHoverRequest,
-        editor: TaigaDocumentationBindingEditor,
-        value: String,
-    ): String = applyCardChange(request) { editor.apply(value) }
+    fun bindingAction(request: TaigaQuickDocumentationHoverRequest): ((String) -> String)? {
+        if (editors.binding == null) return null
+        val token = viewToken
+        return { value ->
+            if (viewToken !== token) {
+                STALE_DOCUMENTATION_MESSAGE
+            } else {
+                editors.binding?.let { editor ->
+                    applyCardChange(request) { editor.apply(value) }
+                } ?: STALE_DOCUMENTATION_MESSAGE
+            }
+        }
+    }
 
     fun templateEditAction(
         request: TaigaQuickDocumentationHoverRequest,
         resolved: TaigaResolvedDocumentation,
-    ): ((TaigaDocumentationTemplateEdit) -> String)? =
-        editors.template?.let { adapter ->
-            { edit ->
-                applyCardChange(request, focusEditor = edit.kind == TaigaTemplateEditKind.ADD_REQUIRED) {
-                    val result =
-                        if (edit in resolved.templateEdits()) adapter.apply(edit) else "Reopen the card before applying"
-                    if (result.startsWith("Replaced")) edit.replacement?.let(onRenamed)
-                    result
-                }
+    ): ((TaigaDocumentationTemplateEdit) -> String)? {
+        if (editors.template == null) return null
+        val token = viewToken
+        return { edit ->
+            if (viewToken !== token) {
+                STALE_DOCUMENTATION_MESSAGE
+            } else {
+                editors.template?.let { adapter ->
+                    applyCardChange(request, focusEditor = edit.kind == TaigaTemplateEditKind.ADD_REQUIRED) {
+                        val result =
+                            if (edit in resolved.templateEdits()) adapter.apply(edit) else "Reopen the card before applying"
+                        if (result.startsWith("Replaced")) edit.replacement?.let(onRenamed)
+                        result
+                    }
+                } ?: STALE_DOCUMENTATION_MESSAGE
             }
         }
+    }
 
     private fun applyCardChange(
         request: TaigaQuickDocumentationHoverRequest,
@@ -75,5 +93,8 @@ internal class TaigaDocumentationCodeActions(
         return result
     }
 
-    override fun dispose() = editors.dispose()
+    override fun dispose() {
+        viewToken = Any()
+        editors.dispose()
+    }
 }
