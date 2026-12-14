@@ -96,6 +96,43 @@ test('partial scopes never create edits', (t) => {
             reason,
         );
 });
+test('type-only re-exports cannot supply runtime directives or authorize edits', (t) => {
+    const dir = directory(t, tmpdir());
+    const pack = join(dir, 'node_modules/@taiga-ui/core');
+    write(
+        join(pack, 'package.json'),
+        JSON.stringify({
+            name: '@taiga-ui/core',
+            version: '4.69.0',
+            exports: { '.': { types: './index.d.ts' } },
+        }),
+    );
+    write(
+        join(pack, 'field.d.ts'),
+        'export declare class TuiInput { static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{}>; }',
+    );
+    write(
+        join(dir, 'example.ts'),
+        `import {Component} from '@angular/core';
+        import {TuiInput} from '@taiga-ui/core';
+        @Component({imports: [TuiInput], template: '<section><input tuiInput/></section>'})
+        class Page {}`,
+    );
+    const index = join(pack, 'index.d.ts');
+    write(index, "export {TuiInput} from './field';");
+    assert.deepEqual(
+        scan(dir).findings.map((f) => f.id),
+        ['TaigaInputTextfield'],
+    );
+    for (const spec of ['type {TuiInput}', '{type TuiInput}']) {
+        write(index, 'export ' + spec + " from './field';");
+        const result = scan(dir);
+        assert.equal(result.status, 'incomplete');
+        assert.deepEqual(result.findings, []);
+        assert.ok(result.skipped.some((s) => s.reason === 'missing_exports'));
+    }
+});
+
 test('missing export and version replacement invalidate evidence on the next scan', (t) => {
     const dir = directory(t, tmpdir());
     const file = join(dir, 'node_modules/@taiga-ui/core');
