@@ -52,6 +52,13 @@ jobs:
                   node node_modules/playwright/cli.js install --with-deps chromium --only-shell
                   npm test
 
+            - name: Check Angular adapter and optional consumer integrations
+              run: |
+                  npm ci --prefix tools/angular --ignore-scripts --no-audit --no-fund
+                  node --test tools/angular/adapter.test.mjs
+                  node test-fixtures/angular-ui-validation/generate-load.mjs
+                  node tools/angular/benchmark.mjs >> "$GITHUB_STEP_SUMMARY"
+
             - name: Verify pnpm workspace frozen install
               working-directory: test-fixtures/package-manager-workspaces/pnpm-workspaces
               run: |

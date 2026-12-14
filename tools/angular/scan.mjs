@@ -1,0 +1,196 @@
+import { createHash } from 'node:crypto';
+import { realpathSync, readdirSync, existsSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
+import { packages, resolver } from './contracts.mjs';
+import { capabilities } from './integrations.mjs';
+import { inspect } from './rules.mjs';
+import { within, workspace, read } from './packages.mjs';
+
+const prop = (obj, key) => obj.properties?.find((p) => p.name?.text === key)?.initializer;
+function components(source, skip) {
+    const imports = new Map();
+    for (const stmt of source.statements) {
+        if (!ts.isImportDeclaration(stmt) || stmt.importClause?.isTypeOnly) continue;
+        for (const item of stmt.importClause?.namedBindings?.elements ?? []) {
+            if (!item.isTypeOnly)
+                imports.set(item.name.text, [stmt.moduleSpecifier.text, item.propertyName?.text ?? item.name.text]);
+        }
+    }
+    const result = [];
+    for (const cls of source.statements.filter(ts.isClassDeclaration)) {
+        for (const { expression: e } of ts.getDecorators(cls) ?? []) {
+            if (!ts.isCallExpression(e)) continue;
+            const [module, name] = imports.get(e.expression.text) ?? [];
+            if (module !== '@angular/core' || name !== 'Component') continue;
+            const meta = e.arguments[0];
+            const deps = meta && prop(meta, 'imports');
+            const fields = meta?.properties?.map((p) => p.name?.text) ?? [];
+            if (
+                !deps ||
+                !ts.isArrayLiteralExpression(deps) ||
+                fields.includes(undefined) ||
+                new Set(fields).size !== fields.length ||
+                deps.elements.some((n) => !ts.isIdentifier(n))
+            ) {
+                skip('dynamic_scope');
+                continue;
+            }
+            const inline = prop(meta, 'template');
+            const value = inline ?? prop(meta, 'templateUrl');
+            if (!value || !ts.isStringLiteralLike(value) || (inline && prop(meta, 'templateUrl'))) {
+                skip('dynamic_template');
+                continue;
+            }
+            result.push({
+                deps: deps.elements.map((n) => imports.get(n.text)).filter((d) => d && packages.includes(d[0])),
+                inline: Boolean(inline),
+                value,
+            });
+        }
+    }
+    return result;
+}
+
+export function scan(path, limit = 50, signal) {
+    const root = realpathSync(path);
+    const boundary = workspace(root);
+    const findings = [],
+        skipped = [],
+        cache = new Map(),
+        templates = new Map();
+    const local = (file) => relative(root, file).replaceAll('\\', '/');
+    let files = 0,
+        bytes = 0,
+        analyzed = 0,
+        partial = false;
+    function skip(file, reason) {
+        partial = true;
+        if (skipped.length < limit) skipped.push({ file: local(file), reason });
+    }
+    function load(file) {
+        if (!within(root, file) || realpathSync(file) !== file) throw Error('external');
+        const text = read(file).replaceAll('\r\n', '\n');
+        bytes += text.length;
+        if (bytes > 32000000) throw Error('budget');
+        return text;
+    }
+    function discover(dir, depth) {
+        if (depth > 32 || files >= 5000 || bytes > 32000000) {
+            skip(dir, 'scan_limit');
+            return;
+        }
+        for (const item of readdirSync(dir, { withFileTypes: true })) {
+            signal?.throwIfAborted();
+            if (item.name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage', 'out'].includes(item.name))
+                continue;
+            const file = join(dir, item.name);
+            if (++files > 5000) {
+                skip(dir, 'scan_limit');
+                return;
+            }
+            if (item.isDirectory()) {
+                discover(file, depth + 1);
+                continue;
+            }
+            if (!item.isFile() || !item.name.endsWith('.ts') || item.name.endsWith('.d.ts')) continue;
+            try {
+                const text = load(file);
+                if (!text.includes('@angular/core') || !text.includes('Component')) continue;
+                const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+                if (src.parseDiagnostics.length) {
+                    skip(file, 'malformed_source');
+                    continue;
+                }
+                for (const { deps, inline, value } of components(src, (r) => skip(file, r))) {
+                    const target = inline ? file : resolve(dir, value.text);
+                    if (!within(root, target)) {
+                        skip(file, 'outside_scope');
+                        continue;
+                    }
+                    const key = inline ? file + ':' + value.pos : target;
+                    if (templates.has(key)) {
+                        templates.set(key, null);
+                        skip(target, 'shared_template');
+                        continue;
+                    }
+                    if (
+                        !inline &&
+                        (!target.endsWith('.html') ||
+                            (dirname(target) !== dir &&
+                                ['project.json', 'package.json', 'angular.json'].some((n) =>
+                                    existsSync(join(dirname(target), n)),
+                                )))
+                    ) {
+                        skip(file, 'ambiguous_owner');
+                        continue;
+                    }
+                    templates.set(key, {
+                        dir,
+                        deps,
+                        target,
+                        inline,
+                        source: inline ? text : load(target),
+                        offset: inline ? value.getStart(src) + 1 : 0,
+                        end: inline ? value.end - 1 : undefined,
+                    });
+                }
+            } catch {
+                skip(file, 'unavailable_source');
+            }
+        }
+    }
+    discover(root, 0);
+    for (const descriptor of templates.values()) {
+        signal?.throwIfAborted();
+        if (!descriptor) continue;
+        const { dir, deps, target, inline, source, offset, end } = descriptor;
+        const reject = (reason) => skip(target, reason);
+        try {
+            const text = source.slice(offset, end);
+            if (!deps.length) {
+                if (/\btui[A-Z-]/.test(text)) reject('unknown_imports');
+                continue;
+            }
+            const { contracts, versions, key } = resolver(dir, boundary, cache);
+            const version = versions['@taiga-ui/core'];
+            if (
+                !/^[45]\./.test(version) ||
+                deps.some(([pkg]) => versions[pkg] !== version) ||
+                (!inline && resolver(dirname(target), boundary, cache).key !== key)
+            ) {
+                reject('ambiguous_version');
+                continue;
+            }
+            const scope = deps.flatMap(([pkg, name]) => contracts(pkg, name));
+            if (!scope.length) {
+                reject('missing_exports');
+                continue;
+            }
+            const report = (id, span, message, contract, insert) => {
+                if (findings.length >= limit) {
+                    reject('finding_limit');
+                    return;
+                }
+                const start = offset + span.start.offset,
+                    end = offset + span.end.offset;
+                const edit = insert
+                    ? { offset: end, insert, hash: createHash('sha256').update(source).digest('hex') }
+                    : undefined;
+                findings.push({ file: local(target), start, end, id, message, contract, edit });
+            };
+            inspect(text, inline, scope, report, reject);
+            analyzed++;
+        } catch {
+            reject('unresolved_contract');
+        }
+    }
+    if (!analyzed) skip(root, 'no_supported_templates');
+    if (partial) for (const finding of findings) delete finding.edit;
+    return { schemaVersion: 1, analyzed, partial, findings, skipped, integrations: capabilities(root) };
+}
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+    const result = scan(process.argv[2], Number(process.argv[3] ?? 50));
+    process.stdout.write(JSON.stringify(result));
+}

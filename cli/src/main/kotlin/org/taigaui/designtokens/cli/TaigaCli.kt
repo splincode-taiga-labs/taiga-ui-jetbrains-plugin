@@ -2,6 +2,7 @@ package org.taigaui.designtokens.cli
 
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.taigaui.designtokens.core.TaigaCatalogStore
@@ -15,6 +16,7 @@ import org.taigaui.designtokens.core.jsonArray
 import org.taigaui.designtokens.core.jsonStrings
 import org.taigaui.designtokens.core.limitedJson
 import org.taigaui.designtokens.core.putDocumentation
+import org.taigaui.designtokens.core.scanAngularTemplates
 import org.taigaui.designtokens.documentation.discovery.TaigaApiCatalog
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.TaigaNetworkMode
@@ -44,12 +46,24 @@ internal class TaigaCli(
             CliCommand.INSPECT -> inspectProject(project.inspect(), mode)
             CliCommand.DOCTOR -> doctor(args.project, project.inspect(), store, mode)
             CliCommand.VALIDATE -> validateProject(args)
+            CliCommand.TEMPLATES -> templates()
             CliCommand.TOKENS -> tokens()
             CliCommand.ICONS -> icons()
             CliCommand.MIGRATION -> inspectMigration(args.project, project.installed?.majorVersion, store)
             CliCommand.CACHE_STATUS, CliCommand.CACHE_UPDATE ->
                 cacheCommand(args, project.installed?.majorVersion, store)
         }
+    }
+
+    private fun templates(): CliResponse {
+        val report = scanAngularTemplates(args.project, args.limit)
+        val code =
+            when {
+                report["partial"].toString() == "true" -> 4
+                report.getValue("findings").jsonArray.isNotEmpty() -> 1
+                else -> 0
+            }
+        return CliResponse(report, code)
     }
 
     private fun documentation(): CliResponse {

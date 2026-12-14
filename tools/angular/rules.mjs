@@ -1,0 +1,189 @@
+import { parseTemplate, TmplAstElement, TmplAstTemplate } from '@angular/compiler';
+
+const attributes = (n) => [...n.attributes, ...n.inputs];
+const has = (n, key) => attributes(n).some((a) => a.name === key);
+const plain = (n, key) => n.attributes.some((a) => a.name === key && a.value === '');
+const elements = (n) => n.children.filter((c) => c instanceof TmplAstElement || c instanceof TmplAstTemplate);
+const controls = new Map([
+    ['tuiInput', 'Input'],
+    ['tuiTextfield', 'Input'],
+    ['tuiComboBox', 'ComboBox'],
+    ['tuiMultiSelect', 'MultiSelect'],
+    ['tuiInputChip', 'MultiSelect'],
+    ['tuiSelect', 'Select'],
+]);
+
+export function inspect(text, inline, scope, report, skip) {
+    const tree = parseTemplate(text, 'template', { escapedString: inline, preserveLineEndings: true });
+    if (tree.errors?.length) return skip('malformed_template');
+    const lookup = (name) => scope.find((c) => c.symbol === name);
+    const field = lookup('TuiTextfieldComponent');
+    function dropdown(node, owner, kind) {
+        if (!field || !owner || owner.name !== 'tui-textfield' || elements(owner).length !== 2) return;
+        const template = elements(owner).find((n) => n instanceof TmplAstTemplate);
+        const marker = template?.templateAttrs[0];
+        const list = template?.children[0];
+        if (!marker || template.templateAttrs.length !== 1 || !(list instanceof TmplAstElement)) return;
+        const legacy = lookup('TuiTextfieldDropdownDirective');
+        const modern = lookup('TuiDropdownContent');
+        if (Boolean(legacy) === Boolean(modern) || marker.name !== (legacy ? 'tuiTextfieldDropdown' : 'tuiDropdown'))
+            return;
+        const wrapper = lookup('TuiDataListWrapperComponent');
+        if (
+            kind === 'Select' &&
+            legacy &&
+            list.name === 'tui-data-list-wrapper' &&
+            wrapper?.selector === 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]' &&
+            wrapper.inputs.some((i) => i.alias === 'items') &&
+            attributes(list).length === 1 &&
+            list.inputs[0]?.name === 'items' &&
+            !list.outputs.length &&
+            !list.references.length &&
+            marker.sourceSpan.toString() === marker.name
+        ) {
+            report(
+                'TaigaSelectMissingNew',
+                marker.sourceSpan,
+                'Add new to the Select dropdown wrapper.',
+                wrapper,
+                ' new',
+            );
+        }
+        if (list.name !== 'tui-data-list' || !lookup('TuiDataListComponent') || !lookup('TuiOptionWithValue')) return;
+        const option = lookup(legacy ? 'TuiOptionNew' : 'TuiOption');
+        const buttons = elements(list).filter(
+            (b) =>
+                b.name === 'button' &&
+                plain(b, 'tuiOption') &&
+                (!legacy || plain(b, 'new')) &&
+                !b.outputs.length &&
+                !elements(b).length,
+        );
+        const count = legacy ? 2 : 1;
+        if (
+            !option ||
+            !buttons.some((b) => attributes(b).length === count + 1 && b.inputs.some((i) => i.name === 'value'))
+        )
+            return;
+        for (const b of buttons.filter((b) => attributes(b).length === count)) {
+            report(
+                'Taiga' + kind + 'MissingOptionValue',
+                b.attributes.find((a) => a.name === 'tuiOption').sourceSpan,
+                'Bind the option value to its item.',
+                option,
+            );
+        }
+    }
+
+    function walk(nodes, parents = []) {
+        for (const node of nodes) {
+            if (node instanceof TmplAstTemplate) {
+                if (node.templateAttrs.some((a) => a.name === 'tuiDialog') && lookup('TuiDialog'))
+                    skip('dialog_runtime');
+                if (node.templateAttrs.length) walk(node.children, parents);
+                else skip('projected_template');
+                continue;
+            }
+            if (!(node instanceof TmplAstElement)) {
+                for (const key of ['children', 'branches', 'cases', 'groups', 'blocks'])
+                    if (Array.isArray(node[key])) walk(node[key], parents);
+                for (const key of ['empty', 'placeholder', 'loading', 'error'])
+                    if (node[key]?.children) walk(node[key].children, parents);
+                continue;
+            }
+            const parent = parents.at(-1);
+            const projected = parents.some(
+                (p) =>
+                    p.name.includes('-') &&
+                    !['tui-root', 'tui-textfield', 'tui-tree', 'tui-tree-item'].includes(p.name),
+            );
+            if (projected) {
+                if (node.name.startsWith('tui-') || attributes(node).some((a) => a.name.startsWith('tui')))
+                    skip('projection');
+                continue;
+            }
+            for (const attr of attributes(node)) {
+                const kind = controls.get(attr.name);
+                if (kind && ['input', 'select'].includes(node.name)) {
+                    const contract = scope.find((c) =>
+                        c.selector.split(',').some((s) => s.trim().split(':')[0] === node.name + '[' + attr.name + ']'),
+                    );
+                    if (!contract || !plain(node, attr.name)) {
+                        skip('unresolved_control');
+                        continue;
+                    }
+                    if (!parent || parent.name === 'ng-container') {
+                        skip('unknown_owner');
+                        continue;
+                    }
+                    if (parent.name !== 'tui-textfield' && !parents.some((p) => p.name === 'tui-textfield')) {
+                        report(
+                            'Taiga' + kind + 'Textfield',
+                            attr.sourceSpan,
+                            'Check the missing tui-textfield owner.',
+                            contract,
+                        );
+                    } else if (
+                        kind === 'MultiSelect' &&
+                        parent.name === 'tui-textfield' &&
+                        !has(parent, 'multi') &&
+                        lookup('TuiTextfieldMultiComponent')
+                    ) {
+                        report(
+                            'TaigaMultiSelectMulti',
+                            attr.sourceSpan,
+                            'Use a multi textfield for a native MultiSelect.',
+                            contract,
+                        );
+                    } else if (kind !== 'Input') dropdown(node, parent, kind);
+                }
+                if (attr.name === 'tuiDialog' && lookup('TuiDialog')?.selector === 'ng-template[tuiDialog]') {
+                    report(
+                        'TaigaDialogTemplate',
+                        attr.sourceSpan,
+                        'Declare the dialog content on ng-template or use *tuiDialog.',
+                        lookup('TuiDialog'),
+                    );
+                }
+                if (['tuiTr', 'tuiTd'].includes(attr.name) && plain(node, attr.name)) {
+                    const row = attr.name === 'tuiTr';
+                    const contract = lookup(row ? 'TuiTableTr' : 'TuiTableTd');
+                    const table = parents.findLast((p) => p.name === 'table');
+                    if (!contract || !table || !has(table, 'tuiTable')) {
+                        skip('unknown_table');
+                        continue;
+                    }
+                    if (
+                        !contract.selector
+                            .split(',')
+                            .map((s) => s.trim())
+                            .includes(node.name + '[' + attr.name + ']') ||
+                        (!row && parent?.name === 'tr' && !has(parent, 'tuiTr'))
+                    ) {
+                        report(
+                            'TaigaTableContext',
+                            attr.sourceSpan,
+                            'Check the tuiTr row and tuiTd cell context.',
+                            contract,
+                        );
+                    }
+                }
+            }
+            if (node.name === 'tui-tree') {
+                const contract = lookup('TuiTreeComponent');
+                if (!contract) skip('unknown_tree');
+                for (const input of contract?.inputs ?? [])
+                    if (input.required && !has(node, input.alias)) {
+                        report(
+                            'TaigaTreeRequiredInput',
+                            node.startSourceSpan,
+                            'Bind required tree input ' + input.alias + '.',
+                            contract,
+                        );
+                    }
+            }
+            walk(node.children, [...parents, node]);
+        }
+    }
+    walk(tree.nodes);
+}

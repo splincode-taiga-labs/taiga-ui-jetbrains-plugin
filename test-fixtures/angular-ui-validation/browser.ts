@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import {
     Component,
     computed,
@@ -158,3 +159,41 @@ async function mountPerson() {
 }
 
 Object.assign(window, { mount, mountPerson });
+
+import { TuiTable } from '@taiga-ui/addon-table';
+import { TuiDialog } from '@taiga-ui/core';
+import { TuiComboBox, TuiInputChip, TuiMultiSelect, TuiTree } from '@taiga-ui/kit';
+
+async function mountControls() {
+    TestBed.resetTestingModule();
+    const host = Component({
+        imports: [TuiRoot, TuiDialog, TuiTable, TuiTree, TuiTextfield, TuiComboBox, TuiMultiSelect, TuiDataListWrapper, ReactiveFormsModule],
+        template: `<tui-root>
+            <tui-textfield><input tuiTextfield aria-label="Name" [formControl]="name"/></tui-textfield>
+            <tui-textfield><input tuiComboBox aria-label="City" [formControl]="city"/>
+                <tui-data-list-wrapper *tuiTextfieldDropdown new [items]="items"/>
+            </tui-textfield>
+            <tui-textfield multi><input tuiInputChip aria-label="People" [formControl]="people"/><tui-data-list-wrapper *tuiTextfieldDropdown new [items]="items" /></tui-textfield>
+            <button type="button" (click)="open.set(true)">Open settings</button>
+            <ng-template [tuiDialog]="open()" (tuiDialogChange)="open.set($event)">
+                <button type="button" (click)="open.set(false)">Done</button>
+            </ng-template>
+            <table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd>Ada</td></tr></tbody></table>
+            <tui-tree [tuiTreeController]="false" [map]="map" value="Parent" [childrenHandler]="children"/>
+            <output>{{city.value}}</output>
+        </tui-root>`,
+    })(class Controls {
+        readonly name = new FormControl('');
+        readonly map = new Map();
+        readonly children = (value: string) => value === "Parent" ? this.items : [];
+        readonly city = new FormControl('');
+        readonly items = ['Paris', 'Rome'];
+        readonly people = new FormControl<string[]>([]);
+        readonly open = signal(false);
+    });
+    TestBed.configureTestingModule({providers: [provideNoopAnimations(),provideEventPlugins()]});
+    const fixture = TestBed.createComponent(host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+}
+Object.assign(window, {mountControls});

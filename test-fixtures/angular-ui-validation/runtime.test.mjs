@@ -216,3 +216,40 @@ test('generated Select writes the chosen person', async (t) => {
     await page.locator('tui-data-list').getByText('Ada', { exact: true }).click({ timeout: 5000 });
     await page.locator('output').getByText('Ada', { exact: true }).waitFor({ timeout: 5000 });
 });
+
+test('installed Playwright helper distinguishes a broken Select from a working one', async t=>{
+    const {checkSelection}=await import('../../tools/angular/integrations.mjs');
+    for(const good of [true,false]){
+        const page=await fixture(t);
+        page.setDefaultTimeout(2500);
+        await page.evaluate(value=>window.mount('option',value).then(()=>null),good);
+        const result=await checkSelection(fileURLToPath(new URL('.',import.meta.url)),{
+            host:page.locator('tui-textfield'),label:'Ada',
+            selected:async()=>{await page.locator('output').getByText('Ada',{exact:true}).waitFor({timeout:1500});return true}
+        });
+        assert.equal(result.status,good?'passed':'failed');
+    }
+});
+
+test('named fields, keyboard choice, row, tree expansion and dialog focus return', async t=>{
+    const page=await fixture(t);
+    page.setDefaultTimeout(3500);
+    await page.evaluate(()=>window.mountControls());
+    for(const label of ['Name','City','People'])assert.equal(await page.getByLabel(label,{exact:true}).count(),1);
+    const city=page.getByLabel('City');
+    await city.focus();
+    await city.press('ArrowDown');
+    await page.locator('tui-data-list').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.locator('output').getByText(/Paris|Rome/).waitFor();
+    assert.equal(await page.getByRole('cell').innerText(),'Ada');
+    const child=page.locator('tui-tree-item tui-tree-item').first();
+    const initial=await child.isVisible();
+    await page.locator('tui-tree-item button').first().click();
+    await child.waitFor({state:initial?'hidden':'visible'});
+    const trigger=page.getByText('Open settings',{exact:true});
+    await trigger.click();
+    await page.getByText('Done',{exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Open settings');
+});

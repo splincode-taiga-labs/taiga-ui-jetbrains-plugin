@@ -9,6 +9,8 @@ import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
 import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.service
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.put
 import org.taigaui.designtokens.core.iconSearchResult
 import org.taigaui.designtokens.core.inspectProjectResult
 import org.taigaui.designtokens.core.jsonArray
+import org.taigaui.designtokens.core.scanAngularTemplates
 import org.taigaui.designtokens.diagnostics.TaigaDoctorFindings
 import org.taigaui.designtokens.diagnostics.TaigaDoctorMode
 import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
@@ -66,7 +69,7 @@ class TaigaProjectToolset : McpToolset {
     suspend fun taiga_ui_inspect_app(
         @McpDescription(TAIGA_SOURCE) source: String,
         @McpDescription(
-            "Use app for diagnostics, upgrade for a v4-to-v5 impact preview, or migration for post-upgrade findings.",
+            "Use templates for a saved app directory (Node.js, read-only), app for diagnostics, upgrade for a v4-to-v5 impact preview, or migration for post-upgrade findings.",
         ) mode: String = "app",
         @McpDescription(TAIGA_SEARCH_LIMIT) limit: Int = 20,
         @McpDescription("Exact stable v5 release required for upgrade, for example 5.36.0.")
@@ -78,6 +81,13 @@ class TaigaProjectToolset : McpToolset {
             check(limit in 1..50) { "The result limit must be between 1 and 50." }
             check(mode == "upgrade" || (targetVersion.isEmpty() && targetSource.isEmpty())) {
                 "Target parameters require upgrade mode."
+            }
+            if (mode == "templates") {
+                val context = currentCoroutineContext()
+                return@taigaSourceResult scanAngularTemplates(file.toNioPath(), limit) {
+                    context.ensureActive()
+                    check(!project.isDisposed) { "Project closed." }
+                }
             }
             val doctorMode =
                 when (mode) {

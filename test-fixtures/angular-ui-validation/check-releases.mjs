@@ -14,7 +14,7 @@ for (const version of ['4.93.0', '4.112.0', '5.18.0', '5.36.0']) {
     };
     try {
         const devDependencies = { ...manifest.devDependencies };
-        for (const name of ['core', 'kit', 'cdk', 'i18n', 'legacy']) {
+        for (const name of ['core', 'kit', 'cdk', 'i18n', 'legacy', 'addon-table']) {
             devDependencies[`@taiga-ui/${name}`] = version;
         }
         if (version.startsWith('5.')) {

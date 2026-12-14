@@ -41,6 +41,8 @@ application {
     applicationName = "taiga"
 }
 
+apply(from = "../gradle/angular.gradle.kts")
+
 tasks.processResources {
     val buildVersion = project.version.toString()
     inputs.property("version", buildVersion)
@@ -52,6 +54,10 @@ tasks.processResources {
 distributions.main {
     contents {
         from("../skills") { into("skills") }
+        from("../tools/angular") {
+            include("integrations.mjs", "packages.mjs")
+            into("angular")
+        }
         from("../LICENSE")
     }
 }

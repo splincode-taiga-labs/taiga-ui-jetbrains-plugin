@@ -1,0 +1,56 @@
+package org.taigaui.designtokens.core
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+
+private val adapterFiles =
+    listOf("scan", "contracts", "rules", "packages", "integrations", "compiler").map { "$it.mjs" } + "typescript.cjs"
+
+internal fun scanAngularTemplates(
+    root: Path,
+    limit: Int,
+    checkCancelled: () -> Unit = {},
+): JsonObject {
+    check(Files.isDirectory(root) && limit in 1..50) { "Select an Angular application directory." }
+    checkCancelled()
+    val work = Files.createTempDirectory("taiga-templates-")
+    val output = work.resolve("report.json")
+    try {
+        adapterFiles.forEach { name ->
+            val stream = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
+            checkNotNull(stream).use { Files.copy(it, work.resolve(name)) }
+        }
+        val path = root.toRealPath().toString()
+        val builder =
+            ProcessBuilder("node", "--max-old-space-size=512", "scan.mjs", path, limit.toString())
+                .directory(work.toFile())
+                .redirectOutput(output.toFile())
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+        builder.environment().keys.removeIf { it.equals("NODE_OPTIONS", true) || it.equals("NODE_PATH", true) }
+        val process = builder.start()
+        try {
+            val start = System.nanoTime()
+            while (!process.waitFor(100, TimeUnit.MILLISECONDS)) {
+                checkCancelled()
+                check(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(60)) { "Template analysis timed out." }
+            }
+            checkCancelled()
+            check(process.exitValue() == 0 && Files.size(output) <= 1_048_576) {
+                "Template analysis unavailable. Check Node.js and the selected project."
+            }
+            return Json.parseToJsonElement(Files.readString(output)).jsonObject
+        } finally {
+            if (process.isAlive) process.destroyForcibly().waitFor()
+        }
+    } finally {
+        Files.deleteIfExists(output)
+        adapterFiles.forEach { Files.deleteIfExists(work.resolve(it)) }
+        Files.deleteIfExists(work)
+    }
+}
+
+private object AngularAdapter

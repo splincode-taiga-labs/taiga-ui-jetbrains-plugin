@@ -1,0 +1,99 @@
+import ts from 'typescript';
+import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { entry, installed, read, within } from './packages.mjs';
+
+export const packages = ['@taiga-ui/core', '@taiga-ui/kit', '@taiga-ui/addon-table'];
+const field = (type, key) => type?.members?.find((m) => m.name?.text === key)?.type?.literal;
+function declaration(node, pack, importName) {
+    const args = node.members.find((m) => ['ɵdir', 'ɵcmp'].includes(m.name?.text))?.type?.typeArguments;
+    if (!args?.[1]?.literal?.text) return;
+    return {
+        importName,
+        package: pack.pkg.name,
+        version: pack.pkg.version,
+        selector: args[1].literal.text,
+        evidence: relative(pack.path, node.getSourceFile().fileName).replaceAll('\\', '/'),
+        symbol: node.name.text,
+        inputs: (args[3]?.members ?? []).map((m) => ({
+            name: m.name.text,
+            alias: field(m.type, 'alias')?.text ?? m.type.literal?.text ?? m.name.text,
+            required: field(m.type, 'required')?.kind === ts.SyntaxKind.TrueKeyword,
+        })),
+    };
+}
+
+// Follow public exports and readonly standalone tuples. Never evaluate package JS or a workspace tsconfig.
+export function resolver(app, root, cache) {
+    const packs = packages.map((name) => installed(app, name, root)).filter(Boolean);
+    const key = JSON.stringify(packs.map((p) => p.path));
+    if (cache.has(key)) return cache.get(key);
+    if (cache.size >= 6) throw Error('scope limit');
+    const owner = (file) => packs.find((p) => within(p.path, file));
+    const roots = packs.map((p) => entry(p, 'types')).filter(Boolean);
+    const options = { noLib: true, types: [], noEmit: true, skipLibCheck: true };
+    const host = ts.createCompilerHost(options);
+    let bytes = 0,
+        count = 0;
+    host.getSourceFile = (file, lang) => {
+        if (!owner(file) || !file.endsWith('.d.ts') || !existsSync(file) || realpathSync(file) !== file) return;
+        const source = read(file, 4194304);
+        bytes += source.length;
+        if (++count > 3500 || bytes > 16000000) throw Error('declaration limit');
+        return ts.createSourceFile(file, source, lang, true);
+    };
+    host.resolveModuleNames = (names, file) =>
+        names.map((name) => {
+            let path;
+            if (name.startsWith('.')) {
+                const base = resolve(dirname(file), name.replace(/\.js$/, ''));
+                if (!within(owner(file).path, base)) return;
+                path = [base + '.d.ts', join(base, 'index.d.ts')].find((f) => existsSync(f));
+            } else {
+                const pack = packs.find((p) => name === p.pkg.name || name.startsWith(p.pkg.name + '/'));
+                if (pack) path = entry(pack, 'types', '.' + name.slice(pack.pkg.name.length));
+            }
+            return path ? { resolvedFileName: path, extension: ts.Extension.Dts } : undefined;
+        });
+    const program = ts.createProgram(roots, options, host);
+    const checker = program.getTypeChecker();
+    const deref = (s) => (s?.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s);
+    const indexes = new Map();
+    for (const file of roots) {
+        const source = program.getSourceFile(file);
+        if (!source?.symbol || source.parseDiagnostics.length) continue;
+        indexes.set(
+            owner(file).pkg.name,
+            new Map(checker.getExportsOfModule(source.symbol).map((s) => [s.name, deref(s)])),
+        );
+    }
+    const memo = new Map();
+    function contracts(pkg, name) {
+        const key = pkg + '/' + name;
+        if (memo.has(key)) return memo.get(key);
+        const result = [],
+            seen = new Set();
+        function visit(symbol) {
+            if (!symbol || seen.has(symbol)) return;
+            seen.add(symbol);
+            for (const node of symbol.declarations ?? []) {
+                if (ts.isClassDeclaration(node)) {
+                    const contract = declaration(node, owner(node.getSourceFile().fileName), name);
+                    if (contract) result.push(contract);
+                } else if (ts.isVariableDeclaration(node) && node.type) {
+                    const walk = (n) => {
+                        if (ts.isTypeQueryNode(n)) visit(deref(checker.getSymbolAtLocation(n.exprName)));
+                        else ts.forEachChild(n, walk);
+                    };
+                    walk(node.type);
+                }
+            }
+        }
+        visit(indexes.get(pkg)?.get(name));
+        memo.set(key, result);
+        return result;
+    }
+    const result = { contracts, key, versions: Object.fromEntries(packs.map((p) => [p.pkg.name, p.pkg.version])) };
+    cache.set(key, result);
+    return result;
+}

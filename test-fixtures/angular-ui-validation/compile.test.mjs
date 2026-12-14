@@ -247,3 +247,28 @@ test('generated Select compiles against the installed exports', (t) => {
     const generated = v5 ? source.replace('*tuiTextfieldDropdown new', '*tuiDropdown') : source;
     assert.deepEqual(compile(t, generated).errors, []);
 });
+
+test('installed control families compile with valid inputs and reject missing bindings',t=>{
+    const sample=(bad)=>`
+        import {Component} from '@angular/core';
+        import {TuiDialog,TuiTextfield} from '@taiga-ui/core';
+        import {TuiComboBox,TuiMultiSelect,TuiTree} from '@taiga-ui/kit';
+        import {TuiTable} from '@taiga-ui/addon-table';
+        @Component({
+            imports:[TuiDialog,TuiTextfield,TuiComboBox,TuiMultiSelect,TuiTree,TuiTable],
+            template:\`
+                <tui-textfield><input tuiTextfield ${bad?'[badName]="true"':''}/></tui-textfield>
+                <tui-textfield><input tuiComboBox ${bad?'[badCity]="true"':''}/></tui-textfield>
+                <tui-textfield multi><select tuiMultiSelect ${bad?'[badList]="[]"':'[items]="[]"'}></select></tui-textfield>
+                ${bad?'<button [tuiDialog]="true">Settings</button>':'<ng-template [tuiDialog]="true">Settings</ng-template>'}
+                <table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd ${bad?'[badCell]="true"':''}>Ada</td></tr></tbody></table>
+                <tui-tree ${bad?'':'[value]="1"'}/>
+            \`
+        }) export class Controls {}
+    `;
+    assert.deepEqual(compile(t,sample(false)).errors,[]);
+    const broken=compile(t,sample(true)).errors;
+    for(const key of ['badName','badCity','badList','tuiDialog','badCell','value']){
+        assert.ok(broken.some(e=>e.message.includes(key)),JSON.stringify(broken));
+    }
+});
