@@ -20,7 +20,8 @@ internal class FolderColorPreviewDialog(
     private val files =
         JBList(previews.map(FolderColorPreview::relativePath)).apply {
             selectionMode = ListSelectionModel.SINGLE_SELECTION
-            accessibleContext.accessibleName = "Changed stylesheets"
+            accessibleContext.accessibleName =
+                if (dialogTitle == FOLDER_COLOR_REPLACEMENT_TITLE) "Changed stylesheets" else "Changed templates"
         }
     private val diff = DiffManager.getInstance().createRequestPanel(project, disposable, null)
 

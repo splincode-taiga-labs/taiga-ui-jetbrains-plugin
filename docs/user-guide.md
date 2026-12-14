@@ -157,6 +157,8 @@ Open the **Taiga UI** tab in Search Everywhere (press **Shift** twice) to search
 
 ## Select and accessible names in Angular templates
 
+See [Review Angular templates](angular-templates.md) for an on-demand scan of a saved app and batch Select fixes.
+
 These inspections use the installed declarations in the component's Angular scope. Select checks and generation support matching stable 4.x or 5.x versions of `@taiga-ui/core` and `@taiga-ui/kit`. The plugin reads the dropdown directive in `TuiTextfield` and the selector of `TuiDataListWrapperComponent` to choose the syntax. It skips missing or conflicting declarations. A compatible new minor or patch release needs no plugin update.
 
 | Tested examples         | Dropdown                                          | Option                                  |

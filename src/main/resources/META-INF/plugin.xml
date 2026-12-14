@@ -43,6 +43,12 @@
                 description="Review and run the saved Nx plan for Taiga UI v4 to v5"
             />
             <action
+                id="TaigaUI.ReviewAngularTemplates"
+                class="org.taigaui.designtokens.completion.ReviewAngularTemplatesAction"
+                text="Review Angular Templates..."
+                description="Inspect saved Angular templates and preview safe Select fixes"
+            />
+            <action
                 id="TaigaUI.ReplaceFolderColors"
                 class="org.taigaui.designtokens.completion.ReplaceFolderColorsAction"
                 text="Replace Colors with Taiga UI Tokens"

@@ -88,6 +88,8 @@ val agentSkillsZip =
         }
     }
 
+apply(from = "gradle/angular.gradle.kts")
+
 tasks.processResources {
     from(agentSkillsZip)
     from("skills") {

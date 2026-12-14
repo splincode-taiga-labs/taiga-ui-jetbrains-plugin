@@ -1,0 +1,48 @@
+# Review Angular templates
+
+Save the application first. Use Node.js 22.22.3+ in the 22 line or 24.15+ in the 24 line on the CLI or WebStorm process PATH. The adapter ships with Angular compiler 22 and TypeScript 6. The TypeScript parser locates component metadata and follows exported declarations. Angular parses the actual template with its escaped-string mode for inline literals. This avoids separate parsers for Java and WebStorm. The application's own strict build remains the authority for syntax and type checking, especially on older Angular versions.
+
+## Run and interpret
+
+- CLI and CI run `taiga --offline --project apps/store templates --json --limit 50`. Exit 0 means no findings within supported checks, 1 means findings and 4 means incomplete. Preserve findings on exit 4. Other nonzero exits indicate command or environment errors.
+- In WebStorm select a saved app directory in Project View and use **Taiga UI → Review Angular Templates**. Review the diagnostics and file diffs. Cancel to leave all documents unchanged. **Apply Changes** groups the proposed edits into one Undo operation. Save and run the review again after applying.
+- For JetBrains MCP call `taiga_ui_inspect_app` with `{"mode":"templates","source":"apps/store","limit":50}`. This mode is read-only. Keep using app mode for Angular PSI, accessible names, icons and styles.
+
+Paths are relative to the selected directory. Ranges are half-open UTF-16 offsets after CRLF normalization, including the TypeScript prefix of inline templates. The default finding limit is 20 on CLI and MCP. Review `partial`, `skipped`, `findings` and `integrations`. Findings include the public import, symbol, declaration path within its package, version, selector and input aliases. Dynamic imports, missing declarations, parse failures, ambiguous owners and projected content can make analysis incomplete. Run per app. Separately review libraries consumed by multiple apps. Only direct standalone component imports and literal templates are in scope.
+
+| Family                          | Static evidence                                                                                         | Runtime or manual checks                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Input, ComboBox and MultiSelect | Installed field directive and enclosing textfield, multi mode, plain option values with a bound sibling | Keyboard choice, accessible name, overlay and model update                                           |
+| Select                          | Matching wrapper and dropdown declarations, missing option value                                        | Open and select a real item. Only a proven legacy wrapper missing the bare new marker can be edited. |
+| Dialog                          | A dialog marker on a host incompatible with the installed template selector                             | Trigger, content, closing and focus return                                                           |
+| Table                           | Body, row and cell directive context in a local table                                                   | Projected rows, actual rendering and sorting                                                         |
+| Tree                            | Required input aliases on nested tree elements                                                          | Expansion, recursive content and lazy children                                                       |
+
+## Optional browser evidence
+
+Use the CLI distribution's `angular/integrations.mjs` from an authorized application test. Resolve the real app directory first. Pass only a dedicated test page and the expected state of a known fixture. Cancellation closes that page. The caller controls navigation, authentication and test data.
+
+```js
+import { verifyApplication } from './angular/integrations.mjs';
+
+const result = await verifyApplication(appDirectory, {
+    report, // parsed templates JSON from this consumer
+    compiler, // 'passed', 'failed' or 'skipped' from its actual build
+    selection: {
+        host: page.locator('tui-textfield').first(),
+        kind: 'select', // or 'comboBox'
+        label: 'Ada',
+        selected: async () => (await page.locator('output').textContent()) === 'Ada',
+    },
+    bridge, // optional explicit connection
+    signal,
+});
+```
+
+Omit selection and bridge by default. An installed `@taiga-ui-labs/playwright` 1.x with matching public helpers and a local compatible `@playwright/test` is needed for interaction. For a live WebMCP read, supply a host-owned object with the canonical app path in `project`, a live `connected` boolean and an explicitly authorized `tool` from `tuiWebMcpReadTool`. The app needs `@taiga-ui-labs/webmcp` 0.1.x with that public export. A reachable endpoint alone never enables it. Only boolean selected, disabled and expanded states are returned. The five-second read deadline stops waiting and cannot revoke a host operation already started.
+
+Each unavailable or omitted integration is skipped independently. Keep failed, incomplete and skipped outcomes separate. Never infer browser success from static checks. Agent review must stay read-only. After separately authorized edits, run the same commands and the project's compiler and authorized tests again.
+
+## Reproduce
+
+Run `npm ci --prefix tools/angular --ignore-scripts`, install the repository fixtures, then run `node --test tools/angular/adapter.test.mjs`. The default fixture uses Taiga UI 4.69.0. The optional `npm run test:releases --prefix test-fixtures/angular-ui-validation` exercises 4.93.0, 4.112.0, 5.18.0 and 5.36.0. The version list is test data. Detection uses installed declarations. Run `node test-fixtures/angular-ui-validation/generate-load.mjs` and `node tools/angular/benchmark.mjs` for the cold 1,000-component scan. The existing required performance job compares WebStorm highlighting and Doctor against main separately.

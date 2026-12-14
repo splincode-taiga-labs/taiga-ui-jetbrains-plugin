@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import {
     Component,
     computed,
@@ -15,10 +16,11 @@ import { getTestBed, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { By } from '@angular/platform-browser';
+import { TuiTable } from '@taiga-ui/addon-table';
 import * as core from '@taiga-ui/core';
-import { TuiButton, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
+import { TuiButton, TuiDialog, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
 import { provideEventPlugins } from '@taiga-ui/event-plugins';
-import { TuiButtonLoading, TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
+import { TuiButtonLoading, TuiChevron, TuiComboBox, TuiMultiSelect, TuiTree, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import { PersonSelectComponent } from 'generated-select';
 import { Observable, Subject } from 'rxjs';
 import { optionTemplate, selectTemplate } from './select-template.mjs';
@@ -158,3 +160,49 @@ async function mountPerson() {
 }
 
 Object.assign(window, { mount, mountPerson });
+
+async function mountControls() {
+    TestBed.resetTestingModule();
+    const host = Component({
+        imports: [
+            TuiRoot,
+            TuiDialog,
+            TuiTable,
+            TuiTree,
+            TuiTextfield,
+            TuiComboBox,
+            TuiMultiSelect,
+            TuiDataListWrapper,
+            ReactiveFormsModule,
+        ],
+        template: `<tui-root>
+            <tui-textfield><input tuiTextfield aria-label="Name" [formControl]="name"/></tui-textfield>
+            <tui-textfield><input tuiComboBox aria-label="City" [formControl]="city"/>
+                <tui-data-list-wrapper *tuiTextfieldDropdown new [items]="items"/>
+            </tui-textfield>
+            <tui-textfield multi><input tuiInputChip aria-label="People" [formControl]="people"/><tui-data-list-wrapper *tuiTextfieldDropdown new [items]="items" /></tui-textfield>
+            <button type="button" (click)="open.set(true)">Open settings</button>
+            <ng-template [tuiDialog]="open()" (tuiDialogChange)="open.set($event)">
+                <button type="button" (click)="open.set(false)">Done</button>
+            </ng-template>
+            <table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd>Ada</td></tr></tbody></table>
+            <tui-tree [tuiTreeController]="false" [map]="map" value="Parent" [childrenHandler]="children"/>
+            <output>{{city.value}}</output>
+        </tui-root>`,
+    })(
+        class Controls {
+            readonly name = new FormControl('');
+            readonly map = new Map();
+            readonly children = (value: string) => (value === 'Parent' ? this.items : []);
+            readonly city = new FormControl('');
+            readonly items = ['Paris', 'Rome'];
+            readonly people = new FormControl<string[]>([]);
+            readonly open = signal(false);
+        },
+    );
+    TestBed.configureTestingModule({ providers: [provideNoopAnimations(), provideEventPlugins()] });
+    const fixture = TestBed.createComponent(host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+}
+Object.assign(window, { mountControls });

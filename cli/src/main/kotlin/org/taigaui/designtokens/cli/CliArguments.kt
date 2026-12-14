@@ -15,6 +15,7 @@ internal enum class CliCommand(
     CONTEXT("context", supportsVersion = true),
     DOCTOR("doctor"),
     VALIDATE("validate", "[packages]"),
+    TEMPLATES("templates", supportsLimit = true),
     TOKENS("tokens search", "[QUERY]", supportsLimit = true),
     ICONS("icons search", "[QUERY]", supportsLimit = true),
     MIGRATION("migration inspect"),
