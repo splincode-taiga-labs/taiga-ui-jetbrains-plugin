@@ -1,11 +1,13 @@
 name: Release
 
 on:
+    schedule:
+        - cron: '57 3 * * *'
     workflow_dispatch:
         inputs:
             version:
-                description: Plugin version to release
-                required: true
+                description: Plugin version (leave empty for an automatic plan)
+                required: false
                 type: string
             channel:
                 description: JetBrains Marketplace channel
@@ -15,6 +17,10 @@ on:
                 options:
                     - beta
                     - default
+            plan_only:
+                description: Select the candidate without publishing
+                type: boolean
+                default: false
 
 permissions:
     contents: write
@@ -24,15 +30,105 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
+    plan:
+        name: Select release candidate
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: read
+            actions: read
+        outputs:
+            version: ${{ steps.candidate.outputs.version }}
+            channel: ${{ steps.candidate.outputs.channel }}
+            sha: ${{ steps.candidate.outputs.sha }}
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Select version and check main CI
+              id: candidate
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  INPUT_VERSION: ${{ inputs.version }}
+                  INPUT_CHANNEL: ${{ inputs.channel }}
+                  PLAN_ONLY: ${{ inputs.plan_only }}
+              run: |
+                  set -euo pipefail
+
+                  if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+                      echo "::error::Release workflow must be started from main"
+                      exit 1
+                  fi
+
+                  if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$INPUT_VERSION" ]]; then
+                      version="${INPUT_VERSION#v}"
+                      channel="$INPUT_CHANNEL"
+                  else
+                      if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PLAN_ONLY" != true ]]; then
+                          echo "::error::Manual publication requires an explicit version"
+                          exit 1
+                      fi
+
+                      previous_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+                      if [[ ! "$previous_tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+                          echo "::error::Automatic releases require a stable SemVer baseline"
+                          exit 1
+                      fi
+
+                      git merge-base --is-ancestor "$previous_tag" HEAD
+
+                      # Do not bypass an unfinished release or a newer beta.
+                      if [[ "$(git describe --tags --abbrev=0 --match 'v[0-9]*')" != "$previous_tag" ]]; then
+                          echo "::error::The nearest version tag differs from the latest stable release; reconcile it first"
+                          exit 1
+                      fi
+
+                      if [[ "$(git rev-parse "$previous_tag^{commit}")" == "$GITHUB_SHA" ]]; then
+                          echo 'No commits since the last stable release.'
+                          exit 0
+                      fi
+
+                      conclusion="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs" \
+                          -f branch=main -f event=push -f head_sha="$GITHUB_SHA" -f per_page=1 \
+                          --jq '.workflow_runs[0].conclusion // ""')"
+                      if [[ "$conclusion" != success ]]; then
+                          echo "Skipping: Build for $GITHUB_SHA has not succeeded ($conclusion)."
+                          exit 0
+                      fi
+
+                      IFS=. read -r major minor patch <<< "${previous_tag#v}"
+                      version="$major.$minor.$((patch + 1))"
+                      channel=default
+                  fi
+
+                  if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ || "$version" == *-SNAPSHOT ]]; then
+                      echo "::error::Invalid release version: $version"
+                      exit 1
+                  fi
+
+                  if git show-ref --verify --quiet "refs/tags/v$version"; then
+                      echo "::error::Tag v$version already exists"
+                      exit 1
+                  fi
+
+                  echo "Selected v$version ($channel) at $GITHUB_SHA"
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "channel=$channel" >> "$GITHUB_OUTPUT"
+                  echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
     release:
+        needs: plan
+        if: needs.plan.outputs.version != '' && (github.event_name != 'workflow_dispatch' || !inputs.plan_only)
         name: Prepare, verify, sign, and publish
         runs-on: ubuntu-latest
 
         steps:
-            - name: Checkout main
+            - name: Checkout selected main commit
               uses: actions/checkout@v6
               with:
-                  ref: main
+                  ref: ${{ needs.plan.outputs.sha }}
                   fetch-depth: 0
 
             - name: Set up Node.js
@@ -56,8 +152,8 @@ jobs:
             - name: Resolve release metadata
               id: release
               env:
-                  INPUT_VERSION: ${{ inputs.version }}
-                  INPUT_CHANNEL: ${{ inputs.channel }}
+                  INPUT_VERSION: ${{ needs.plan.outputs.version }}
+                  INPUT_CHANNEL: ${{ needs.plan.outputs.channel }}
               run: |
                   if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
                       echo "::error::Release workflow must be started from the main branch"
@@ -107,10 +203,11 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
                   TAG: ${{ steps.release.outputs.tag }}
                   PREVIOUS_TAG: ${{ steps.release.outputs.previous_tag }}
+                  BASE_SHA: ${{ steps.release.outputs.base_sha }}
               run: |
                   args=(
                       --field "tag_name=${TAG}"
-                      --field "target_commitish=main"
+                      --field "target_commitish=${BASE_SHA}"
                   )
 
                   if [[ -n "${PREVIOUS_TAG}" ]]; then
@@ -141,7 +238,7 @@ jobs:
                   version = os.environ["VERSION"]
 
                   notes = Path("release-notes.md").read_text().strip()
-                  changelog_notes = re.sub(r"^## ", "### ", notes, flags=re.MULTILINE)
+                  changelog_notes = re.sub(r"^(#{2,5}) ", r"\1# ", notes, flags=re.MULTILINE)
                   changelog_notes = re.sub(
                       r"\n+\*\*Full Changelog\*\*:.*$",
                       "",
