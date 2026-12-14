@@ -78,6 +78,17 @@ test('installed contracts, source offsets, control flow, static failures, cancel
     }
     assert.throws(() => scan(dir, 50, AbortSignal.abort()), { name: 'AbortError' });
 });
+test('dynamic rows, cells and unresolved dialogs make the scan incomplete', (t) => {
+    const dir = directory(t, root);
+    const table = '<table tuiTable><tbody tuiTbody><tr [tuiTr]="row"><td [tuiTd]="col">Ada</td></tr></tbody></table>';
+    write(join(dir, 'table.ts'), component('template:' + JSON.stringify(table)));
+    write(join(dir, 'dialog.ts'), component("template:'<button tuiDialog>Open</button>'").replaceAll('TuiDialog,', ''));
+    const result = scan(dir);
+    assert.deepEqual(result.findings, []);
+    assert.equal(result.status, 'incomplete');
+    assert.deepEqual(result.skipped.map((s) => s.reason).sort(), ['dynamic_table', 'dynamic_table', 'unknown_dialog']);
+});
+
 test('partial scopes never create edits', (t) => {
     const dir = directory(t, root);
     const target = "templateUrl:'./shared.html'";

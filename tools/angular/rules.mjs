@@ -115,8 +115,7 @@ export function inspect(text, inline, scope, report, skip) {
     function walk(nodes, parents = []) {
         for (const node of nodes) {
             if (node instanceof TmplAstTemplate) {
-                if (node.templateAttrs.some((a) => a.name === 'tuiDialog') && lookup('TuiDialog'))
-                    skip('dialog_runtime');
+                if (node.templateAttrs.some((a) => a.name === 'tuiDialog')) skip('dialog_runtime');
                 if (node.templateAttrs.length) walk(node.children, parents);
                 else skip('projected_template');
                 continue;
@@ -179,15 +178,24 @@ export function inspect(text, inline, scope, report, skip) {
                     skip('dynamic_dialog');
                     continue;
                 }
-                if (attr.name === 'tuiDialog' && lookup('TuiDialog')?.selector === 'ng-template[tuiDialog]') {
+                if (attr.name === 'tuiDialog') {
+                    const dialog = lookup('TuiDialog');
+                    if (dialog?.selector !== 'ng-template[tuiDialog]') {
+                        skip('unknown_dialog');
+                        continue;
+                    }
                     report(
                         'TaigaDialogTemplate',
                         attr.sourceSpan,
                         'Declare the dialog content on ng-template or use *tuiDialog.',
-                        lookup('TuiDialog'),
+                        dialog,
                     );
                 }
-                if (['tuiTr', 'tuiTd'].includes(attr.name) && plain(node, attr.name)) {
+                if (['tuiTr', 'tuiTd'].includes(attr.name)) {
+                    if (!plain(node, attr.name)) {
+                        skip('dynamic_table');
+                        continue;
+                    }
                     const row = attr.name === 'tuiTr';
                     const contract = lookup(row ? 'TuiTableTr' : 'TuiTableTd');
                     const table = parents.findLast((p) => p.name === 'table');
