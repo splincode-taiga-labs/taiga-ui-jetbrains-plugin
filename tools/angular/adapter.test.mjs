@@ -188,6 +188,39 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
     assert.equal(calls, 2);
 });
 
+test('discovery ignores commented, renamed and type-only helper exports without running the module', (t) => {
+    const dir = directory(t, tmpdir());
+    const app = join(dir, 'consumer');
+    write(join(app, 'nx.json'), '{}');
+    const install = (root) => {
+        const path = join(root, 'node_modules/@taiga-ui-labs/webmcp');
+        write(
+            join(path, 'package.json'),
+            JSON.stringify({
+                name: '@taiga-ui-labs/webmcp',
+                version: '0.1.1',
+                exports: { '.': { types: './index.d.ts', default: './index.mjs' } },
+            }),
+        );
+        write(join(path, 'index.d.ts'), 'export declare function tuiWebMcpReadTool(): void;');
+        write(join(path, 'index.mjs'), 'throw Error(); function tuiWebMcpReadTool() {} export {tuiWebMcpReadTool};');
+        return path;
+    };
+    install(dir);
+    assert.equal(capabilities(app).webmcp, null);
+    const pack = install(app);
+    assert.equal(capabilities(app).webmcp, '0.1.1');
+    const runtime = join(pack, 'index.mjs');
+    write(runtime, '// export { tuiWebMcpReadTool }');
+    assert.equal(capabilities(app).webmcp, null);
+    write(runtime, 'function tuiWebMcpReadTool() {} export {tuiWebMcpReadTool as other};');
+    assert.equal(capabilities(app).webmcp, null);
+    write(runtime, 'function read() {} export {read as tuiWebMcpReadTool};');
+    assert.equal(capabilities(app).webmcp, '0.1.1');
+    write(join(pack, 'index.d.ts'), 'type Read = string; export {type Read as tuiWebMcpReadTool};');
+    assert.equal(capabilities(app).webmcp, null);
+});
+
 test('valid controls, dynamic ownership and option templates follow installed directives', (t) => {
     const dir = directory(t, root);
     const option = v4 ? 'tuiOption new' : 'tuiOption';

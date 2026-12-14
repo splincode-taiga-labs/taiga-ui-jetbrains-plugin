@@ -1,22 +1,37 @@
 import { realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
 import { entry, installed, read, workspace } from './packages.mjs';
+
+// The supported FESM packages expose local functions either directly or via named exports.
+function exposesFunctions(file, required) {
+    const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest);
+    if (source.parseDiagnostics.length) return false;
+    const functions = new Set();
+    const names = new Map();
+    for (const node of source.statements) {
+        if (ts.isFunctionDeclaration(node) && node.name) {
+            const name = node.name.text;
+            functions.add(name);
+            const flags = ts.getCombinedModifierFlags(node);
+            if (flags & ts.ModifierFlags.Export && !(flags & ts.ModifierFlags.Default)) names.set(name, name);
+        }
+        if (ts.isExportDeclaration(node) && !node.moduleSpecifier && !node.isTypeOnly) {
+            for (const spec of node.exportClause?.elements ?? []) {
+                if (!spec.isTypeOnly) names.set(spec.name.text, (spec.propertyName ?? spec.name).text);
+            }
+        }
+    }
+    return required.every((name) => functions.has(names.get(name)));
+}
 
 function capability(app, name, versions, required) {
     try {
         const pack = installed(app, '@taiga-ui-labs/' + name);
         const file = entry(pack, 'default');
         if (!file || !versions.test(pack.pkg.version)) return;
-        const types = read(entry(pack, 'types'));
-        const runtime = read(file);
-        if (!required.every((key) => new RegExp('export\\s*\\{[^}]*\\b' + key + '\\b').test(runtime))) return;
-        if (
-            !required.every((key) =>
-                new RegExp('export\\s+(?:declare\\s+function\\s+' + key + '\\b|\\{[^}]*\\b' + key + '\\b)').test(types),
-            )
-        )
-            return;
+        if (!exposesFunctions(entry(pack, 'types'), required) || !exposesFunctions(file, required)) return;
         return { file, version: pack.pkg.version };
     } catch {
         return;
