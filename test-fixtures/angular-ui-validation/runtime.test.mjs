@@ -273,7 +273,7 @@ test('installed Playwright helper distinguishes a broken Select from a working o
     }
 });
 
-test('named fields, keyboard choice, row, tree expansion and dialog focus return', async (t) => {
+test('named fields and keyboard selection update ComboBox and MultiSelect models', async (t) => {
     const page = await fixture(t);
     page.setDefaultTimeout(3500);
     await page.evaluate(() => window.mountControls());
@@ -286,14 +286,36 @@ test('named fields, keyboard choice, row, tree expansion and dialog focus return
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await page
-        .locator('output')
+        .locator('#city')
         .getByText(/Paris|Rome/)
         .waitFor();
+    await page.locator('tui-data-list').waitFor({ state: 'detached' });
+    const people = page.getByLabel('People', { exact: true });
+    assert.match(await people.ariaSnapshot(), /(textbox|combobox) "People"/);
+    await people.focus();
+    await people.press('ArrowDown');
+    await page.locator('tui-data-list').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.locator('#people').getByText(/Paris|Rome/).waitFor();
+    await page.keyboard.press('Escape');
+});
+
+test('row rendering and tree expansion', async (t) => {
+    const page = await fixture(t);
+    page.setDefaultTimeout(3500);
+    await page.evaluate(() => window.mountControls());
     assert.equal(await page.getByRole('cell').innerText(), 'Ada');
     const child = page.locator('tui-tree-item tui-tree-item').first();
     const initial = await child.isVisible();
     await page.locator('tui-tree-item button').first().click();
     await child.waitFor({ state: initial ? 'hidden' : 'visible' });
+});
+
+test('dialog focus returns to its trigger', async (t) => {
+    const page = await fixture(t);
+    page.setDefaultTimeout(3500);
+    await page.evaluate(() => window.mountControls());
     const trigger = page.getByText('Open settings', { exact: true });
     await trigger.click();
     await page.getByText('Done', { exact: true }).click();
