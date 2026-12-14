@@ -47,6 +47,8 @@ const result = await verifyApplication(appDirectory, {
 
 Omit selection and bridge by default. An installed `@taiga-ui-labs/playwright` 1.x with matching public helpers and a local compatible `@playwright/test` is needed for interaction. For a live WebMCP read, supply a host-owned object with the canonical app path in `project`, a live `connected` boolean and an explicitly authorized `tool` from `tuiWebMcpReadTool`. The app needs `@taiga-ui-labs/webmcp` 0.1.x with that public export. A reachable endpoint alone never enables it. Only boolean selected, disabled and expanded states are returned. The five-second read deadline stops waiting and cannot revoke a host operation already started.
 
+Discovery parses the local function declarations and named exports in both the type definitions and the JavaScript entry point with the bundled TypeScript parser. Re-exported modules and other unrecognized packaging shapes stay disabled. Discovery never imports either helper.
+
 Each unavailable or omitted integration is skipped independently. Keep failed, incomplete and skipped outcomes separate. Never infer browser success from static checks. Agent review must stay read-only. After separately authorized edits, run the same commands and the project's compiler and authorized tests again.
 
 ## Reproduce

@@ -54,8 +54,8 @@ tasks.processResources {
 distributions.main {
     contents {
         from("../skills") { into("skills") }
-        from("../tools/angular") {
-            include("integrations.mjs", "packages.mjs")
+        from(tasks.named("stageAngularAdapter")) {
+            include("integrations.mjs", "packages.mjs", "typescript.cjs", "TYPESCRIPT-*.txt")
             into("angular")
         }
         from("../LICENSE")
