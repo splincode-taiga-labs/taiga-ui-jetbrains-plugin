@@ -1,7 +1,9 @@
 package org.taigaui.designtokens.diagnostics
 
 import com.intellij.codeInspection.InspectionEngine
+import com.intellij.ide.plugins.PluginManagerCore
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.util.ProgressIndicatorBase
 import com.intellij.openapi.vfs.VfsUtil
@@ -36,6 +38,9 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
     }
 
     fun testInstalledSelectAndDependencyChange() {
+        if (java.lang.Boolean.getBoolean("taiga.test.withoutMcp")) {
+            assertFalse(PluginManagerCore.isLoaded(PluginId.getId("com.intellij.mcpServer")))
+        }
         configure()
         assertEquals(1, findings(BROKEN))
         assertEquals(0, findings(BROKEN.replace("[items]", "new [items]")))
