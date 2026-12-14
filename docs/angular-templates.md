@@ -18,6 +18,12 @@ Paths are relative to the selected directory. Ranges are half-open UTF-16 offset
 | Table                           | Body, row and cell directive context in a local table                                                   | Projected rows, actual rendering and sorting                                                         |
 | Tree                            | Required input aliases on nested tree elements                                                          | Expansion, recursive content and lazy children                                                       |
 
+## Batch edits
+
+Review the preview before applying. The diagnostic range marks the problematic directive. Use `edit.offset` for the insertion, which can be on a different element. For example, the `tuiInputChip` diagnostic can propose adding `multi` to its enclosing `<tui-textfield>` when the installed declarations expose both textfield variants and the chip directive. The owner must be bare and contain just the supported input. Custom directives, additional controls and native selects do not receive this edit.
+
+The IDE verifies the original content and applies approved file changes together. One Undo restores the batch. CLI and MCP only report the proposed edits. An incomplete scan suppresses all proposals.
+
 ## Optional browser evidence
 
 Use the CLI distribution's `angular/integrations.mjs` from an authorized application test. Resolve the real app directory first. Pass only a dedicated test page and the expected state of a known fixture. Cancellation closes that page. The caller controls navigation, authentication and test data.

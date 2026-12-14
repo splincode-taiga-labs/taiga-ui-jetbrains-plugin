@@ -299,3 +299,26 @@ test('named fields, keyboard choice, row, tree expansion and dialog focus return
     await page.getByText('Done', { exact: true }).click();
     await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Open settings');
 });
+
+test('MultiSelect requires a multi owner to render its selected value', async (t) => {
+    const page = await fixture(t);
+    const template = `<tui-textfield><input tuiInputChip [formControl]="people"/></tui-textfield>`;
+    await assert.rejects(page.evaluate((html) => window.mountMulti(html), template), /NG0201/);
+    const { scan } = await import(process.env.TAIGA_SCAN_URL ?? '../../tools/angular/scan.mjs');
+    const app = mkdtempSync(fileURLToPath(new URL('./multi-example-', import.meta.url)));
+    t.after(() => rmSync(app, { recursive: true, force: true }));
+    writeFileSync(app + '/multi.ts', `import {Component} from '@angular/core';
+        import {TuiTextfield} from '@taiga-ui/core';
+        import {TuiInputChip} from '@taiga-ui/kit';
+        import {ReactiveFormsModule} from '@angular/forms';
+        @Component({imports:[TuiTextfield,TuiInputChip,ReactiveFormsModule],templateUrl:'./multi.html'})
+        class Multi {}`);
+    writeFileSync(app + '/multi.html', template);
+    const report = scan(app);
+    assert.equal(report.status, 'findings');
+    const { offset, insert } = report.findings[0].edit;
+    const fixed = template.slice(0, offset) + insert + template.slice(offset);
+    assert.equal(readFileSync(app + '/multi.html', 'utf8'), template);
+    await page.evaluate((html) => window.mountMulti(html), fixed);
+    await page.locator('tui-textfield').getByText('Ada', { exact: true }).first().waitFor({ timeout: 3500 });
+});

@@ -196,15 +196,19 @@ export function scan(path, limit = 50, signal) {
                 reject('missing_exports');
                 continue;
             }
-            const report = (id, span, message, contract, insert) => {
+            const report = (id, span, message, contract, change) => {
                 if (findings.length >= limit) {
                     reject('finding_limit');
                     return;
                 }
                 const start = offset + span.start.offset,
                     end = offset + span.end.offset;
-                const edit = insert
-                    ? { offset: end, insert, hash: createHash('sha256').update(source).digest('hex') }
+                const edit = change
+                    ? {
+                          offset: offset + change.offset,
+                          insert: change.insert,
+                          hash: createHash('sha256').update(source).digest('hex'),
+                      }
                     : undefined;
                 findings.push({ file: local(target), start, end, id, message, contract, edit });
             };

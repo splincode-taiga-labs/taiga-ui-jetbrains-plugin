@@ -10,7 +10,11 @@ for (const version of ['4.93.0', '4.112.0', '5.18.0', '5.36.0']) {
     const options = {
         cwd,
         stdio: 'inherit',
-        env: { ...process.env, TAIGA_SELECT_TEMPLATE: join(cwd, 'person-select.ts') },
+        env: {
+            ...process.env,
+            TAIGA_SCAN_URL: new URL('../../tools/angular/scan.mjs', import.meta.url).href,
+            TAIGA_SELECT_TEMPLATE: join(cwd, 'person-select.ts'),
+        },
     };
     try {
         const devDependencies = { ...manifest.devDependencies };
@@ -39,13 +43,13 @@ for (const version of ['4.93.0', '4.112.0', '5.18.0', '5.36.0']) {
         writeFileSync(join(cwd, 'angular.json'), '{}');
         execFileSync(process.execPath, ['--test', join(process.cwd(), '../../tools/angular/adapter.test.mjs')], {
             ...options,
-            env: {...options.env, TAIGA_AST_FIXTURE:cwd},
+            env: { ...options.env, TAIGA_AST_FIXTURE: cwd },
         });
         execFileSync(
             process.execPath,
             [
                 '--test',
-                '--test-name-pattern=modern Select|option value|generated Select|accessible names|only writes|complete select',
+                '--test-name-pattern=modern Select|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires',
                 'compile.test.mjs',
                 'runtime.test.mjs',
             ],

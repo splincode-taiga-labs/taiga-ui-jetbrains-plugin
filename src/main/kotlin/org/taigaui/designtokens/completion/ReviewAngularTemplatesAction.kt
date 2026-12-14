@@ -118,13 +118,26 @@ internal fun proposedTemplate(
     var boundary = original.length + 1
     for (finding in findings.sortedByDescending { it.getValue("end").jsonPrimitive.int }) {
         val edit = finding.getValue("edit").jsonObject
-        val end = edit.getValue("offset").jsonPrimitive.int
+        val offset = edit.getValue("offset").jsonPrimitive.int
+        val end = finding.getValue("end").jsonPrimitive.int
         val start = finding.getValue("start").jsonPrimitive.int
-        check(edit.text("hash") == hash && end < boundary && start in 0 until end) { "Stale or overlapping edits." }
-        check(finding.text("id") == "TaigaSelectMissingNew" && edit.text("insert") == " new")
-        check(original.substring(start, end) == "tuiTextfieldDropdown")
-        result.insert(end, " new")
-        boundary = start
+        check(edit.text("hash") == hash && end < boundary && end <= original.length && start in 0 until end) {
+            "Stale or overlapping edits."
+        }
+        val insert = edit.text("insert")
+        val token = original.substring(start, end)
+        when (finding.text("id")) {
+            "TaigaSelectMissingNew" -> check(offset == end && token == "tuiTextfieldDropdown" && insert == " new")
+            "TaigaMultiSelectMulti" -> {
+                val tag = "<tui-textfield"
+                check(token == "tuiInputChip" && insert == " multi" && offset in tag.length until start)
+                check(original.startsWith("$tag>", offset - tag.length))
+                check(original.substring(offset + 1, start).trimStart().startsWith("<input"))
+            }
+            else -> error("Unsupported template edit.")
+        }
+        result.insert(offset, insert)
+        boundary = minOf(start, offset)
     }
     return result.toString()
 }
