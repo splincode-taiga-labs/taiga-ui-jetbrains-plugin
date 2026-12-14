@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, symlinkSync, cpSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scan } from './scan.mjs';
-import { capabilities, readControl, checkSelection } from './integrations.mjs';
+import { capabilities, readControl, checkSelection, verifyApplication } from './integrations.mjs';
 import { resolver } from './contracts.mjs';
 const fixture = fileURLToPath(new URL('../../test-fixtures/angular-ui-validation/', import.meta.url));
 const root = process.env.TAIGA_AST_FIXTURE ?? fixture;
@@ -121,6 +121,9 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
     const apps = ['neither', 'playwright', 'webmcp', 'both'].map((n) => join(dir, 'apps', n));
     write(join(dir, 'nx.json'), '{}');
     const [none, pw, web, both] = apps;
+    cpSync(join(fixture, 'node_modules/@playwright/test'), join(dir, 'node_modules/@playwright/test'), {
+        recursive: true,
+    });
     for (const app of apps) write(join(app, 'package.json'), '{"dependencies":{"@taiga-ui-labs/playwright":"*"}}');
     const location = (app, name) => join(app, 'node_modules/@taiga-ui-labs', name);
     for (const name of ['webmcp', 'playwright']) {
@@ -160,12 +163,70 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
     assert.equal(calls, 0);
     bridge.project = web;
     assert.deepEqual(await readControl(web, bridge), { status: 'passed', data: { selected: true } });
+    const pending = readControl(web, bridge);
     bridge.connected = false;
+    assert.equal((await pending).status, 'skipped');
     assert.equal((await readControl(web, bridge)).status, 'skipped');
     assert.equal((await readControl(web, null)).status, 'skipped');
+    for (const app of apps) {
+        const result = await verifyApplication(app, {
+            report: { schemaVersion: 1, findings: [], partial: true },
+            compiler: 'failed',
+        });
+        assert.equal(result.templates.status, 'incomplete');
+        assert.equal(result.compiler, 'failed');
+        assert.equal(result.playwright.status, 'skipped');
+        assert.equal(result.webmcp.status, 'skipped');
+    }
+    await assert.rejects(checkSelection(pw, { host: {}, selected: () => true, signal: AbortSignal.abort() }), {
+        name: 'AbortError',
+    });
     rmSync(location(web, 'webmcp'));
     assert.equal(capabilities(web).webmcp, null);
     write(join(location(both, 'webmcp'), 'package.json'), '{"name":"@taiga-ui-labs/webmcp","version":"9.0.0"}');
     assert.equal(capabilities(both).webmcp, null);
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
+});
+
+test('valid controls, dynamic ownership and option templates follow installed directives', (t) => {
+    const dir = directory(t, root);
+    const option = v4 ? 'tuiOption new' : 'tuiOption';
+    const dropdown = v4 ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+    const valid = `<tui-textfield><input ${field}/></tui-textfield>
+       <tui-textfield multi><select tuiMultiSelect></select></tui-textfield>
+       <tui-textfield><input tuiComboBox/><tui-data-list *${dropdown}>
+       <button ${option}>Missing</button><button ${option} [value]="item">Item</button></tui-data-list></tui-textfield>
+       <table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd>Cell</td></tr></tbody></table>
+       <tui-tree-item><tui-tree [value]="node"/></tui-tree-item>`;
+    write(join(dir, 'controls.ts'), component('template:' + JSON.stringify(valid)));
+    const dynamic = `<section><input [${field}]="field"/><select [tuiMultiSelect]="list"></select></section>
+        <app-slot><input tuiComboBox/></app-slot><ng-template [tuiDialog]="open">Dialog</ng-template>`;
+    write(join(dir, 'dynamic.ts'), component('template:' + JSON.stringify(dynamic)));
+    const result = scan(dir);
+    assert.deepEqual(
+        result.findings.map((f) => f.id),
+        ['TaigaComboBoxMissingOptionValue'],
+    );
+    assert.ok(result.partial);
+    assert.ok(result.skipped.some((s) => s.reason === 'projection'));
+});
+
+test('workspace boundaries and sibling packages never authorize fixes', (t) => {
+    const dir = directory(t, root);
+    for (const [app, version] of [
+        ['four', '4.69.0'],
+        ['five', '5.36.0'],
+    ]) {
+        write(join(dir, app, 'project.json'), '{}');
+        write(
+            join(dir, app, 'node_modules/@taiga-ui/core/package.json'),
+            JSON.stringify({ name: '@taiga-ui/core', version }),
+        );
+        write(join(dir, app, 'page.ts'), component("templateUrl:'../shared/view.html'"));
+    }
+    write(join(dir, 'shared/project.json'), '{}');
+    write(join(dir, 'shared/view.html'), legacy);
+    const result = scan(dir);
+    assert.equal(result.skipped.filter((s) => s.reason === 'ambiguous_owner').length, 2);
+    assert.deepEqual(result.findings, []);
 });

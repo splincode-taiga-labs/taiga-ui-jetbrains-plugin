@@ -43,7 +43,12 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         root.refresh(false, true)
 
         val expected = scanAngularTemplates(app, 20)
-        val finding = expected.getValue("findings").jsonArray.single().jsonObject
+        val finding =
+            expected
+                .getValue("findings")
+                .jsonArray
+                .single()
+                .jsonObject
         assertEquals(text.indexOf("<tui-tree/>").toString(), finding["start"].toString())
         val output = ByteArrayOutputStream()
         val args = listOf("--offline", "--project", app.toString(), "templates", "--json")

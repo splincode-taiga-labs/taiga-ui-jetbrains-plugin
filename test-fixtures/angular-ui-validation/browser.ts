@@ -16,10 +16,11 @@ import { getTestBed, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { By } from '@angular/platform-browser';
+import { TuiTable } from '@taiga-ui/addon-table';
 import * as core from '@taiga-ui/core';
-import { TuiButton, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
+import { TuiButton, TuiDialog, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
 import { provideEventPlugins } from '@taiga-ui/event-plugins';
-import { TuiButtonLoading, TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
+import { TuiButtonLoading, TuiChevron, TuiComboBox, TuiMultiSelect, TuiTree, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import { PersonSelectComponent } from 'generated-select';
 import { Observable, Subject } from 'rxjs';
 import { optionTemplate, selectTemplate } from './select-template.mjs';
@@ -160,14 +161,20 @@ async function mountPerson() {
 
 Object.assign(window, { mount, mountPerson });
 
-import { TuiTable } from '@taiga-ui/addon-table';
-import { TuiDialog } from '@taiga-ui/core';
-import { TuiComboBox, TuiInputChip, TuiMultiSelect, TuiTree } from '@taiga-ui/kit';
-
 async function mountControls() {
     TestBed.resetTestingModule();
     const host = Component({
-        imports: [TuiRoot, TuiDialog, TuiTable, TuiTree, TuiTextfield, TuiComboBox, TuiMultiSelect, TuiDataListWrapper, ReactiveFormsModule],
+        imports: [
+            TuiRoot,
+            TuiDialog,
+            TuiTable,
+            TuiTree,
+            TuiTextfield,
+            TuiComboBox,
+            TuiMultiSelect,
+            TuiDataListWrapper,
+            ReactiveFormsModule,
+        ],
         template: `<tui-root>
             <tui-textfield><input tuiTextfield aria-label="Name" [formControl]="name"/></tui-textfield>
             <tui-textfield><input tuiComboBox aria-label="City" [formControl]="city"/>
@@ -182,18 +189,20 @@ async function mountControls() {
             <tui-tree [tuiTreeController]="false" [map]="map" value="Parent" [childrenHandler]="children"/>
             <output>{{city.value}}</output>
         </tui-root>`,
-    })(class Controls {
-        readonly name = new FormControl('');
-        readonly map = new Map();
-        readonly children = (value: string) => value === "Parent" ? this.items : [];
-        readonly city = new FormControl('');
-        readonly items = ['Paris', 'Rome'];
-        readonly people = new FormControl<string[]>([]);
-        readonly open = signal(false);
-    });
-    TestBed.configureTestingModule({providers: [provideNoopAnimations(),provideEventPlugins()]});
+    })(
+        class Controls {
+            readonly name = new FormControl('');
+            readonly map = new Map();
+            readonly children = (value: string) => (value === 'Parent' ? this.items : []);
+            readonly city = new FormControl('');
+            readonly items = ['Paris', 'Rome'];
+            readonly people = new FormControl<string[]>([]);
+            readonly open = signal(false);
+        },
+    );
+    TestBed.configureTestingModule({ providers: [provideNoopAnimations(), provideEventPlugins()] });
     const fixture = TestBed.createComponent(host);
     fixture.detectChanges();
     await fixture.whenStable();
 }
-Object.assign(window, {mountControls});
+Object.assign(window, { mountControls });

@@ -79,8 +79,8 @@ private class TemplateReview(
         if (owner.isDisposed) return
         Messages.showInfoMessage(owner, summary, TITLE)
         if (plan.isEmpty() || owner.isDisposed) return
-        if (!FolderColorPreviewDialog(owner, plan.map { it.preview }, TITLE).showAndGet() || owner.isDisposed) return
-        if (!applyChanges(owner, revision, plan)) {
+        val confirmed = FolderColorPreviewDialog(owner, plan.map { it.preview }, TITLE).showAndGet()
+        if (confirmed && !owner.isDisposed && !applyChanges(owner, revision, plan)) {
             Messages.showWarningDialog(owner, "Files changed. Review the saved application again.", TITLE)
         }
     }
@@ -142,8 +142,11 @@ internal fun applyChanges(
             val current =
                 revision == VirtualFileManager.getInstance().modificationCount &&
                     plan.all {
-                        it.file.isValid && it.file.isWritable && it.document.isWritable &&
-                            it.stamp == it.document.modificationStamp && it.document.text == it.preview.original
+                        it.file.isValid &&
+                            it.file.isWritable &&
+                            it.document.isWritable &&
+                            it.stamp == it.document.modificationStamp &&
+                            it.document.text == it.preview.original
                     }
             if (current) plan.forEach { it.document.setText(it.preview.proposed) }
             current

@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { entry, installed, read } from './packages.mjs';
+import { entry, installed, read, workspace } from './packages.mjs';
 
 function capability(app, name, versions, required) {
     try {
@@ -8,6 +9,8 @@ function capability(app, name, versions, required) {
         const file = entry(pack, 'default');
         if (!file || !versions.test(pack.pkg.version)) return;
         const types = read(entry(pack, 'types'));
+        const runtime = read(file);
+        if (!required.every((key) => new RegExp('export\\s*\\{[^}]*\\b' + key + '\\b').test(runtime))) return;
         if (
             !required.every((key) =>
                 new RegExp('export\\s+(?:declare\\s+function\\s+' + key + '\\b|\\{[^}]*\\b' + key + '\\b)').test(types),
@@ -19,7 +22,17 @@ function capability(app, name, versions, required) {
         return;
     }
 }
-const playwright = (app) => capability(app, 'playwright', /^1\./, ['tuiSelect', 'tuiComboBox']);
+function playwright(app) {
+    const helper = capability(app, 'playwright', /^1\./, ['tuiSelect', 'tuiComboBox']);
+    if (!helper) return;
+    try {
+        const peer = installed(dirname(helper.file), '@playwright/test', workspace(app));
+        if (peer?.pkg.version.startsWith('1.') && Number(peer.pkg.version.split('.')[1]) >= 51 && entry(peer, 'import'))
+            return helper;
+    } catch {
+        return;
+    }
+}
 const webmcp = (app) => capability(app, 'webmcp', /^0\.1\./, ['tuiWebMcpReadTool']);
 
 export function capabilities(app) {
@@ -64,7 +77,7 @@ export async function readControl(app, bridge, signal) {
     signal?.throwIfAborted();
     try {
         const tool = bridge.tool;
-        const result = await tool.execute();
+        const result = await boundedRead(tool, signal);
         signal?.throwIfAborted();
         if (!connected() || bridge.tool !== tool || !webmcp(root)) return { status: 'skipped' };
         const text = result.content[0]?.text;
@@ -78,4 +91,40 @@ export async function readControl(app, bridge, signal) {
         signal?.throwIfAborted();
         return { status: 'failed' };
     }
+}
+
+async function boundedRead(tool, signal) {
+    let cancel;
+    const stop = new Promise((_, reject) => {
+        cancel = () => reject(Error('Read cancelled'));
+    });
+    const timer = setTimeout(cancel, 5000);
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+        return await Promise.race([stop, tool.execute()]);
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+    }
+}
+
+// Report only outcomes. Compiler execution and the connected test page belong to the caller.
+export async function verifyApplication(app, { report, compiler = 'skipped', selection, bridge, signal }) {
+    if (
+        report?.schemaVersion !== 1 ||
+        !Array.isArray(report.findings) ||
+        !['passed', 'failed', 'skipped'].includes(compiler)
+    ) {
+        throw Error('Expected a template report and compiler outcome');
+    }
+    const root = realpathSync(app);
+    signal?.throwIfAborted();
+    const templates = {
+        status: report.findings.length ? 'failed' : report.partial ? 'incomplete' : 'passed',
+        partial: report.partial,
+        count: report.findings.length,
+    };
+    const interaction = selection ? await checkSelection(root, { ...selection, signal }) : { status: 'skipped' };
+    const state = await readControl(root, bridge, signal);
+    return { templates, compiler, playwright: interaction, webmcp: state };
 }

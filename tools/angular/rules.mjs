@@ -18,7 +18,7 @@ export function inspect(text, inline, scope, report, skip) {
     if (tree.errors?.length) return skip('malformed_template');
     const lookup = (name) => scope.find((c) => c.symbol === name);
     const field = lookup('TuiTextfieldComponent');
-    function dropdown(node, owner, kind) {
+    function dropdown(owner, kind) {
         if (!field || !owner || owner.name !== 'tui-textfield' || elements(owner).length !== 2) return;
         const template = elements(owner).find((n) => n instanceof TmplAstTemplate);
         const marker = template?.templateAttrs[0];
@@ -32,6 +32,21 @@ export function inspect(text, inline, scope, report, skip) {
         if (
             kind === 'Select' &&
             legacy &&
+            !attributes(owner).length &&
+            !owner.outputs.length &&
+            !owner.references.length &&
+            elements(owner).some(
+                (n) =>
+                    n instanceof TmplAstElement &&
+                    plain(n, 'tuiSelect') &&
+                    !n.outputs.length &&
+                    !n.references.length &&
+                    attributes(n).every((a) =>
+                        ['tuiSelect', 'formControl', 'formControlName', 'aria-label', 'id', 'placeholder'].includes(
+                            a.name,
+                        ),
+                    ),
+            ) &&
             list.name === 'tui-data-list-wrapper' &&
             wrapper?.selector === 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]' &&
             wrapper.inputs.some((i) => i.alias === 'items') &&
@@ -39,7 +54,9 @@ export function inspect(text, inline, scope, report, skip) {
             list.inputs[0]?.name === 'items' &&
             !list.outputs.length &&
             !list.references.length &&
-            marker.sourceSpan.toString() === marker.name
+            marker.sourceSpan.toString() === marker.name &&
+            text[marker.sourceSpan.start.offset - 1] === '*' &&
+            !text.slice(marker.sourceSpan.end.offset).trimStart().startsWith('=')
         ) {
             report(
                 'TaigaSelectMissingNew',
@@ -95,7 +112,7 @@ export function inspect(text, inline, scope, report, skip) {
             const projected = parents.some(
                 (p) =>
                     p.name.includes('-') &&
-                    !['tui-root', 'tui-textfield', 'tui-tree', 'tui-tree-item'].includes(p.name),
+                    !['tui-root', 'tui-data-list', 'tui-textfield', 'tui-tree', 'tui-tree-item'].includes(p.name),
             );
             if (projected) {
                 if (node.name.startsWith('tui-') || attributes(node).some((a) => a.name.startsWith('tui')))
@@ -135,7 +152,11 @@ export function inspect(text, inline, scope, report, skip) {
                             'Use a multi textfield for a native MultiSelect.',
                             contract,
                         );
-                    } else if (kind !== 'Input') dropdown(node, parent, kind);
+                    } else if (kind !== 'Input') dropdown(parent, kind);
+                }
+                if (attr.name === 'tuiDialog' && !plain(node, 'tuiDialog')) {
+                    skip('dynamic_dialog');
+                    continue;
                 }
                 if (attr.name === 'tuiDialog' && lookup('TuiDialog')?.selector === 'ng-template[tuiDialog]') {
                     report(
@@ -149,7 +170,7 @@ export function inspect(text, inline, scope, report, skip) {
                     const row = attr.name === 'tuiTr';
                     const contract = lookup(row ? 'TuiTableTr' : 'TuiTableTd');
                     const table = parents.findLast((p) => p.name === 'table');
-                    if (!contract || !table || !has(table, 'tuiTable')) {
+                    if (!contract || !table || !has(table, 'tuiTable') || !lookup('TuiTableDirective')) {
                         skip('unknown_table');
                         continue;
                     }
@@ -158,12 +179,13 @@ export function inspect(text, inline, scope, report, skip) {
                             .split(',')
                             .map((s) => s.trim())
                             .includes(node.name + '[' + attr.name + ']') ||
-                        (!row && parent?.name === 'tr' && !has(parent, 'tuiTr'))
+                        (!row && parent?.name === 'tr' && !has(parent, 'tuiTr')) ||
+                        (row && parent?.name === 'tbody' && !has(parent, 'tuiTbody') && lookup('TuiTableTbody'))
                     ) {
                         report(
                             'TaigaTableContext',
                             attr.sourceSpan,
-                            'Check the tuiTr row and tuiTd cell context.',
+                            'Check the tuiTbody, tuiTr and tuiTd context.',
                             contract,
                         );
                     }

@@ -573,3 +573,11 @@ When extending the plugin:
 
 - [`roadmap.md`](roadmap.md) — implementation roadmap and remaining production work;
 - [`local-debugging.md`](local-debugging.md) — local sandbox, debugger, logs, and real-project testing.
+
+## On-demand Angular template analysis
+
+The CLI templates command, Project View review and the templates mode of the existing MCP inspection share one invocation of the same Node worker per request. Editor highlighting and package validation never start it automatically. Gradle stages the locked TypeScript parser and Angular compiler in the build directory with lifecycle scripts disabled and packages their notices. Node runs the bundled files from a temporary directory. The worker reads saved TypeScript, external templates and installed declarations. It ignores project compiler plugins, application JavaScript and tsconfig execution. The caller cancels or times out the worker and removes the temporary files.
+
+The Angular compiler handles escaped strings, structural directives and block syntax. TypeScript resolves named public re-exports and standalone tuples. Only local declaration files within the resolved packages are admitted. Resolution lasts for one scan, with at most six package sets, 3,500 declarations and 16 million declaration characters per set. Scans stop at 5,000 directory entries, 32 levels, 1 MiB per source, 32 million source characters, 50 findings or a 60-second subprocess deadline. Incomplete results suppress batch edits. The IDE verifies saved content hashes and rechecks every document and the VFS revision before one global undoable command.
+
+The optional browser helpers ship with the CLI. Detection reads package metadata and public exports independently for each consumer. Only an explicit consumer test can import the Playwright helper or provide a connected WebMCP read tool. Neither adapter registers a server, launches a browser, installs packages or discovers a remote endpoint. See the [usage and coverage matrix](angular-templates.md).

@@ -54,3 +54,9 @@ Report shared-library issues once and name the affected apps. Omit pre-existing 
 ## When fixes are requested
 
 Make the smallest in-scope change that addresses a confirmed defect or a concrete maintenance cost. Preserve public contracts and behavior unless the task calls for a change. Keep verification and compiler checks intact. Add a regression test when existing checks miss a specific failure. Rerun the affected checks and review the resulting diff for new problems. Repeat while material, in-scope findings remain. Finish with the fixes, the checks that ran, and any unresolved findings.
+
+## Saved Angular templates and optional browser checks
+
+For each affected app run `taiga --offline --project APP templates --json` or call `taiga_ui_inspect_app` with the app directory and mode `templates`. Preserve findings on incomplete exit 4. Include source ranges and public import evidence. Preview proposed edits only. Rerun the same checks after independently authorized changes. Report the strict compiler outcome separately.
+
+Treat each integration as unavailable unless its own installed version is reported for this app. Never install a missing helper or probe an endpoint. Only when explicitly authorized in an isolated application test, use the existing Playwright setup with the installed helper or the application's explicitly connected WebMCP read tool. Keep review read-only. Do not navigate, inject scripts or mutate a live app during review. Report compiler, Playwright and WebMCP outcomes separately as passed, failed or skipped, with missing evidence identified.

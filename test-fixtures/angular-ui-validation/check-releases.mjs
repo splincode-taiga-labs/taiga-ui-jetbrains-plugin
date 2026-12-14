@@ -36,6 +36,11 @@ for (const version of ['4.93.0', '4.112.0', '5.18.0', '5.36.0']) {
             join(cwd, 'person-select.ts'),
         );
         execFileSync(process.execPath, [process.env.npm_execpath, 'install', '--no-audit', '--no-fund'], options);
+        writeFileSync(join(cwd, 'angular.json'), '{}');
+        execFileSync(process.execPath, ['--test', join(process.cwd(), '../../tools/angular/adapter.test.mjs')], {
+            ...options,
+            env: {...options.env, TAIGA_AST_FIXTURE:cwd},
+        });
         execFileSync(
             process.execPath,
             [

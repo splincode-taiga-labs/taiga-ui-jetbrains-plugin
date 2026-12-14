@@ -6,7 +6,17 @@ import ts from 'typescript';
 import { packages, resolver } from './contracts.mjs';
 import { capabilities } from './integrations.mjs';
 import { inspect } from './rules.mjs';
-import { within, workspace, read } from './packages.mjs';
+import { within, workspace, read, installed } from './packages.mjs';
+
+function owner(dir, root) {
+    for (let current = dir; within(root, current); current = dirname(current)) {
+        if (
+            current === root ||
+            ['project.json', 'package.json', 'angular.json'].some((name) => existsSync(join(current, name)))
+        )
+            return current;
+    }
+}
 
 const prop = (obj, key) => obj.properties?.find((p) => p.name?.text === key)?.initializer;
 function components(source, skip) {
@@ -54,8 +64,10 @@ function components(source, skip) {
 }
 
 export function scan(path, limit = 50, signal) {
+    signal?.throwIfAborted();
     const root = realpathSync(path);
     const boundary = workspace(root);
+    const checked = new Set();
     const findings = [],
         skipped = [],
         cache = new Map(),
@@ -94,6 +106,10 @@ export function scan(path, limit = 50, signal) {
                 discover(file, depth + 1);
                 continue;
             }
+            if (item.isSymbolicLink()) {
+                skip(file, 'symlink');
+                continue;
+            }
             if (!item.isFile() || !item.name.endsWith('.ts') || item.name.endsWith('.d.ts')) continue;
             try {
                 const text = load(file);
@@ -115,14 +131,7 @@ export function scan(path, limit = 50, signal) {
                         skip(target, 'shared_template');
                         continue;
                     }
-                    if (
-                        !inline &&
-                        (!target.endsWith('.html') ||
-                            (dirname(target) !== dir &&
-                                ['project.json', 'package.json', 'angular.json'].some((n) =>
-                                    existsSync(join(dirname(target), n)),
-                                )))
-                    ) {
+                    if (!inline && (!target.endsWith('.html') || owner(dirname(target), root) !== owner(dir, root))) {
                         skip(file, 'ambiguous_owner');
                         continue;
                     }
@@ -153,6 +162,14 @@ export function scan(path, limit = 50, signal) {
                 if (/\btui[A-Z-]/.test(text)) reject('unknown_imports');
                 continue;
             }
+            if (!checked.has(dir)) {
+                const angular = installed(dir, '@angular/core', boundary);
+                if (angular && !/^(1[7-9]|2[0-2])\./.test(angular.pkg.version)) {
+                    reject('unsupported_angular');
+                    continue;
+                }
+                checked.add(dir);
+            }
             const { contracts, versions, key } = resolver(dir, boundary, cache);
             const version = versions['@taiga-ui/core'];
             if (
@@ -163,7 +180,18 @@ export function scan(path, limit = 50, signal) {
                 reject('ambiguous_version');
                 continue;
             }
-            const scope = deps.flatMap(([pkg, name]) => contracts(pkg, name));
+            const groups = deps.map(([pkg, name]) => contracts(pkg, name));
+            const scope = groups.flat();
+            if (
+                groups.some(
+                    (g, i) =>
+                        !g.length &&
+                        /^Tui(Input|ComboBox|MultiSelect|Tree|Table|Select|Textfield|Dialog|DataList)/.test(deps[i][1]),
+                )
+            ) {
+                reject('missing_exports');
+                continue;
+            }
             if (!scope.length) {
                 reject('missing_exports');
                 continue;
@@ -188,7 +216,8 @@ export function scan(path, limit = 50, signal) {
     }
     if (!analyzed) skip(root, 'no_supported_templates');
     if (partial) for (const finding of findings) delete finding.edit;
-    return { schemaVersion: 1, analyzed, partial, findings, skipped, integrations: capabilities(root) };
+    const status = partial ? 'incomplete' : findings.length ? 'findings' : 'clean';
+    return { schemaVersion: 1, status, analyzed, partial, findings, skipped, integrations: capabilities(root) };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
     const result = scan(process.argv[2], Number(process.argv[3] ?? 50));

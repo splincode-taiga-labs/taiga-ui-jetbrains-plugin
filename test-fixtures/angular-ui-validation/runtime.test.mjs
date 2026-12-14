@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { before, after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import core from './node_modules/@taiga-ui/core/package.json' with { type: 'json' };
-import { v5 } from './select-template.mjs';
+import { v5, optionTemplate } from './select-template.mjs';
 
 let browser;
 let bundle;
@@ -217,39 +217,85 @@ test('generated Select writes the chosen person', async (t) => {
     await page.locator('output').getByText('Ada', { exact: true }).waitFor({ timeout: 5000 });
 });
 
-test('installed Playwright helper distinguishes a broken Select from a working one', async t=>{
-    const {checkSelection}=await import('../../tools/angular/integrations.mjs');
-    for(const good of [true,false]){
-        const page=await fixture(t);
-        page.setDefaultTimeout(2500);
-        await page.evaluate(value=>window.mount('option',value).then(()=>null),good);
-        const result=await checkSelection(fileURLToPath(new URL('.',import.meta.url)),{
-            host:page.locator('tui-textfield'),label:'Ada',
-            selected:async()=>{await page.locator('output').getByText('Ada',{exact:true}).waitFor({timeout:1500});return true}
+test('installed Playwright helper distinguishes a broken Select from a working one', async (t) => {
+    const { verifyApplication } = await import('../../tools/angular/integrations.mjs');
+    const { scan } = await import('../../tools/angular/scan.mjs');
+    const { tuiWebMcpReadTool } = await import('@taiga-ui-labs/webmcp');
+    const app = mkdtempSync(fileURLToPath(new URL('./agent-example-', import.meta.url)));
+    t.after(() => rmSync(app, { recursive: true, force: true }));
+    for (const good of [true, false]) {
+        const source = `import {Component} from '@angular/core';
+            import {TuiRoot,TuiDataList,TuiTextfield} from '@taiga-ui/core';
+            import {TuiSelect} from '@taiga-ui/kit';
+            @Component({imports:[TuiRoot,TuiDataList,TuiTextfield,TuiSelect],template:${JSON.stringify(optionTemplate(good))}})
+            class Example {}`;
+        const path = app + '/example.ts';
+        writeFileSync(path, source);
+        const report = scan(app);
+        assert.equal(report.status, good ? 'clean' : 'findings', JSON.stringify(report.skipped));
+        const page = await fixture(t);
+        page.setDefaultTimeout(5000);
+        await page.evaluate((value) => window.mount('option', value).then(() => null), good);
+        const selected = async () => (await page.locator('output').textContent()) === 'Ada';
+        let value = false;
+        const tool = tuiWebMcpReadTool({
+            name: 'readSelection',
+            description: 'Selection state',
+            read: () => ({ selected: value }),
         });
-        assert.equal(result.status,good?'passed':'failed');
+        const bridge = {
+            project: app,
+            connected: true,
+            tool: {
+                ...tool,
+                execute: async () => {
+                    value = await selected();
+                    return tool.execute();
+                },
+            },
+        };
+        const result = await verifyApplication(app, {
+            report,
+            bridge,
+            selection: {
+                host: page.locator('tui-textfield'),
+                label: 'Ada',
+                selected: async () => {
+                    if (good) await page.locator('output').getByText('Ada', { exact: true }).waitFor();
+                    return selected();
+                },
+            },
+        });
+        assert.equal(result.playwright.status, good ? 'passed' : 'failed');
+        assert.equal(result.compiler, 'skipped');
+        assert.deepEqual(result.webmcp, { status: 'passed', data: { selected: good } });
+        assert.equal(readFileSync(path, 'utf8'), source);
     }
 });
 
-test('named fields, keyboard choice, row, tree expansion and dialog focus return', async t=>{
-    const page=await fixture(t);
+test('named fields, keyboard choice, row, tree expansion and dialog focus return', async (t) => {
+    const page = await fixture(t);
     page.setDefaultTimeout(3500);
-    await page.evaluate(()=>window.mountControls());
-    for(const label of ['Name','City','People'])assert.equal(await page.getByLabel(label,{exact:true}).count(),1);
-    const city=page.getByLabel('City');
+    await page.evaluate(() => window.mountControls());
+    for (const label of ['Name', 'City', 'People'])
+        assert.equal(await page.getByLabel(label, { exact: true }).count(), 1);
+    const city = page.getByLabel('City');
     await city.focus();
     await city.press('ArrowDown');
     await page.locator('tui-data-list').waitFor();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
-    await page.locator('output').getByText(/Paris|Rome/).waitFor();
-    assert.equal(await page.getByRole('cell').innerText(),'Ada');
-    const child=page.locator('tui-tree-item tui-tree-item').first();
-    const initial=await child.isVisible();
+    await page
+        .locator('output')
+        .getByText(/Paris|Rome/)
+        .waitFor();
+    assert.equal(await page.getByRole('cell').innerText(), 'Ada');
+    const child = page.locator('tui-tree-item tui-tree-item').first();
+    const initial = await child.isVisible();
     await page.locator('tui-tree-item button').first().click();
-    await child.waitFor({state:initial?'hidden':'visible'});
-    const trigger=page.getByText('Open settings',{exact:true});
+    await child.waitFor({ state: initial ? 'hidden' : 'visible' });
+    const trigger = page.getByText('Open settings', { exact: true });
     await trigger.click();
-    await page.getByText('Done',{exact:true}).click();
-    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Open settings');
+    await page.getByText('Done', { exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Open settings');
 });

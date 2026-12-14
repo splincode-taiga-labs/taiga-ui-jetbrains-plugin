@@ -1,5 +1,7 @@
 # Standalone Taiga CLI for development and CI
 
+See [Angular template review](angular-templates.md) for the shared CLI, WebStorm and MCP checks and optional browser evidence.
+
 Use the standalone CLI for local development and CI, with or without WebStorm. For IDE setup, see the [user guide](user-guide.md#use-taiga-ui-with-your-agent).
 
 Select the Angular app with `--project`. Repeat for each affected app in a mixed-version workspace.

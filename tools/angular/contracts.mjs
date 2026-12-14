@@ -7,7 +7,7 @@ export const packages = ['@taiga-ui/core', '@taiga-ui/kit', '@taiga-ui/addon-tab
 const field = (type, key) => type?.members?.find((m) => m.name?.text === key)?.type?.literal;
 function declaration(node, pack, importName) {
     const args = node.members.find((m) => ['ɵdir', 'ɵcmp'].includes(m.name?.text))?.type?.typeArguments;
-    if (!args?.[1]?.literal?.text) return;
+    if (typeof args?.[1]?.literal?.text !== 'string' || args[1].literal.text.length > 2048) return;
     return {
         importName,
         package: pack.pkg.name,
@@ -26,7 +26,7 @@ function declaration(node, pack, importName) {
 // Follow public exports and readonly standalone tuples. Never evaluate package JS or a workspace tsconfig.
 export function resolver(app, root, cache) {
     const packs = packages.map((name) => installed(app, name, root)).filter(Boolean);
-    const key = JSON.stringify(packs.map((p) => p.path));
+    const key = JSON.stringify(packs.map((p) => [p.path, p.pkg.version]));
     if (cache.has(key)) return cache.get(key);
     if (cache.size >= 6) throw Error('scope limit');
     const owner = (file) => packs.find((p) => within(p.path, file));
@@ -77,6 +77,7 @@ export function resolver(app, root, cache) {
             if (!symbol || seen.has(symbol)) return;
             seen.add(symbol);
             for (const node of symbol.declarations ?? []) {
+                if (node.getSourceFile().parseDiagnostics.length) throw Error('invalid declaration');
                 if (ts.isClassDeclaration(node)) {
                     const contract = declaration(node, owner(node.getSourceFile().fileName), name);
                     if (contract) result.push(contract);
