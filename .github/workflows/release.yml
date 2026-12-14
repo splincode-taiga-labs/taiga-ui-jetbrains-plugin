@@ -6,8 +6,8 @@ on:
     workflow_dispatch:
         inputs:
             version:
-                description: Plugin version to release
-                required: true
+                description: Plugin version (leave empty for an automatic plan)
+                required: false
                 type: string
             channel:
                 description: JetBrains Marketplace channel
@@ -53,6 +53,7 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
                   INPUT_VERSION: ${{ inputs.version }}
                   INPUT_CHANNEL: ${{ inputs.channel }}
+                  PLAN_ONLY: ${{ inputs.plan_only }}
               run: |
                   set -euo pipefail
 
@@ -61,10 +62,15 @@ jobs:
                       exit 1
                   fi
 
-                  if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+                  if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$INPUT_VERSION" ]]; then
                       version="${INPUT_VERSION#v}"
                       channel="$INPUT_CHANNEL"
                   else
+                      if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PLAN_ONLY" != true ]]; then
+                          echo "::error::Manual publication requires an explicit version"
+                          exit 1
+                      fi
+
                       previous_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
                       if [[ ! "$previous_tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
                           echo "::error::Automatic releases require a stable SemVer baseline"
@@ -119,7 +125,7 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
-            - name: Checkout main
+            - name: Checkout selected main commit
               uses: actions/checkout@v6
               with:
                   ref: ${{ needs.plan.outputs.sha }}
@@ -232,7 +238,7 @@ jobs:
                   version = os.environ["VERSION"]
 
                   notes = Path("release-notes.md").read_text().strip()
-                  changelog_notes = re.sub(r"^## ", "### ", notes, flags=re.MULTILINE)
+                  changelog_notes = re.sub(r"^(#{2,5}) ", r"\1# ", notes, flags=re.MULTILINE)
                   changelog_notes = re.sub(
                       r"\n+\*\*Full Changelog\*\*:.*$",
                       "",
