@@ -1,0 +1,56 @@
+name: Label release changes
+
+on:
+    pull_request_target:
+        branches: [main]
+        types: [closed]
+
+permissions:
+    pull-requests: write
+    issues: write
+
+concurrency:
+    group: release-label-${{ github.event.pull_request.number }}
+    cancel-in-progress: false
+
+jobs:
+    label:
+        if: github.event.pull_request.merged
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        env:
+            GH_TOKEN: ${{ github.token }}
+            PR_NUMBER: ${{ github.event.pull_request.number }}
+        steps:
+            # Metadata only: never check out or execute pull request code.
+            - name: Categorize pull request by its title
+                shell: bash
+                run: |
+                    set -euo pipefail
+
+                    pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+                    if jq -e 'any(.labels[]; .name | IN("enhancement", "feature", "bug", "fix", "performance", "perf", "documentation", "docs", "dependencies", "deps"))' <<< "$pr" >/dev/null; then
+                        exit 0
+                    fi
+
+                    title="$(jq -r '.title' <<< "$pr")"
+                    pattern='^([a-z]+)(\(([^)]*)\))?!?:'
+                    if [[ ! "$title" =~ $pattern ]]; then
+                        exit 0
+                    fi
+
+                    case "${BASH_REMATCH[1]}:${BASH_REMATCH[3]}" in
+                        deps:*|*:deps|*:deps-*) label=dependencies; color=0366d6 ;;
+                        feat:*) label=enhancement; color=a2eeef ;;
+                        fix:*) label=bug; color=d73a4a ;;
+                        perf:*) label=performance; color=fbca04 ;;
+                        docs:*) label=documentation; color=0075ca ;;
+                        *) exit 0 ;;
+                    esac
+
+                    if ! gh api "repos/$GITHUB_REPOSITORY/labels/$label" >/dev/null 2>&1; then
+                        # A concurrent PR may have created the same label.
+                        gh label create "$label" --repo "$GITHUB_REPOSITORY" --color "$color" ||
+                            gh api "repos/$GITHUB_REPOSITORY/labels/$label" >/dev/null
+                    fi
+                    gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" -f "labels[]=$label" >/dev/null
