@@ -20,7 +20,7 @@ import { TuiTable } from '@taiga-ui/addon-table';
 import * as core from '@taiga-ui/core';
 import { TuiButton, TuiDialog, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppearance } from '@taiga-ui/core';
 import { provideEventPlugins } from '@taiga-ui/event-plugins';
-import { TuiButtonLoading, TuiChevron, TuiComboBox, TuiMultiSelect, TuiTree, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
+import { TuiButtonLoading, TuiChevron, TuiInputChip, TuiComboBox, TuiTree, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import { PersonSelectComponent } from 'generated-select';
 import { Observable, Subject } from 'rxjs';
 import { optionTemplate, selectTemplate } from './select-template.mjs';
@@ -171,7 +171,7 @@ async function mountControls() {
             TuiTree,
             TuiTextfield,
             TuiComboBox,
-            TuiMultiSelect,
+            TuiInputChip,
             TuiDataListWrapper,
             ReactiveFormsModule,
         ],
@@ -206,3 +206,22 @@ async function mountControls() {
     await fixture.whenStable();
 }
 Object.assign(window, { mountControls });
+
+async function mountMulti(template: string) {
+    TestBed.resetTestingModule();
+    const host = Component({
+        imports: [TuiRoot, TuiTextfield, TuiInputChip, ReactiveFormsModule],
+        template: '<tui-root>' + template + '</tui-root>',
+    })(
+        class Multi {
+            readonly people = new FormControl<string[]>(['Ada']);
+        },
+    );
+    TestBed.configureTestingModule({
+        providers: ['provideTaiga' in core ? core.provideTaiga() : provideEventPlugins()],
+    });
+    const fixture = TestBed.createComponent(host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+}
+Object.assign(window, { mountMulti });

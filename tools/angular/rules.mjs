@@ -18,6 +18,29 @@ export function inspect(text, inline, scope, report, skip) {
     if (tree.errors?.length) return skip('malformed_template');
     const lookup = (name) => scope.find((c) => c.symbol === name);
     const field = lookup('TuiTextfieldComponent');
+    function multiEdit(owner, node, contract) {
+        const tag = '<tui-textfield>';
+        const start = owner.startSourceSpan.start.offset;
+        if (
+            field?.selector !== 'tui-textfield:not([multi])' ||
+            lookup('TuiTextfieldMultiComponent')?.selector !== 'tui-textfield[multi]' ||
+            contract.symbol !== 'TuiInputChipDirective' ||
+            contract.selector !== 'input[tuiInputChip]' ||
+            owner.startSourceSpan.end.offset !== start + tag.length ||
+            !text.startsWith(tag, start) ||
+            text.slice(start + tag.length, node.startSourceSpan.start.offset).trim() ||
+            owner.children.length !== 1 ||
+            owner.children[0] !== node ||
+            node.outputs.length ||
+            node.references.length ||
+            !attributes(node).every((a) =>
+                ['tuiInputChip', 'formControl', 'formControlName', 'aria-label', 'id', 'placeholder'].includes(a.name),
+            )
+        )
+            return;
+        return { offset: start + tag.length - 1, insert: ' multi' };
+    }
+
     function dropdown(owner, kind) {
         if (!field || !owner || owner.name !== 'tui-textfield' || elements(owner).length !== 2) return;
         const template = elements(owner).find((n) => n instanceof TmplAstTemplate);
@@ -58,13 +81,10 @@ export function inspect(text, inline, scope, report, skip) {
             text[marker.sourceSpan.start.offset - 1] === '*' &&
             !text.slice(marker.sourceSpan.end.offset).trimStart().startsWith('=')
         ) {
-            report(
-                'TaigaSelectMissingNew',
-                marker.sourceSpan,
-                'Add new to the Select dropdown wrapper.',
-                wrapper,
-                ' new',
-            );
+            report('TaigaSelectMissingNew', marker.sourceSpan, 'Add new to the Select dropdown wrapper.', wrapper, {
+                offset: marker.sourceSpan.end.offset,
+                insert: ' new',
+            });
         }
         if (list.name !== 'tui-data-list' || !lookup('TuiDataListComponent') || !lookup('TuiOptionWithValue')) return;
         const option = lookup(legacy ? 'TuiOptionNew' : 'TuiOption');
@@ -149,8 +169,9 @@ export function inspect(text, inline, scope, report, skip) {
                         report(
                             'TaigaMultiSelectMulti',
                             attr.sourceSpan,
-                            'Use a multi textfield for a native MultiSelect.',
+                            'Use a multi textfield for this control.',
                             contract,
+                            multiEdit(parent, node, contract),
                         );
                     } else if (kind !== 'Input') dropdown(parent, kind);
                 }

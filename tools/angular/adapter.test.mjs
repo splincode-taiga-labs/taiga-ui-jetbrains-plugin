@@ -230,3 +230,42 @@ test('workspace boundaries and sibling packages never authorize fixes', (t) => {
     assert.equal(result.skipped.filter((s) => s.reason === 'ambiguous_owner').length, 2);
     assert.deepEqual(result.findings, []);
 });
+
+test('multi edits target the bare chip owner and preserve the diagnostic range', (t) => {
+    const dir = directory(t, root);
+    const chip = '<input tuiInputChip [formControl]="people"/>';
+    const html = '<tui-textfield>' + chip + '</tui-textfield>';
+    const source = (meta) => component(meta).replaceAll('TuiComboBox,', 'TuiInputChip,TuiComboBox,');
+    const page = join(dir, 'page.ts');
+    const external = join(dir, 'chips.html');
+    write(page, source('template:' + JSON.stringify('😀\n' + html + html)));
+    write(join(dir, 'other.ts'), source("templateUrl:'./chips.html'"));
+    write(external, html);
+    const report = scan(dir);
+    assert.deepEqual(report.skipped, []);
+    assert.equal(report.findings.length, 3);
+    for (const f of report.findings.reverse()) {
+        const file = join(dir, f.file);
+        const text = readFileSync(file, 'utf8');
+        assert.equal(text.slice(f.start, f.end), 'tuiInputChip');
+        assert.equal(f.id, 'TaigaMultiSelectMulti');
+        const { offset, insert } = f.edit;
+        assert.equal(insert, ' multi');
+        assert.equal(text.slice(offset - 14, offset + 1), '<tui-textfield>');
+        write(file, text.slice(0, offset) + insert + text.slice(offset));
+    }
+    assert.equal(scan(dir).status, 'clean');
+    write(
+        external,
+        [
+            html.replace('<tui-textfield>', '<tui-textfield #host>'),
+            html.replace(chip, chip + chip),
+            html.replace(chip, '<select tuiMultiSelect></select>'),
+            html.replace('tuiInputChip', 'tuiInputChip custom'),
+            html.replace(chip, '@if (show) {' + chip + '}'),
+        ].join(''),
+    );
+    const unsafe = scan(dir);
+    assert.ok(unsafe.findings.length >= 5);
+    assert.ok(unsafe.findings.every((f) => !f.edit));
+});

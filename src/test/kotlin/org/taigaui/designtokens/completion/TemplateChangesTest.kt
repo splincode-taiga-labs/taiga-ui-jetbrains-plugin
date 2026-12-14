@@ -1,5 +1,9 @@
 package org.taigaui.designtokens.completion
 
+import com.intellij.openapi.command.undo.UndoManager
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.ui.TestDialog
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import kotlinx.serialization.json.Json
@@ -23,11 +27,31 @@ class TemplateChangesTest : BasePlatformTestCase() {
         assertThrows(IllegalStateException::class.java) { proposedTemplate(original, "expected", edits + edits) }
     }
 
-    fun testStaleSecondFilePreventsFirstWrite() {
+    fun testChipEditTargetsOwnerAndRejectsChangedAnchor() {
+        val html = "<tui-textfield><input tuiInputChip/></tui-textfield>"
+        val start = html.indexOf("tuiInputChip")
+        val end = start + "tuiInputChip".length
+        val finding =
+            Json
+                .parseToJsonElement(
+                    """
+                    {"id":"TaigaMultiSelectMulti","start":$start,"end":$end,
+                    "edit":{"hash":"expected","offset":14,"insert":" multi"}}
+                    """.trimIndent(),
+                ).jsonObject
+        val edits = listOf(finding)
+        val fixed = proposedTemplate(html, "expected", edits)
+        assertEquals("<tui-textfield multi><input tuiInputChip/></tui-textfield>", fixed)
+        assertThrows(IllegalStateException::class.java) {
+            proposedTemplate(html.replace("textfield", "something"), "expected", edits)
+        }
+    }
+
+    fun testStaleBatchIsRejectedAndFreshBatchHasOneUndo() {
         val plan =
             listOf("first.html", "second.html").map { name ->
-                val file = myFixture.configureByText(name, "before")
-                val document = myFixture.editor.document
+                val file = myFixture.addFileToProject(name, "before")
+                val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file.virtualFile))
                 val preview = FolderColorPreview(name, file.fileType, "before", "after")
                 TemplateChange(file.virtualFile, document, document.modificationStamp, preview)
             }
@@ -35,5 +59,19 @@ class TemplateChangesTest : BasePlatformTestCase() {
         val stale = plan.last().copy(stamp = -1)
         assertFalse(applyChanges(project, revision, listOf(plan.first(), stale)))
         assertTrue(plan.all { it.document.text == "before" })
+
+        assertTrue(applyChanges(project, revision, plan))
+        assertTrue(plan.all { it.document.text == "after" })
+        val undoManager = UndoManager.getInstance(project)
+        val previous = TestDialogManager.setTestDialog(TestDialog.OK)
+        try {
+            assertTrue(undoManager.isUndoAvailable(null))
+            undoManager.undo(null)
+            assertTrue(plan.all { it.document.text == "before" })
+            undoManager.redo(null)
+            assertTrue(plan.all { it.document.text == "after" })
+        } finally {
+            TestDialogManager.setTestDialog(previous)
+        }
     }
 }
