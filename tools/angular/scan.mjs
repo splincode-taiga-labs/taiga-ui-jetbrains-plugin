@@ -23,7 +23,12 @@ function components(source, skip) {
     const imports = new Map();
     for (const stmt of source.statements) {
         if (!ts.isImportDeclaration(stmt) || stmt.importClause?.isTypeOnly) continue;
-        for (const item of stmt.importClause?.namedBindings?.elements ?? []) {
+        const bindings = stmt.importClause?.namedBindings;
+        if (bindings && ts.isNamespaceImport(bindings)) {
+            imports.set(bindings.name.text, [stmt.moduleSpecifier.text, '*']);
+            continue;
+        }
+        for (const item of bindings?.elements ?? []) {
             if (!item.isTypeOnly)
                 imports.set(item.name.text, [stmt.moduleSpecifier.text, item.propertyName?.text ?? item.name.text]);
         }
@@ -32,8 +37,11 @@ function components(source, skip) {
     for (const cls of source.statements.filter(ts.isClassDeclaration)) {
         for (const { expression: e } of ts.getDecorators(cls) ?? []) {
             if (!ts.isCallExpression(e)) continue;
-            const [module, name] = imports.get(e.expression.text) ?? [];
-            if (module !== '@angular/core' || name !== 'Component') continue;
+            const decorator = e.expression;
+            const qualified = ts.isPropertyAccessExpression(decorator) && ts.isIdentifier(decorator.expression);
+            const [module, name] = imports.get(qualified ? decorator.expression.text : decorator.text) ?? [];
+            if (module !== '@angular/core') continue;
+            if (qualified ? name !== '*' || decorator.name.text !== 'Component' : name !== 'Component') continue;
             const meta = e.arguments[0];
             const deps = meta && prop(meta, 'imports');
             const fields = meta?.properties?.map((p) => p.name?.text) ?? [];

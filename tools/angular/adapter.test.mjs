@@ -339,3 +339,21 @@ test('multi edits target the bare chip owner and preserve the diagnostic range',
     assert.ok(unsafe.findings.length >= 5);
     assert.ok(unsafe.findings.every((f) => !f.edit));
 });
+
+test('namespace decorators keep exact offsets alongside named imports', (t) => {
+    const dir = directory(t, root);
+    const named = component('template:\'<tui-tree [value]="node"/>\'');
+    const namespace = component('template:' + JSON.stringify('😀\n<tui-tree/>'))
+        .replace('{Component as C}', '* as ng')
+        .replace('@C(', '@ng.Component(');
+    write(join(dir, 'named.ts'), named);
+    write(join(dir, 'namespace.ts'), namespace);
+    write(join(dir, 'unrelated.ts'), namespace.replace('@angular/core', 'other'));
+    const result = scan(dir);
+    assert.deepEqual(result.skipped, []);
+    assert.equal(result.analyzed, 2);
+    assert.equal(result.findings.length, 1);
+    const [finding] = result.findings;
+    assert.equal(finding.file, 'namespace.ts');
+    assert.equal(namespace.slice(finding.start, finding.end), '<tui-tree/>');
+});
