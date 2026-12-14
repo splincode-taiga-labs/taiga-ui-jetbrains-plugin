@@ -12,6 +12,18 @@ spec.loader.exec_module(smoke)
 
 
 class McpClientTest(unittest.TestCase):
+    def test_discovery_does_not_trust_read_only_hints_on_write_tools(self):
+        tools = {"taiga_ui_" + name: {"inputSchema": {"type": "object"}}
+                 for name in smoke.READ_TOOLS | smoke.CHANGE_TOOLS}
+        for name in smoke.CHANGE_TOOLS:
+            with self.subTest(name=name):
+                tool = tools["taiga_ui_" + name]
+                tool["annotations"] = {"readOnlyHint": True}
+                with self.assertRaisesRegex(ValueError, "marked read-only"):
+                    smoke.check_discovery(tools, False)
+                tool["annotations"] = {"readOnlyHint": False}
+        smoke.check_discovery(tools, False)
+
     def test_multiline_sse(self):
         events = sse_events(io.BytesIO(b": heartbeat\nevent: message\ndata: {\ndata: }\n\n"))
         self.assertEqual(list(events), [("message", "{\n}")])

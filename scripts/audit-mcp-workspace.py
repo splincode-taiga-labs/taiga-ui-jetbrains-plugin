@@ -6,13 +6,10 @@ import http.client
 import json
 from pathlib import PurePosixPath
 
-from mcp_client import DirectProjectSession, McpToolError, connect
+from mcp_client import CHANGE_TOOLS as MUTATIONS, DirectProjectSession, McpToolError, connect, mislabeled_mutations
 
 PREFIX = "taiga_ui_"
 COUNTERS = {"documentation", "iconCatalog", "iconPreview", "releases"}
-MUTATIONS = {"apply_folder_colors", "apply_deprecated_tokens", "apply_import_fixes",
-             "run_migration", "run_nx_migration_plan"}
-
 
 MIGRATION_SETUP_ERRORS = {
     "inspect_migration": {"new_migration_requires_no_saved_plan"},
@@ -123,6 +120,11 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
     ):
         report["status"] = "failed"
         report["reason"] = "descriptor_schema_missing"
+        return report
+
+    if any(mislabeled_mutations(tools)):
+        report["status"] = "failed"
+        report["reason"] = "mutation_marked_read_only"
         return report
 
     session = DirectProjectSession(session, tools, project_path)

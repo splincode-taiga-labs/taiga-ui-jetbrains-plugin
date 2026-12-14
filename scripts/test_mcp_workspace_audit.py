@@ -123,6 +123,16 @@ class WorkspaceAuditTest(unittest.TestCase):
         self.assertEqual(result["reason"], "descriptor_schema_missing")
         self.assertEqual(session.calls, [])
 
+    def test_misleading_mutation_hint_fails_before_invocation(self):
+        session = Session({}, exposed=set(self.cases) | audit.MUTATIONS)
+        descriptors = session.list_tools()
+        descriptors[audit.PREFIX + "run_migration"]["annotations"] = {"readOnlyHint": True}
+        session.list_tools = lambda: descriptors
+        result = audit.audit(session, self.cases, "4.69.0", exposure="full")
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["reason"], "mutation_marked_read_only")
+        self.assertEqual(session.calls, [])
+
     def test_strict_exposure_passes_without_invoking_mutations(self):
         cases = {name: self.cases[name] for name in ("inspect_project", "convert_rem")}
         for mode, mutations in (("read-only", set()), ("full", audit.MUTATIONS)):

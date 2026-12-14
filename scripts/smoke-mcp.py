@@ -5,7 +5,7 @@ import argparse
 import http.client
 import json
 
-from mcp_client import DirectProjectSession, connect
+from mcp_client import CHANGE_TOOLS, DirectProjectSession, connect, mislabeled_mutations
 from mcp_router import RouterSmokeSession, check_router_discovery
 
 READ_TOOLS = {
@@ -29,13 +29,6 @@ READ_TOOLS = {
     "inspect_migration",
     "inspect_nx_migration_plan",
 }
-CHANGE_TOOLS = {
-    "apply_folder_colors",
-    "apply_deprecated_tokens",
-    "apply_import_fixes",
-    "run_migration",
-    "run_nx_migration_plan",
-}
 
 
 def require(condition, message):
@@ -47,6 +40,8 @@ def check_discovery(tools, read_only):
     expected = {"taiga_ui_" + name for name in READ_TOOLS | (set() if read_only else CHANGE_TOOLS)}
     actual = {name for name in tools if name.startswith("taiga_ui_")}
     require(expected == actual, f"Discovery mismatch: missing {sorted(expected - actual)}, extra {sorted(actual - expected)}")
+    for name in mislabeled_mutations(tools):
+        raise ValueError(f"{name}: mutation marked read-only")
     for name in expected:
         require(isinstance(tools[name].get("inputSchema"), dict), f"{name}: missing input schema")
 

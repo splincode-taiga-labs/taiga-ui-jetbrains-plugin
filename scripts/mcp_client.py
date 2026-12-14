@@ -7,6 +7,22 @@ from contextlib import closing, contextmanager
 from urllib.parse import urljoin, urlsplit
 
 
+CHANGE_TOOLS = {
+    "apply_folder_colors",
+    "apply_deprecated_tokens",
+    "apply_import_fixes",
+    "run_migration",
+    "run_nx_migration_plan",
+}
+
+
+def mislabeled_mutations(tools):
+    for name in sorted(CHANGE_TOOLS):
+        annotations = tools.get("taiga_ui_" + name, {}).get("annotations")
+        if isinstance(annotations, dict) and annotations.get("readOnlyHint") is True:
+            yield name
+
+
 def sse_events(response):
     event = "message"
     data = []
