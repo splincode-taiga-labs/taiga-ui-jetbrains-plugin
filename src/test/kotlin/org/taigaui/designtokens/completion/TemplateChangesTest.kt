@@ -56,6 +56,17 @@ class TemplateChangesTest : BasePlatformTestCase() {
                 TemplateChange(file.virtualFile, document, document.modificationStamp, preview)
             }
         val revision = VirtualFileManager.getInstance().modificationCount
+        val preview = FolderColorPreview("second.html", plan.last().file.fileType, "before", "conflicting")
+        val conflict = plan.last().copy(preview = preview)
+        assertFalse(applyChanges(project, revision, plan + conflict))
+        assertTrue(plan.all { it.document.text == "before" })
+
+        val mismatched = plan.last().copy(file = plan.first().file)
+        assertFalse(applyChanges(project, revision, listOf(plan.first(), mismatched)))
+        assertTrue(plan.all { it.document.text == "before" })
+
+        assertFalse(applyChanges(project, revision - 1, plan))
+        assertTrue(plan.all { it.document.text == "before" })
         val stale = plan.last().copy(stamp = -1)
         assertFalse(applyChanges(project, revision, listOf(plan.first(), stale)))
         assertTrue(plan.all { it.document.text == "before" })

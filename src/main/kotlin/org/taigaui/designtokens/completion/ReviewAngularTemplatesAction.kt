@@ -154,9 +154,11 @@ internal fun applyChanges(
         .compute<Boolean, RuntimeException> {
             val current =
                 revision == VirtualFileManager.getInstance().modificationCount &&
+                    plan.distinctBy { it.document }.size == plan.size &&
                     plan.all {
                         it.file.isValid &&
                             it.file.isWritable &&
+                            FileDocumentManager.getInstance().getFile(it.document) == it.file &&
                             it.document.isWritable &&
                             it.stamp == it.document.modificationStamp &&
                             it.document.text == it.preview.original
