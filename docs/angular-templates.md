@@ -22,7 +22,7 @@ Paths are relative to the selected directory. Ranges are half-open UTF-16 offset
 
 Review the preview before applying. The diagnostic range marks the problematic directive. Use `edit.offset` for the insertion, which can be on a different element. For example, the `tuiInputChip` diagnostic can propose adding `multi` to its enclosing `<tui-textfield>` when the installed declarations expose both textfield variants and the chip directive. The owner must be bare and contain just the supported input. Custom directives, additional controls and native selects do not receive this edit.
 
-The IDE verifies the original content and applies approved file changes together. One Undo restores the batch. CLI and MCP only report the proposed edits. An incomplete scan suppresses all proposals.
+The IDE verifies the original content and applies approved file changes together. Cancel leaves the batch unchanged. If any target document contains a guarded range, the entire batch is rejected before the first write. One Undo restores the batch. CLI and MCP only report the proposed edits. An incomplete scan suppresses all proposals.
 
 ## Optional browser evidence
 

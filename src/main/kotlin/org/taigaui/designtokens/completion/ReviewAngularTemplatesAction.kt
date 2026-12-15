@@ -78,11 +78,21 @@ private class TemplateReview(
     override fun onSuccess() {
         if (owner.isDisposed) return
         Messages.showInfoMessage(owner, summary, TITLE)
-        if (plan.isEmpty() || owner.isDisposed) return
-        val confirmed = FolderColorPreviewDialog(owner, plan.map { it.preview }, TITLE).showAndGet()
-        if (confirmed && !owner.isDisposed && !applyChanges(owner, revision, plan)) {
-            Messages.showWarningDialog(owner, "Files changed. Review the saved application again.", TITLE)
+        previewTemplateChanges(owner, revision, plan) { previews ->
+            FolderColorPreviewDialog(owner, previews, TITLE).showAndGet()
         }
+    }
+}
+
+internal fun previewTemplateChanges(
+    owner: Project,
+    revision: Long,
+    plan: List<TemplateChange>,
+    confirm: (List<FolderColorPreview>) -> Boolean,
+) {
+    if (plan.isEmpty() || owner.isDisposed || !confirm(plan.map { it.preview })) return
+    if (!owner.isDisposed && !applyChanges(owner, revision, plan)) {
+        Messages.showWarningDialog(owner, "Files changed or protected. Review the saved application again.", TITLE)
     }
 }
 
@@ -160,6 +170,7 @@ internal fun applyChanges(
                             it.file.isWritable &&
                             FileDocumentManager.getInstance().getFile(it.document) == it.file &&
                             it.document.isWritable &&
+                            it.document.getRangeGuard(0, it.document.textLength) == null &&
                             it.stamp == it.document.modificationStamp &&
                             it.document.text == it.preview.original
                     }

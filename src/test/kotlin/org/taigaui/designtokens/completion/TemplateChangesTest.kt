@@ -47,14 +47,33 @@ class TemplateChangesTest : BasePlatformTestCase() {
         }
     }
 
+    fun testCancelledPreviewAndGuardedSecondDocumentLeaveBothFilesUnchanged() {
+        val plan = templatePlan()
+        val revision = VirtualFileManager.getInstance().modificationCount
+        var shown = false
+        previewTemplateChanges(project, revision, plan) { previews ->
+            assertEquals(plan.map { it.preview }, previews)
+            shown = true
+            false
+        }
+        assertTrue(shown)
+        assertTrue(plan.all { it.document.text == "before" })
+
+        val document = plan.last().document
+        val guard = document.createGuardedBlock(1, 3)
+        try {
+            assertFalse(applyChanges(project, revision, plan))
+            assertTrue(plan.all { it.document.text == "before" })
+        } finally {
+            document.removeGuardedBlock(guard)
+        }
+
+        previewTemplateChanges(project, revision, plan) { true }
+        assertTrue(plan.all { it.document.text == "after" })
+    }
+
     fun testStaleBatchIsRejectedAndFreshBatchHasOneUndo() {
-        val plan =
-            listOf("first.html", "second.html").map { name ->
-                val file = myFixture.addFileToProject(name, "before")
-                val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file.virtualFile))
-                val preview = FolderColorPreview(name, file.fileType, "before", "after")
-                TemplateChange(file.virtualFile, document, document.modificationStamp, preview)
-            }
+        val plan = templatePlan()
         val revision = VirtualFileManager.getInstance().modificationCount
         val preview = FolderColorPreview("second.html", plan.last().file.fileType, "before", "conflicting")
         val conflict = plan.last().copy(preview = preview)
@@ -85,4 +104,12 @@ class TemplateChangesTest : BasePlatformTestCase() {
             TestDialogManager.setTestDialog(previous)
         }
     }
+
+    private fun templatePlan(): List<TemplateChange> =
+        listOf("first.html", "second.html").map { name ->
+            val file = myFixture.addFileToProject(name, "before")
+            val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file.virtualFile))
+            val preview = FolderColorPreview(name, file.fileType, "before", "after")
+            TemplateChange(file.virtualFile, document, document.modificationStamp, preview)
+        }
 }
