@@ -163,6 +163,7 @@ Object.assign(window, { mount, mountPerson });
 
 async function mountControls() {
     TestBed.resetTestingModule();
+    const dropdown = 'TuiInput' in core ? '*tuiDropdown' : '*tuiTextfieldDropdown new';
     const host = Component({
         imports: [
             TuiRoot,
@@ -170,24 +171,25 @@ async function mountControls() {
             TuiTable,
             TuiTree,
             TuiTextfield,
+            ...('TuiInput' in core ? [core.TuiInput] : []),
             TuiComboBox,
             TuiInputChip,
             TuiDataListWrapper,
             ReactiveFormsModule,
         ],
         template: `<tui-root>
-            <tui-textfield><input tuiTextfield aria-label="Name" [formControl]="name"/></tui-textfield>
+            <tui-textfield><input ${'TuiInput' in core ? 'tuiInput' : 'tuiTextfield'} aria-label="Name" [formControl]="name"/></tui-textfield>
             <tui-textfield><input tuiComboBox aria-label="City" [formControl]="city"/>
-                <tui-data-list-wrapper *tuiTextfieldDropdown new [items]="items"/>
+                <tui-data-list-wrapper ${dropdown} [items]="items"/>
             </tui-textfield>
-            <tui-textfield multi><input tuiInputChip aria-label="People" [formControl]="people"/><tui-data-list-wrapper *tuiTextfieldDropdown new [items]="items" /></tui-textfield>
+            <tui-textfield multi><input tuiInputChip aria-label="People" [formControl]="people"/><tui-data-list-wrapper ${dropdown} [items]="items" /></tui-textfield>
             <button type="button" (click)="open.set(true)">Open settings</button>
             <ng-template [tuiDialog]="open()" (tuiDialogChange)="open.set($event)">
                 <button type="button" (click)="open.set(false)">Done</button>
             </ng-template>
             <table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd>Ada</td></tr></tbody></table>
             <tui-tree [tuiTreeController]="false" [map]="map" value="Parent" [childrenHandler]="children"/>
-            <output>{{city.value}}</output>
+            <output id="city">{{city.value}}</output><output id="people">{{people.value}}</output>
         </tui-root>`,
     })(
         class Controls {
@@ -200,7 +202,7 @@ async function mountControls() {
             readonly open = signal(false);
         },
     );
-    TestBed.configureTestingModule({ providers: [provideNoopAnimations(), provideEventPlugins()] });
+    TestBed.configureTestingModule({ providers: [provideNoopAnimations(), 'provideTaiga' in core ? core.provideTaiga() : provideEventPlugins()] });
     const fixture = TestBed.createComponent(host);
     fixture.detectChanges();
     await fixture.whenStable();

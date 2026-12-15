@@ -251,13 +251,13 @@ test('generated Select compiles against the installed exports', (t) => {
 test('installed control families compile with valid inputs and reject missing bindings', (t) => {
     const sample = (bad) => `
         import {Component} from '@angular/core';
-        import {TuiDialog,TuiTextfield} from '@taiga-ui/core';
+        import {TuiDialog,TuiTextfield${v5 ? ',TuiInput' : ''}} from '@taiga-ui/core';
         import {TuiComboBox,TuiMultiSelect,TuiTree} from '@taiga-ui/kit';
         import {TuiTable} from '@taiga-ui/addon-table';
         @Component({
-            imports:[TuiDialog,TuiTextfield,TuiComboBox,TuiMultiSelect,TuiTree,TuiTable],
+            imports:[TuiDialog,TuiTextfield,TuiComboBox,TuiMultiSelect,TuiTree,TuiTable${v5 ? ',TuiInput' : ''}],
             template:\`
-                <tui-textfield><input tuiTextfield ${bad ? '[badName]="true"' : ''}/></tui-textfield>
+                <tui-textfield><input ${v5 ? 'tuiInput' : 'tuiTextfield'} ${bad ? '[badName]="true"' : ''}/></tui-textfield>
                 <tui-textfield><input tuiComboBox ${bad ? '[badCity]="true"' : ''}/></tui-textfield>
                 <tui-textfield multi><select tuiMultiSelect ${bad ? '[badList]="[]"' : '[items]="[]"'}></select></tui-textfield>
                 ${bad ? '<button [tuiDialog]="true">Settings</button>' : '<ng-template [tuiDialog]="true">Settings</ng-template>'}
