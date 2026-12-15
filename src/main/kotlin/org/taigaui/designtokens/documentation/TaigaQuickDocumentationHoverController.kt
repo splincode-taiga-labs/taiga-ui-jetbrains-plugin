@@ -536,10 +536,7 @@ internal class TaigaQuickDocumentationHoverController(
                 hidePopup(restoreNativeHover = false)
                 showView(request, expanded, requestFocus = true)
             },
-            applyValue =
-                codeActions.binding?.let { editor ->
-                    { value: String -> codeActions.applyBinding(request, editor, value) }
-                },
+            applyValue = codeActions.bindingAction(request),
             currentValue = codeActions.binding?.currentValue,
             chooseIcon = { reference -> chooseIcon(request, reference) },
             openMember = { member ->

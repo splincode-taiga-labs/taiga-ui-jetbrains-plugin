@@ -39,6 +39,27 @@ class TaigaQuickDocumentationControllerTest : TaigaQuickDocumentationControllerT
         assertReleased(controller, "Closed binding and template editors", probes)
     }
 
+    fun testClosedCardActionsCannotEditReopenedCard() {
+        val text = "<button tuiButton size=\"m\">Save</button>"
+        open(text, "size")
+        val closed = actions()
+        val applyValue = requireNotNull(closed.applyValue)
+        val applyTemplate = requireNotNull(closed.applyTemplateEdit)
+        val edit = TaigaDocumentationTemplateEdit(TaigaTemplateEditKind.ADD_REQUIRED, "size")
+        button("Close").doClick()
+        assertNull(panelOrNull())
+        assertEquals(STALE_DOCUMENTATION_MESSAGE, applyValue("l"))
+        assertEquals(STALE_DOCUMENTATION_MESSAGE, applyTemplate(edit))
+
+        controller.showFromCaret(myFixture.editor)
+        await("reopened card") { panelOrNull() != null }
+        assertNotNull(actions().applyValue)
+        assertNotNull(actions().applyTemplateEdit)
+        assertEquals(STALE_DOCUMENTATION_MESSAGE, applyValue("l"))
+        assertEquals(STALE_DOCUMENTATION_MESSAGE, applyTemplate(edit))
+        assertEquals(text, myFixture.editor.document.text)
+    }
+
     private fun closeCardWithEditors(): List<WeakReference<*>> {
         open("<button tuiButton size=\"m\">Save</button>", "size")
         val actions = documentationField<TaigaDocumentationCodeActions>(controller, "codeActions")
