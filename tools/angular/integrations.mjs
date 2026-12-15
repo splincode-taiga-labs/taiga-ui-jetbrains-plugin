@@ -133,7 +133,10 @@ async function boundedRead(tool, signal) {
 export async function verifyApplication(app, { report, compiler = 'skipped', selection, bridge, signal }) {
     if (
         report?.schemaVersion !== 1 ||
+        typeof report.partial !== 'boolean' ||
         !Array.isArray(report.findings) ||
+        (report.status !== undefined &&
+            report.status !== (report.partial ? 'incomplete' : report.findings.length ? 'findings' : 'clean')) ||
         !['passed', 'failed', 'skipped'].includes(compiler)
     ) {
         throw Error('Expected a template report and compiler outcome');

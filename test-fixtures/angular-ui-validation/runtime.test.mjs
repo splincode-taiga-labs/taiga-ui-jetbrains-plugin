@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cpSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { before, after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -221,9 +223,25 @@ test('installed Playwright helper distinguishes a broken Select from a working o
     const { verifyApplication } = await import('../../tools/angular/integrations.mjs');
     const { scan } = await import('../../tools/angular/scan.mjs');
     const { tuiWebMcpReadTool } = await import('@taiga-ui-labs/webmcp');
-    const app = mkdtempSync(fileURLToPath(new URL('./agent-example-', import.meta.url)));
-    t.after(() => rmSync(app, { recursive: true, force: true }));
-    for (const good of [true, false]) {
+    const root = mkdtempSync(join(tmpdir(), 'taiga-agent-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    writeFileSync(join(root, 'nx.json'), '{}');
+    const install = (dir, name) =>
+        cpSync(new URL('./node_modules/' + name, import.meta.url), join(dir, 'node_modules', name), { recursive: true });
+    for (const name of ['@taiga-ui', '@angular/core', '@playwright/test', 'playwright', 'playwright-core']) {
+        install(root, name);
+    }
+    for (const [scenario, pw, web, good] of [
+        ['neither', false, false, true],
+        ['playwright', true, false, true],
+        ['webmcp', false, true, true],
+        ['both', true, true, true],
+        ['broken', true, true, false],
+    ]) {
+        const app = join(root, scenario);
+        mkdirSync(app);
+        if (pw) install(app, '@taiga-ui-labs/playwright');
+        if (web) install(app, '@taiga-ui-labs/webmcp');
         const source = `import {Component} from '@angular/core';
             import {TuiRoot,TuiDataList,TuiTextfield} from '@taiga-ui/core';
             import {TuiSelect} from '@taiga-ui/kit';
@@ -233,6 +251,8 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         writeFileSync(path, source);
         const report = scan(app);
         assert.equal(report.status, good ? 'clean' : 'findings', JSON.stringify(report.skipped));
+        await assert.rejects(verifyApplication(app, { report: { ...report, partial: undefined } }), /template report/);
+        await assert.rejects(verifyApplication(app, { report: { ...report, status: 'incomplete' } }), /template report/);
         const page = await fixture(t);
         page.setDefaultTimeout(5000);
         await page.evaluate((value) => window.mount('option', value).then(() => null), good);
@@ -266,9 +286,12 @@ test('installed Playwright helper distinguishes a broken Select from a working o
                 },
             },
         });
-        assert.equal(result.playwright.status, good ? 'passed' : 'failed');
+        assert.equal(result.templates.status, good ? 'passed' : 'failed');
+        assert.equal(result.playwright.status, pw ? (good ? 'passed' : 'failed') : 'skipped');
         assert.equal(result.compiler, 'skipped');
-        assert.deepEqual(result.webmcp, { status: 'passed', data: { selected: good } });
+        assert.deepEqual(result.webmcp, web ? { status: 'passed', data: { selected: pw && good } } : { status: 'skipped' });
+        assert.equal(await selected(), pw && good);
+        assert.equal(scan(app).status, report.status);
         assert.equal(readFileSync(path, 'utf8'), source);
     }
 });
