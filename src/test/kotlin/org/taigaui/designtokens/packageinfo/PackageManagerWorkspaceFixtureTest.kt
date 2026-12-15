@@ -7,10 +7,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.taigaui.designtokens.index.DesignTokensPackageScanner
-import java.io.IOException
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 
 class PackageManagerWorkspaceFixtureTest {
     @get:Rule
@@ -126,8 +125,9 @@ class PackageManagerWorkspaceFixtureTest {
             Files.createSymbolicLink(link, relativeTarget)
         } catch (_: UnsupportedOperationException) {
             assumeTrue("Symbolic links are required to model the pnpm layout.", false)
-        } catch (_: IOException) {
-            assumeTrue("Symbolic links are required to model the pnpm layout.", false)
+        } catch (error: AccessDeniedException) {
+            if (!System.getProperty("os.name").startsWith("Windows")) throw error
+            assumeTrue("Creating a symlink requires Windows symlink privileges.", false)
         }
     }
 
@@ -137,24 +137,17 @@ class PackageManagerWorkspaceFixtureTest {
 
         assertTrue("Missing checked-in fixture: $source", Files.isDirectory(source))
 
-        Files.walk(source).use { paths ->
-            paths.forEach { path ->
-                val relative = source.relativize(path)
-
-                if (relative.toString().isEmpty()) {
-                    return@forEach
-                }
-
-                val destination = target.resolve(relative.toString())
-
-                if (Files.isDirectory(path)) {
-                    Files.createDirectories(destination)
-                } else {
-                    Files.createDirectories(destination.parent)
-                    Files.copy(path, destination, StandardCopyOption.REPLACE_EXISTING)
-                }
+        source
+            .toFile()
+            .walkTopDown()
+            .onEnter { it.name != "node_modules" }
+            .filter { it.isFile }
+            .forEach { file ->
+                val path = file.toPath()
+                val destination = target.resolve(source.relativize(path))
+                Files.createDirectories(destination.parent)
+                Files.copy(path, destination)
             }
-        }
 
         return target
     }
