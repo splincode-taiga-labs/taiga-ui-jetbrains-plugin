@@ -135,8 +135,11 @@ export async function verifyApplication(app, { report, compiler = 'skipped', sel
         report?.schemaVersion !== 1 ||
         typeof report.partial !== 'boolean' ||
         !Array.isArray(report.findings) ||
-        (report.status !== undefined &&
-            report.status !== (report.partial ? 'incomplete' : report.findings.length ? 'findings' : 'clean')) ||
+        !Number.isSafeInteger(report.analyzed) ||
+        report.analyzed < (report.partial ? 0 : 1) ||
+        !Array.isArray(report.skipped) ||
+        report.partial !== Boolean(report.skipped.length) ||
+        report.status !== (report.partial ? 'incomplete' : report.findings.length ? 'findings' : 'clean') ||
         !['passed', 'failed', 'skipped'].includes(compiler)
     ) {
         throw Error('Expected a template report and compiler outcome');

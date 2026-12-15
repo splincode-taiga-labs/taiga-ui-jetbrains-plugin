@@ -49,6 +49,8 @@ Omit selection and bridge by default. An installed `@taiga-ui-labs/playwright` 1
 
 Discovery parses the local function declarations and named exports in both the type definitions and the JavaScript entry point with the bundled TypeScript parser. Re-exported modules and other unrecognized packaging shapes stay disabled. Discovery never imports either helper.
 
+Pass the complete templates JSON to `verifyApplication`. A clean report requires at least one analyzed template and no skipped entries. Truncated or inconsistent coverage metadata is rejected before optional tools run.
+
 Each unavailable or omitted integration is skipped independently. Keep failed, incomplete and skipped outcomes separate. Never infer browser success from static checks. Agent review must stay read-only. After separately authorized edits, run the same commands and the project's compiler and authorized tests again.
 
 ## Reproduce
