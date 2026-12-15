@@ -73,6 +73,30 @@ class CliAcceptanceTest {
     }
 
     @Test
+    fun `canonical core selects the documentation major despite npm aliases`() {
+        for ((canonical, aliased) in listOf("4.69.0" to "5.37.0", "5.37.0" to "4.69.0")) {
+            val app = app("alias-$canonical", canonical)
+            write(
+                app.resolve("package.json"),
+                """{"dependencies":{"@taiga-ui/core":"$canonical","@taiga-ui/core-previous":"npm:@taiga-ui/core@$aliased"}}""",
+            )
+            write(
+                app.resolve("node_modules/@taiga-ui/core-previous/package.json"),
+                """{"name":"@taiga-ui/core","version":"$aliased"}""",
+            )
+
+            val api = call("api", "components/button", "--project", app.toString())
+
+            assertEquals(0, api.code)
+            assertEquals(canonical, api.data.string("installedVersion"))
+            assertEquals(
+                canonical.substringBefore('.'),
+                api.data.getValue("documentation").jsonObject.string("major"),
+            )
+        }
+    }
+
+    @Test
     fun `offline catalog reads and blocked refresh dispatch no network requests`() {
         val app = app("modern", "5.34.1")
         packageVersion(app, "proprietary", "5.34.1")

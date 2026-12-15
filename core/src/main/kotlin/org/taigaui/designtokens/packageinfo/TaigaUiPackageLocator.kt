@@ -86,7 +86,8 @@ internal class TaigaUiPackageLocator(
     private fun readPhysicalPackage(packageRoot: Path): LocatedTaigaUiPackage? {
         val metadata = packageJsonReader.readMetadata(packageRoot.resolve(PACKAGE_JSON)) ?: return null
 
-        if (!metadata.name.startsWith(TAIGA_UI_PACKAGE_PREFIX)) {
+        // npm aliases retain the original manifest name, not the installed specifier.
+        if (metadata.name != TAIGA_UI_PACKAGE_PREFIX + packageRoot.fileName) {
             return null
         }
 
