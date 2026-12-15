@@ -268,7 +268,7 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
     assert.equal((await readControl(web, null)).status, 'skipped');
     for (const app of apps) {
         const result = await verifyApplication(app, {
-            report: { schemaVersion: 1, findings: [], partial: true },
+            report: scan(app),
             compiler: 'failed',
         });
         assert.equal(result.templates.status, 'incomplete');
@@ -394,7 +394,7 @@ test('workspace boundaries and sibling packages never authorize fixes', (t) => {
     assert.deepEqual(result.findings, []);
 });
 
-test('multi edits target the bare chip owner and preserve the diagnostic range', (t) => {
+test('multi edits target the bare chip owner and preserve the diagnostic range', async (t) => {
     const dir = directory(t, root);
     const chip = '<input tuiInputChip [formControl]="people"/>';
     const html = '<tui-textfield>' + chip + '</tui-textfield>';
@@ -407,6 +407,9 @@ test('multi edits target the bare chip owner and preserve the diagnostic range',
     const report = scan(dir);
     assert.deepEqual(report.skipped, []);
     assert.equal(report.findings.length, 3);
+    const before = await verifyApplication(dir, { report });
+    assert.equal(before.templates.status, 'failed');
+    assert.equal(readFileSync(external, 'utf8'), html);
     for (const f of report.findings.reverse()) {
         const file = join(dir, f.file);
         const text = readFileSync(file, 'utf8');
@@ -417,7 +420,14 @@ test('multi edits target the bare chip owner and preserve the diagnostic range',
         assert.equal(text.slice(offset - 14, offset + 1), '<tui-textfield>');
         write(file, text.slice(0, offset) + insert + text.slice(offset));
     }
-    assert.equal(scan(dir).status, 'clean');
+    const corrected = scan(dir);
+    assert.equal(corrected.status, 'clean');
+    const after = await verifyApplication(dir, { report: corrected });
+    assert.equal(after.templates.status, 'passed');
+    assert.equal(after.compiler, 'skipped');
+    for (const invalid of [{ analyzed: 0 }, { analyzed: -1 }, { skipped: [{}] }, { status: undefined }]) {
+        await assert.rejects(verifyApplication(dir, { report: { ...corrected, ...invalid } }), /template report/);
+    }
     write(
         external,
         [
