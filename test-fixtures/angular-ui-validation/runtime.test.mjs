@@ -296,6 +296,16 @@ test('installed Playwright helper distinguishes a broken Select from a working o
     }
 });
 
+async function selectFirstOption(page, field) {
+    await field.focus();
+    await field.press('ArrowDown');
+    await page.locator('tui-data-list').waitFor();
+    await page.waitForFunction(() => document.querySelector('tui-dropdown')?.getAnimations().length === 0);
+    await page.keyboard.press('ArrowDown');
+    await page.locator('tui-data-list [role="option"]:focus').waitFor();
+    await page.keyboard.press('Enter');
+}
+
 test('named fields and keyboard selection update ComboBox and MultiSelect models', async (t) => {
     const page = await fixture(t);
     page.setDefaultTimeout(3500);
@@ -303,11 +313,7 @@ test('named fields and keyboard selection update ComboBox and MultiSelect models
     for (const label of ['Name', 'City', 'People'])
         assert.equal(await page.getByLabel(label, { exact: true }).count(), 1);
     const city = page.getByLabel('City');
-    await city.focus();
-    await city.press('ArrowDown');
-    await page.locator('tui-data-list').waitFor();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
+    await selectFirstOption(page, city);
     await page
         .locator('#city')
         .getByText(/Paris|Rome/)
@@ -315,11 +321,7 @@ test('named fields and keyboard selection update ComboBox and MultiSelect models
     await page.locator('tui-data-list').waitFor({ state: 'detached' });
     const people = page.getByLabel('People', { exact: true });
     assert.match(await people.ariaSnapshot(), /(textbox|combobox) "People"/);
-    await people.focus();
-    await people.press('ArrowDown');
-    await page.locator('tui-data-list').waitFor();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
+    await selectFirstOption(page, people);
     await page.locator('#people').getByText(/Paris|Rome/).waitFor();
     await page.keyboard.press('Escape');
 });
