@@ -169,6 +169,51 @@ test('missing export and version replacement invalidate evidence on the next sca
     manifest('5.36.0');
     assert.equal(lookup()[0].version, '5.36.0');
 });
+test('Playwright cancellation interrupts a pending selection without reading the model', async (t) => {
+    const dir = directory(t, tmpdir());
+    const peer = 'node_modules/@playwright/test';
+    cpSync(join(fixture, peer), join(dir, peer), { recursive: true });
+    const pack = join(dir, 'node_modules/@taiga-ui-labs/playwright');
+    write(
+        join(pack, 'package.json'),
+        JSON.stringify({
+            name: '@taiga-ui-labs/playwright',
+            version: '1.2.0',
+            exports: { '.': { types: './index.d.ts', default: './index.mjs' } },
+        }),
+    );
+    write(
+        join(pack, 'index.d.ts'),
+        'export declare function tuiSelect(): void; export declare function tuiComboBox(): void;',
+    );
+    write(
+        join(pack, 'index.mjs'),
+        'function tuiSelect(host) { return host; } function tuiComboBox() {} export {tuiSelect, tuiComboBox};',
+    );
+    const controller = new AbortController();
+    const started = Promise.withResolvers();
+    const pending = Promise.withResolvers();
+    let closes = 0;
+    let reads = 0;
+    const host = {
+        page: () => ({ close: async () => ++closes }),
+        selectOption: () => {
+            started.resolve();
+            return pending.promise;
+        },
+    };
+    const result = checkSelection(dir, { host, label: 'Ada', selected: () => ++reads, signal: controller.signal });
+    await Promise.race([started.promise, result]);
+    controller.abort();
+    await assert.rejects(Promise.race([result, new Promise((resolve) => setImmediate(resolve))]), {
+        name: 'AbortError',
+    });
+    pending.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(closes, 1);
+    assert.equal(reads, 0);
+});
+
 test('optional helpers follow each consumer, pnpm links, removal and disconnect', async (t) => {
     const dir = directory(t, tmpdir());
     const apps = ['neither', 'playwright', 'webmcp', 'both'].map((n) => join(dir, 'apps', n));
