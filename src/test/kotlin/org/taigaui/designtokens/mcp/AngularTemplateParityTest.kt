@@ -8,10 +8,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.taigaui.designtokens.cli.runCli
+import org.taigaui.designtokens.completion.proposedTemplate
 import org.taigaui.designtokens.core.scanAngularTemplates
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.HexFormat
 
 class AngularTemplateParityTest : TaigaMcpTestCase() {
     fun testIdenticalTemplateRangesAcrossConsumers() {
@@ -33,6 +36,9 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             export declare class TuiMultiSelect {
                 static ɵdir: x.ɵɵDirectiveDeclaration<TuiMultiSelect, "select[tuiMultiSelect]", never, {}>;
             }
+            export declare class TuiInputChipDirective {
+                static ɵdir: x.ɵɵDirectiveDeclaration<TuiInputChipDirective, "input[tuiInputChip]", never, {}>;
+            }
             export declare class TuiTreeComponent {
                 static ɵcmp: i0.ɵɵComponentDeclaration<TuiTreeComponent, "tui-tree", never,
                     {"value":{"alias":"value";"required":true}}>;
@@ -47,6 +53,15 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         Files.writeString(
             core.resolve("index.d.ts"),
             """
+            export declare class TuiTextfieldComponent {
+                static ɵcmp: x.ɵɵComponentDeclaration<TuiTextfieldComponent, "tui-textfield:not([multi])", never, {}>;
+            }
+            export declare class TuiTextfieldMultiComponent {
+                static ɵcmp: x.ɵɵComponentDeclaration<TuiTextfieldMultiComponent, "tui-textfield[multi]", never, {}>;
+            }
+            export declare const TuiTextfield: readonly [
+                typeof TuiTextfieldComponent, typeof TuiTextfieldMultiComponent
+            ];
             export declare class TuiInput {
                 static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput, "input[tuiInput]", never, {}>;
             }
@@ -55,12 +70,13 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         val text =
             """
             import {Component} from '@angular/core';
-            import {TuiInput} from '@taiga-ui/core';
-            import {TuiComboBox, TuiMultiSelect, TuiTreeComponent} from '@taiga-ui/kit';
+            import {TuiInput, TuiTextfield} from '@taiga-ui/core';
+            import {TuiComboBox, TuiMultiSelect, TuiTreeComponent, TuiInputChipDirective} from '@taiga-ui/kit';
             @Component({
-                imports: [TuiTreeComponent, TuiInput, TuiComboBox, TuiMultiSelect],
+                imports: [TuiTreeComponent, TuiInput, TuiComboBox, TuiMultiSelect, TuiTextfield, TuiInputChipDirective],
                 template: `@if (show) {<tui-tree/>}
-                    <section><input tuiInput/><input tuiComboBox/><select tuiMultiSelect></select></section>`
+                    <section><input tuiInput/><input tuiComboBox/><select tuiMultiSelect></select></section>
+                    <tui-textfield><input tuiInputChip/></tui-textfield>`
             })
             class Example {}
             """.trimIndent()
@@ -74,6 +90,7 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
                 "TaigaInputTextfield" to "tuiInput",
                 "TaigaComboBoxTextfield" to "tuiComboBox",
                 "TaigaMultiSelectTextfield" to "tuiMultiSelect",
+                "TaigaMultiSelectMulti" to "tuiInputChip",
             )
         val findings = expected.getValue("findings").jsonArray.map { it.jsonObject }
         assertEquals(ranges.size, findings.size)
@@ -83,6 +100,11 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             assertEquals(start.toString(), finding["start"].toString())
             assertEquals((start + token.length).toString(), finding["end"].toString())
         }
+        val edits = findings.filter { "edit" in it }
+        assertEquals(1, edits.size)
+        val hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()))
+        assertEquals(text.replace("<tui-textfield>", "<tui-textfield multi>"), proposedTemplate(text, hash, edits))
+
         val output = ByteArrayOutputStream()
         val args = listOf("--offline", "--project", app.toString(), "templates", "--json")
         assertEquals(1, runCli(args, PrintStream(output), System.err))
