@@ -135,7 +135,12 @@ test('type-only re-exports cannot supply runtime directives or authorize edits',
         scan(dir).findings.map((f) => f.id),
         ['TaigaInputTextfield'],
     );
-    for (const spec of ['type {TuiInput}', '{type TuiInput}']) {
+    write(index, "export * from './field';");
+    assert.deepEqual(
+        scan(dir).findings.map((f) => f.id),
+        ['TaigaInputTextfield'],
+    );
+    for (const spec of ['type {TuiInput}', '{type TuiInput}', 'type *']) {
         write(index, 'export ' + spec + " from './field';");
         const result = scan(dir);
         assert.equal(result.status, 'incomplete');
