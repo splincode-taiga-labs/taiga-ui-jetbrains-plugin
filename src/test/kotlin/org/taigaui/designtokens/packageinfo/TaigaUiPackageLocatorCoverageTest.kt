@@ -63,36 +63,8 @@ class TaigaUiPackageLocatorCoverageTest {
 
         try {
             for ((canonical, aliased) in listOf("4.69.0" to "5.37.0", "5.37.0" to "4.69.0")) {
-                for (aliasFirst in listOf(true, false)) {
-                    val app = workspace.resolve("$canonical-$aliasFirst")
-                    val scope = app.resolve("node_modules/@taiga-ui")
-                    val core = scope.resolve("core")
-                    val alias = scope.resolve("core-previous")
-                    val source = app.resolve("src/app.ts")
-                    val packages = listOf(core to canonical, alias to aliased)
-
-                    for ((path, version) in if (aliasFirst) packages.reversed() else packages) {
-                        write(
-                            path.resolve("package.json"),
-                            """{"name":"@taiga-ui/core","version":"$version"}""",
-                        )
-                    }
-
-                    write(source, "export const value = 1;")
-
-                    val locator = TaigaUiPackageLocator()
-                    val located = requireNotNull(locator.locate(source))
-
-                    assertEquals(setOf("@taiga-ui/core"), located.packages.keys)
-                    assertEquals(core, located.packages.getValue("@taiga-ui/core").root)
-                    assertEquals("@taiga-ui/core@$canonical", located.contentVersion)
-
-                    core.toFile().deleteRecursively()
-
-                    val withoutCanonical = requireNotNull(locator.locate(source))
-                    assertTrue(withoutCanonical.packages.isEmpty())
-                    assertEquals("", withoutCanonical.contentVersion)
-                }
+                assertCanonicalPackage(workspace.resolve("$canonical-first"), canonical, aliased, aliasFirst = false)
+                assertCanonicalPackage(workspace.resolve("$canonical-last"), canonical, aliased, aliasFirst = true)
             }
         } finally {
             workspace.toFile().deleteRecursively()
@@ -251,6 +223,41 @@ class TaigaUiPackageLocatorCoverageTest {
         } finally {
             workspace.toFile().deleteRecursively()
         }
+    }
+
+    private fun assertCanonicalPackage(
+        app: Path,
+        canonical: String,
+        aliased: String,
+        aliasFirst: Boolean,
+    ) {
+        val scope = app.resolve("node_modules/@taiga-ui")
+        val core = scope.resolve("core")
+        val alias = scope.resolve("core-previous")
+        val source = app.resolve("src/app.ts")
+        val packages = listOf(core to canonical, alias to aliased)
+
+        for ((path, version) in if (aliasFirst) packages.reversed() else packages) {
+            write(
+                path.resolve("package.json"),
+                """{"name":"@taiga-ui/core","version":"$version"}""",
+            )
+        }
+
+        write(source, "export const value = 1;")
+
+        val locator = TaigaUiPackageLocator()
+        val located = requireNotNull(locator.locate(source))
+
+        assertEquals(setOf("@taiga-ui/core"), located.packages.keys)
+        assertEquals(core, located.packages.getValue("@taiga-ui/core").root)
+        assertEquals("@taiga-ui/core@$canonical", located.contentVersion)
+
+        core.toFile().deleteRecursively()
+
+        val withoutCanonical = requireNotNull(locator.locate(source))
+        assertTrue(withoutCanonical.packages.isEmpty())
+        assertEquals("", withoutCanonical.contentVersion)
     }
 
     private fun writePnp(

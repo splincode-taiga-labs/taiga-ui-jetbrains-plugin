@@ -91,7 +91,10 @@ class CliAcceptanceTest {
             assertEquals(canonical, api.data.string("installedVersion"))
             assertEquals(
                 canonical.substringBefore('.'),
-                api.data.getValue("documentation").jsonObject.string("major"),
+                api.data
+                    .getValue("documentation")
+                    .jsonObject
+                    .string("major"),
             )
         }
     }
