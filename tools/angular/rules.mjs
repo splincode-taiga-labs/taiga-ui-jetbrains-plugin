@@ -1,4 +1,4 @@
-import { parseTemplate, TmplAstElement, TmplAstTemplate } from '@angular/compiler';
+import { BindingType, parseTemplate, TmplAstElement, TmplAstTemplate } from '@angular/compiler';
 
 const attributes = (n) => [...n.attributes, ...n.inputs];
 const has = (n, key) => attributes(n).some((a) => a.name === key);
@@ -52,6 +52,33 @@ export function inspect(text, inline, scope, report, skip) {
         if (Boolean(legacy) === Boolean(modern) || marker.name !== (legacy ? 'tuiTextfieldDropdown' : 'tuiDropdown'))
             return;
         const wrapper = lookup('TuiDataListWrapperComponent');
+        const boundNew = list.inputs.find((a) => a.name === 'new' && a.type === BindingType.Attribute);
+        if (
+            kind === 'Select' &&
+            legacy &&
+            list.name === 'tui-data-list-wrapper' &&
+            boundNew &&
+            !list.attributes.some((a) => a.name === 'new')
+        ) {
+            if (
+                wrapper?.selector !== 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]' ||
+                !wrapper.inputs.some((i) => i.alias === 'items') ||
+                attributes(list).length !== 2 ||
+                !list.inputs.some((i) => i.name === 'items') ||
+                list.outputs.length ||
+                list.references.length
+            ) {
+                skip('dynamic_select_new');
+                return;
+            }
+            report(
+                'TaigaSelectMissingNew',
+                boundNew.sourceSpan,
+                'Select requires a static new marker; an attribute binding cannot activate the option mode.',
+                wrapper,
+            );
+            return;
+        }
         if (
             kind === 'Select' &&
             legacy &&
