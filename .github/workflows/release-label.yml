@@ -11,21 +11,6 @@ on:
             head:
                 type: string
                 required: true
-    workflow_dispatch:
-        inputs:
-            previous_tag:
-                description: Previous release tag
-                type: string
-                required: true
-            repair_tag:
-                description: Existing release tag to categorize
-                type: string
-                required: true
-            rewrite_notes:
-                description: Replace the existing release body with generated notes
-                type: boolean
-                default: false
-
 permissions: {}
 
 jobs:
@@ -38,9 +23,8 @@ jobs:
         timeout-minutes: 10
         env:
             GH_TOKEN: ${{ github.token }}
-            BASE: ${{ inputs.base || inputs.previous_tag || github.event.before }}
-            HEAD: ${{ inputs.head || inputs.repair_tag || github.sha }}
-            REPAIR_TAG: ${{ inputs.repair_tag }}
+            BASE: ${{ inputs.base || github.event.before }}
+            HEAD: ${{ inputs.head || github.sha }}
         steps:
             # Metadata only: never check out or execute pull request code.
             - name: Categorize merged pull requests by title
@@ -53,10 +37,6 @@ jobs:
                     fi
                     ref_pattern='^([0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?)$'
                     [[ "$BASE" =~ $ref_pattern && "$HEAD" =~ $ref_pattern ]]
-                    if [[ -n "$REPAIR_TAG" ]]; then
-                        [[ "$GITHUB_REF" == refs/heads/main ]]
-                        gh release view "$REPAIR_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
-                    fi
 
                     compare="repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD"
                     status="$(gh api "$compare" --jq .status)"
@@ -97,25 +77,3 @@ jobs:
                         done <<< "$prs"
                     done <<< "$shas"
 
-    repair-notes:
-        if: inputs.repair_tag != '' && inputs.rewrite_notes == true
-        needs: label
-        permissions:
-            contents: write
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        env:
-            GH_TOKEN: ${{ github.token }}
-            RELEASE_TAG: ${{ inputs.repair_tag }}
-            PREVIOUS_TAG: ${{ inputs.previous_tag }}
-        steps:
-            - name: Regenerate existing GitHub Release notes
-                shell: bash
-                run: |
-                    set -euo pipefail
-                    [[ "$GITHUB_REF" == refs/heads/main ]]
-                    gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-                        -f "tag_name=$RELEASE_TAG" -f "previous_tag_name=$PREVIOUS_TAG" \
-                        -f configuration_file_path=.github/release.yml --jq .body > release-notes.md
-                    test -s release-notes.md
-                    gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
