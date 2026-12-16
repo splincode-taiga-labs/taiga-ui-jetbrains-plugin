@@ -81,8 +81,7 @@ test('installed contracts, source offsets, control flow, static failures, cancel
 test('Select distinguishes the static new marker from attribute bindings', { skip: !v4 }, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'select.ts');
-    const source = (marker) =>
-        component('template:' + JSON.stringify(legacy.replace('[items]', marker + ' [items]')));
+    const source = (marker) => component('template:' + JSON.stringify(legacy.replace('[items]', marker + ' [items]')));
     write(file, source('new'));
     assert.equal(scan(dir).status, 'clean');
 
