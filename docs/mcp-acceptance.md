@@ -3,6 +3,7 @@
 Tracks [#165](https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/issues/165).
 Implementation and test availability do not imply a successful connected IDE run.
 Record the plugin commit and exact IDE/client versions with each acceptance run.
+For managed client recovery, follow the [managed agent re-acceptance runbook](managed-agent-acceptance.md).
 
 ## Automated checks
 
