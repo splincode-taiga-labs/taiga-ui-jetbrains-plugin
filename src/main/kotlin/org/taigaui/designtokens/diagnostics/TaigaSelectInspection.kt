@@ -8,6 +8,7 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.XmlElementVisitor
+import com.intellij.psi.xml.XmlAttribute
 import com.intellij.psi.xml.XmlTag
 import org.angular2.codeInsight.Angular2DeclarationsScope
 import org.angular2.codeInsight.attributes.Angular2ApplicableDirectivesProvider
@@ -27,7 +28,7 @@ class TaigaSelectInspection : LocalInspectionTool() {
                 ProgressManager.checkCanceled()
                 val dropdown = tag.getAttribute("*tuiTextfieldDropdown") ?: return
                 val boundNew = tag.getAttribute("[attr.new]")
-                if (!tag.isPlainDropdown(boundNew != null)) return
+                if (!tag.isPlainDropdown(boundNew)) return
                 val contract = tag.verifiedSelect() ?: return
                 if (contract.requiresNew && tag.receiverPackage(KIT, "TuiDataListWrapperComponent") == contract.kit) {
                     holder.registerProblem(
@@ -116,15 +117,9 @@ internal fun XmlTag.selectContract(
 private const val KIT = "@taiga-ui/kit"
 private const val CORE = "@taiga-ui/core"
 
-private fun XmlTag.isPlainDropdown(boundNew: Boolean): Boolean {
-    val expected =
-        if (boundNew) {
-            listOf("*tuiTextfieldDropdown", "[attr.new]", "[items]")
-        } else {
-            listOf("*tuiTextfieldDropdown", "[items]")
-        }
-    return attributes.map { it.name }.sorted() == expected && subTags.isEmpty()
-}
+private fun XmlTag.isPlainDropdown(boundNew: XmlAttribute?): Boolean =
+    attributes.filterNot { it == boundNew }.map { it.bindingName() }.sorted() == listOf("*tuiTextfieldDropdown", "[items]") &&
+        subTags.isEmpty()
 
 private fun XmlTag.hasStaticSelect(): Boolean =
     attributes.any { it.bindingName() == "tuiSelect" && it.value.isNullOrBlank() } &&
