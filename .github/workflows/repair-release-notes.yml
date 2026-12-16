@@ -43,13 +43,13 @@ jobs:
             PREVIOUS_TAG: ${{ inputs.previous_tag }}
         steps:
             - name: Regenerate existing GitHub Release notes
-                shell: bash
-                run: |
-                    set -euo pipefail
-                    [[ "$GITHUB_REF" == refs/heads/main ]]
-                    gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
-                    gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-                        -f "tag_name=$RELEASE_TAG" -f "previous_tag_name=$PREVIOUS_TAG" \
-                        -f configuration_file_path=.github/release.yml --jq .body > release-notes.md
-                    test -s release-notes.md
-                    gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  [[ "$GITHUB_REF" == refs/heads/main ]]
+                  gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+                  gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+                      -f "tag_name=$RELEASE_TAG" -f "previous_tag_name=$PREVIOUS_TAG" \
+                      -f configuration_file_path=.github/release.yml --jq .body > release-notes.md
+                  test -s release-notes.md
+                  gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
