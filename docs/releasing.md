@@ -5,9 +5,9 @@ Release automation is tracked by [#53](https://github.com/splincode-taiga-labs/t
 Publishing is supported through two entry points:
 
 - **Recommended:** publish a GitHub Release with an existing `vX.Y.Z` tag. The `Publish to JetBrains Marketplace` workflow automatically checks out that tag, builds, verifies, signs, and publishes the plugin, then attaches the signed plugin ZIP and the standalone CLI ZIP for tags that contain the CLI.
-- **Legacy/manual:** run **Actions → Release → Run workflow** on `main`. This workflow generates changelog/release notes, commits and tags the release, verifies and publishes the plugin, and creates the GitHub Release with a signed ZIP.
+- **Scheduled or manual:** the **Release** workflow runs daily at 03:57 UTC, or can be started from **Actions → Release → Run workflow** on `main`. It generates release notes, builds, verifies and signs the selected `main` commit, tags that exact commit, publishes the plugin, and creates the GitHub Release with signed plugin and CLI ZIPs. It never pushes a commit directly to protected `main`.
 
-Pull requests and ordinary pushes never publish. GitHub Releases created using the manual workflow's `GITHUB_TOKEN` do not trigger a second publication workflow, per GitHub Actions event rules.
+Pull requests and ordinary pushes never publish. GitHub Releases created using the end-to-end workflow's `GITHUB_TOKEN` do not trigger a second publication workflow, per GitHub Actions event rules.
 
 The automatic publish workflow builds the exact tagged commit, requires that commit to be reachable from `main`, and does not change `main`, tags, or `CHANGELOG.md`.
 
@@ -85,9 +85,9 @@ For a release that was created before automation was enabled (such as `v0.1.4`) 
 
 Only retry after verifying the version was **not already published** to JetBrains Marketplace: publishing the same plugin version twice may be rejected. A manually triggered run must not be used for a new release without a published GitHub Release.
 
-## Manual end-to-end release workflow (legacy)
+## Scheduled and manual end-to-end release workflow
 
-Run **Actions → Release → Run workflow** from the `main` branch.
+The daily schedule selects the next stable patch version only if `main` has changed since the last stable release and the Build workflow succeeded for that exact commit. For a manual release, run **Actions → Release → Run workflow** from `main`.
 
 Provide:
 
@@ -111,25 +111,7 @@ If `main` changes during verification, rerun the manual release workflow so it b
 
 Release notes are generated through GitHub's Release Notes API using the previous reachable tag as the start point.
 
-The workflow inserts them below `## Unreleased` as:
-
-```md
-## 0.1.4 - 2026-09-30
-
-### What's Changed
-
-- ...
-```
-
-GitHub's generated `Full Changelog` footer is omitted from `CHANGELOG.md` but preserved in the GitHub Release notes.
-
-The changelog update is committed as:
-
-```text
-chore(release): 0.1.4
-```
-
-The release tag points to this commit.
+GitHub Release notes retain the generated categories and Full Changelog link. The release tag points to the exact verified commit in `main`; the workflow does not commit a generated `CHANGELOG.md` update to the protected branch. If a repository changelog update is needed, submit it in a normal pull request after publication so the required checks, including Performance gate, remain enforced.
 
 ## Local signed dry-run
 
