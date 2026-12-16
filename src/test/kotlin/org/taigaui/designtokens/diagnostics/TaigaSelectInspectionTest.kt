@@ -44,7 +44,11 @@ class TaigaSelectInspectionTest : BasePlatformTestCase() {
         configure()
         assertEquals(1, findings(BROKEN))
         assertEquals(0, findings(BROKEN.replace("[items]", "new [items]")))
-        assertEquals(0, findings(BROKEN.replace("[items]", "[attr.new]=\"flag\" [items]")))
+        for (expression in listOf("true", "false", "flag ? true : null")) {
+            assertEquals(1, findings(BROKEN.replace("[items]", "[attr.new]=\"$expression\" [items]")))
+        }
+        assertEquals(0, findings(BROKEN.replace("[items]", "new [attr.new]=\"flag\" [items]")))
+        assertEquals(0, findings(BROKEN.replace("[items]", "[attr.new]=\"flag\" custom [items]")))
         assertEquals(0, findings(BROKEN.replace("tuiSelect", "tuiInput")))
         assertEquals(0, findings(BROKEN.replace("tui-textfield", "tui-select")))
         assertEquals(1, findings(BROKEN))
