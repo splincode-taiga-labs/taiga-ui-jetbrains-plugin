@@ -3,51 +3,77 @@ name: Label release changes
 on:
     push:
         branches: [main]
+    workflow_call:
+        inputs:
+            base:
+                type: string
+                required: true
+            head:
+                type: string
+                required: true
 
-permissions:
-    pull-requests: write
+permissions: {}
 
 jobs:
     label:
+        permissions:
+            contents: read
+            pull-requests: read
+            issues: write
         runs-on: ubuntu-latest
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
             GH_TOKEN: ${{ github.token }}
+            BASE: ${{ inputs.base || github.event.before }}
+            HEAD: ${{ inputs.head || github.sha }}
         steps:
             # Metadata only: never check out or execute pull request code.
-            - name: Categorize pull request by its title
+            - name: Categorize merged pull requests by title
               shell: bash
               run: |
                   set -euo pipefail
 
-                  pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
-                      jq -c --arg sha "$GITHUB_SHA" 'first(.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == $sha))')"
-                  if [[ -z "$pr" ]]; then
+                  if [[ -z "$BASE" || -z "$HEAD" || "$BASE" =~ ^0+$ ]]; then
                       exit 0
                   fi
-                  number="$(jq -er '.number' <<< "$pr")"
-                  if jq -e 'any(.labels[]; .name | IN("enhancement", "feature", "bug", "fix", "performance", "perf", "documentation", "docs", "dependencies", "deps"))' <<< "$pr" >/dev/null; then
-                      exit 0
-                  fi
+                  ref_pattern='^([0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?)$'
+                  [[ "$BASE" =~ $ref_pattern && "$HEAD" =~ $ref_pattern ]]
 
-                  title="$(jq -r '.title' <<< "$pr")"
+                  compare="repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD"
+                  status="$(gh api "$compare" --jq .status)"
+                  [[ "$status" == ahead || "$status" == identical ]]
+                  shas="$(gh api --paginate "$compare?per_page=100" --jq '.commits[].sha')"
                   pattern='^([a-z]+)(\(([^)]*)\))?!?:'
-                  if [[ ! "$title" =~ $pattern ]]; then
-                      exit 0
-                  fi
 
-                  case "${BASH_REMATCH[1]}:${BASH_REMATCH[3]}" in
-                      deps:*|*:deps|*:deps-*) label=dependencies; color=0366d6 ;;
-                      feat:*) label=enhancement; color=a2eeef ;;
-                      fix:*) label=bug; color=d73a4a ;;
-                      perf:*) label=performance; color=fbca04 ;;
-                      docs:*) label=documentation; color=0075ca ;;
-                      *) exit 0 ;;
-                  esac
+                  while IFS= read -r sha; do
+                      [[ -n "$sha" ]] || continue
+                      prs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$sha/pulls?per_page=100" |
+                          jq -c --arg sha "$sha" '.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == $sha)')"
+                      while IFS= read -r pr; do
+                          [[ -n "$pr" ]] || continue
+                          if jq -e 'any(.labels[]; .name | IN("enhancement", "feature", "bug", "fix", "performance", "perf", "documentation", "docs", "dependencies", "deps"))' <<< "$pr" >/dev/null; then
+                              continue
+                          fi
+                          number="$(jq -er '.number' <<< "$pr")"
+                          title="$(jq -r '.title' <<< "$pr")"
+                          if [[ ! "$title" =~ $pattern ]]; then
+                              continue
+                          fi
 
-                  if ! gh api "repos/$GITHUB_REPOSITORY/labels/$label" >/dev/null 2>&1; then
-                      # A concurrent PR may have created the same label.
-                      gh label create "$label" --repo "$GITHUB_REPOSITORY" --color "$color" ||
-                          gh api "repos/$GITHUB_REPOSITORY/labels/$label" >/dev/null
-                  fi
-                  gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f "labels[]=$label" >/dev/null
+                          case "${BASH_REMATCH[1]}:${BASH_REMATCH[3]}" in
+                              deps:*|*:deps|*:deps-*) label=dependencies; color=0366d6 ;;
+                              feat:*) label=enhancement; color=a2eeef ;;
+                              fix:*) label=bug; color=d73a4a ;;
+                              perf:*) label=performance; color=fbca04 ;;
+                              docs:*) label=documentation; color=0075ca ;;
+                              *) continue ;;
+                          esac
+
+                          if ! gh api "repos/$GITHUB_REPOSITORY/labels/$label" >/dev/null 2>&1; then
+                              gh label create "$label" --repo "$GITHUB_REPOSITORY" --color "$color" ||
+                                  gh api "repos/$GITHUB_REPOSITORY/labels/$label" >/dev/null
+                          fi
+                          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f "labels[]=$label" >/dev/null
+                          echo "Categorized PR #$number as $label"
+                      done <<< "$prs"
+                  done <<< "$shas"

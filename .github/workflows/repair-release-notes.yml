@@ -1,0 +1,55 @@
+name: Repair release notes
+
+on:
+    workflow_dispatch:
+        inputs:
+            previous_tag:
+                description: Previous release tag
+                type: string
+                required: true
+            repair_tag:
+                description: Existing release tag to categorize
+                type: string
+                required: true
+            rewrite_notes:
+                description: Replace the existing release body with generated notes
+                type: boolean
+                default: false
+
+permissions: {}
+
+jobs:
+    label:
+        if: github.ref == 'refs/heads/main'
+        permissions:
+            contents: read
+            pull-requests: read
+            issues: write
+        uses: ./.github/workflows/release-label.yml
+        with:
+            base: ${{ inputs.previous_tag }}
+            head: ${{ inputs.repair_tag }}
+
+    repair-notes:
+        if: inputs.rewrite_notes == true
+        needs: label
+        permissions:
+            contents: write
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        env:
+            GH_TOKEN: ${{ github.token }}
+            RELEASE_TAG: ${{ inputs.repair_tag }}
+            PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        steps:
+            - name: Regenerate existing GitHub Release notes
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  [[ "$GITHUB_REF" == refs/heads/main ]]
+                  gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+                  gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+                      -f "tag_name=$RELEASE_TAG" -f "previous_tag_name=$PREVIOUS_TAG" \
+                      -f configuration_file_path=.github/release.yml --jq .body > release-notes.md
+                  test -s release-notes.md
+                  gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
