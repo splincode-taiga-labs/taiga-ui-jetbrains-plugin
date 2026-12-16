@@ -117,9 +117,10 @@ internal fun XmlTag.selectContract(
 private const val KIT = "@taiga-ui/kit"
 private const val CORE = "@taiga-ui/core"
 
-private fun XmlTag.isPlainDropdown(boundNew: XmlAttribute?): Boolean =
-    attributes.filterNot { it == boundNew }.map { it.bindingName() }.sorted() == listOf("*tuiTextfieldDropdown", "[items]") &&
-        subTags.isEmpty()
+private fun XmlTag.isPlainDropdown(boundNew: XmlAttribute?): Boolean {
+    val names = attributes.filterNot { it == boundNew }.map { it.bindingName() }.sorted()
+    return names == listOf("*tuiTextfieldDropdown", "[items]") && subTags.isEmpty()
+}
 
 private fun XmlTag.hasStaticSelect(): Boolean =
     attributes.any { it.bindingName() == "tuiSelect" && it.value.isNullOrBlank() } &&
