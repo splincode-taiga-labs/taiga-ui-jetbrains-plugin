@@ -18,7 +18,7 @@ jobs:
     label:
         permissions:
             contents: read
-            pull-requests: read
+            pull-requests: write
             issues: write
         runs-on: ubuntu-latest
         timeout-minutes: 10
@@ -73,6 +73,7 @@ jobs:
                               gh label create "$label" --repo "$GITHUB_REPOSITORY" --color "$color" ||
                                   gh api "repos/$GITHUB_REPOSITORY/labels/$label" >/dev/null
                           fi
+                          echo "Applying $label to PR #$number"
                           gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f "labels[]=$label" >/dev/null
                           echo "Categorized PR #$number as $label"
                       done <<< "$prs"
