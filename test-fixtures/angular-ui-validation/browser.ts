@@ -43,6 +43,7 @@ async function mount(
     scenario: 'accessible' | 'button' | 'output' | 'select' | 'option' | 'signal' | 'lifetime' | 'numbers',
     correct: boolean,
     includeNew = true,
+    attributeNew?: boolean,
 ) {
     TestBed.resetTestingModule();
     const updates = new Subject<number>();
@@ -64,7 +65,10 @@ async function mount(
         `,
         button,
         output: `<button emitsValue (${correct ? 'saved' : 'typo'})="value = $event">Save</button>`,
-        select: selectTemplate({ dropdown: correct, includeNew }),
+        select:
+            attributeNew === undefined
+                ? selectTemplate({ dropdown: correct, includeNew })
+                : selectTemplate({ dropdown: correct }).replace(' new ', ' [attr.new]="flag ? true : null" '),
         option: optionTemplate(correct),
         signal: '<button (click)="add()">Add</button><output>{{ count() }}</output>',
         lifetime: '',
@@ -75,6 +79,7 @@ async function mount(
         readonly destroyRef = inject(DestroyRef);
         readonly person = new FormControl<string | null>(null);
         readonly items = ['Ada', 'Lin'];
+        readonly flag = attributeNew;
         readonly selected = signal<string[]>([]);
         readonly count = computed(() => this.selected().length);
         value: unknown;

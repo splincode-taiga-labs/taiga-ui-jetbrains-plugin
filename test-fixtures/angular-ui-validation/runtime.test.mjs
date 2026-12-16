@@ -133,6 +133,18 @@ test('v4 modern Select needs new on the retained dropdown to select a value at r
     await option.waitFor({ state: 'hidden', timeout: 5000 });
 });
 
+test('v4 attribute-bound new does not activate modern Select options', { skip: v5 }, async (t) => {
+    const expectedError = /Class constructor [^ ]*TuiSelectOption[^ ]* cannot be invoked without 'new'/;
+    for (const flag of [true, false]) {
+        const page = await fixture(t, expectedError);
+        await page.evaluate((flag) => window.mount('select', true, true, flag).then(() => null), flag);
+        const error = page.waitForEvent('pageerror', { timeout: 5000 });
+        await page.getByLabel('Person').click();
+        assert.match((await error).message, expectedError);
+        assert.equal(await page.locator('output').textContent(), '');
+    }
+});
+
 test('mutating a signal value in place does not invalidate its computed consumer', async (t) => {
     const page = await fixture(t);
     await page.evaluate(() => window.mount('signal', false).then(() => null));

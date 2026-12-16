@@ -121,6 +121,7 @@ function selectSource(template) {
         export class App {
             readonly person = new FormControl<string | null>(null);
             readonly items = ['Ada', 'Lin'];
+            readonly flag = true;
         }
     `;
 }
@@ -148,6 +149,13 @@ test('modern Select resolves the installed dropdown and wrapper', (t) => {
                 : 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]',
         );
         assert.equal(selectors.has('TuiDataListGroupWrapperComponent'), false);
+    }
+});
+
+test('attribute-bound new compiles without proving the static Select option mode', { skip: v5 }, (t) => {
+    for (const expression of ['true', 'false', 'flag ? true : null']) {
+        const template = selectTemplate().replace(' new ', ' [attr.new]="' + expression + '" ');
+        assert.deepEqual(compile(t, selectSource(template)).errors, []);
     }
 });
 

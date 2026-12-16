@@ -8,6 +8,7 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.XmlElementVisitor
+import com.intellij.psi.xml.XmlAttribute
 import com.intellij.psi.xml.XmlTag
 import org.angular2.codeInsight.Angular2DeclarationsScope
 import org.angular2.codeInsight.attributes.Angular2ApplicableDirectivesProvider
@@ -26,13 +27,14 @@ class TaigaSelectInspection : LocalInspectionTool() {
                 if (tag.name != "tui-data-list-wrapper") return
                 ProgressManager.checkCanceled()
                 val dropdown = tag.getAttribute("*tuiTextfieldDropdown") ?: return
-                if (!tag.isPlainDropdown()) return
+                val boundNew = tag.getAttribute("[attr.new]")
+                if (!tag.isPlainDropdown(boundNew)) return
                 val contract = tag.verifiedSelect() ?: return
                 if (contract.requiresNew && tag.receiverPackage(KIT, "TuiDataListWrapperComponent") == contract.kit) {
                     holder.registerProblem(
-                        dropdown,
-                        "Taiga UI ${contract.version} Select uses legacy options. Add new " +
-                            "to tui-data-list-wrapper so the dropdown can open.",
+                        boundNew ?: dropdown,
+                        "Taiga UI ${contract.version} Select requires a static new marker " +
+                            "on tui-data-list-wrapper to select an option.",
                     )
                 }
             }
@@ -115,9 +117,10 @@ internal fun XmlTag.selectContract(
 private const val KIT = "@taiga-ui/kit"
 private const val CORE = "@taiga-ui/core"
 
-private fun XmlTag.isPlainDropdown(): Boolean =
-    attributes.map { it.bindingName() }.sorted() == listOf("*tuiTextfieldDropdown", "[items]") &&
-        subTags.isEmpty()
+private fun XmlTag.isPlainDropdown(boundNew: XmlAttribute?): Boolean {
+    val names = attributes.filterNot { it == boundNew }.map { it.bindingName() }.sorted()
+    return names == listOf("*tuiTextfieldDropdown", "[items]") && subTags.isEmpty()
+}
 
 private fun XmlTag.hasStaticSelect(): Boolean =
     attributes.any { it.bindingName() == "tuiSelect" && it.value.isNullOrBlank() } &&
