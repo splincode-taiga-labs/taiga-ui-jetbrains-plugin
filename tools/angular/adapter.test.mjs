@@ -104,10 +104,12 @@ test('Select distinguishes the static new marker from attribute bindings', { ski
     assert.ok(ambiguous.skipped.some((s) => s.reason === 'dynamic_select_new'));
     assert.deepEqual(ambiguous.findings, []);
 
-    write(
-        file,
-        source('[attr.new]="flag"').replaceAll('TuiTree,TuiDataListWrapper,TuiTable', 'TuiTree,TuiTable'),
-    );
+    const custom = source('[attr.new]="flag"')
+        .replaceAll('TuiTree,TuiDataListWrapper,TuiTable', 'TuiTree,TuiTable')
+        .replace('Component as C', 'Component as C, Component')
+        .replace('@C(', "@Component({selector:'tui-data-list-wrapper',template:''}) class CustomWrapper {}\n@C(")
+        .replace('imports:[', 'imports:[CustomWrapper,');
+    write(file, custom);
     const unresolved = scan(dir);
     assert.equal(unresolved.status, 'incomplete');
     assert.deepEqual(unresolved.findings, []);
