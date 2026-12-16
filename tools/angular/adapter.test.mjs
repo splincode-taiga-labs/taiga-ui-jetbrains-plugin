@@ -78,6 +78,38 @@ test('installed contracts, source offsets, control flow, static failures, cancel
     }
     assert.throws(() => scan(dir, 50, AbortSignal.abort()), { name: 'AbortError' });
 });
+test('Select distinguishes the static new marker from attribute bindings', { skip: !v4 }, (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'select.ts');
+    const source = (marker) =>
+        component('template:' + JSON.stringify(legacy.replace('[items]', marker + ' [items]')));
+    write(file, source('new'));
+    assert.equal(scan(dir).status, 'clean');
+
+    for (const expression of ['true', 'false', 'flag ? true : null']) {
+        const text = source('[attr.new]="' + expression + '"');
+        write(file, text);
+        const report = scan(dir);
+        assert.equal(report.status, 'findings');
+        assert.equal(report.findings.length, 1);
+        const [finding] = report.findings;
+        assert.equal(finding.id, 'TaigaSelectMissingNew');
+        assert.equal(finding.edit, undefined);
+        assert.ok(text.slice(finding.start, finding.end).startsWith('[attr.new]'));
+    }
+
+    write(file, source('[attr.new]="flag" custom'));
+    const ambiguous = scan(dir);
+    assert.equal(ambiguous.status, 'incomplete');
+    assert.ok(ambiguous.skipped.some((s) => s.reason === 'dynamic_select_new'));
+    assert.deepEqual(ambiguous.findings, []);
+
+    write(file, source('[attr.new]="flag"').replace('TuiTree,TuiDataListWrapper,TuiTable', 'TuiTree,TuiTable'));
+    const unresolved = scan(dir);
+    assert.equal(unresolved.status, 'incomplete');
+    assert.deepEqual(unresolved.findings, []);
+});
+
 test('dynamic rows, cells and unresolved dialogs make the scan incomplete', (t) => {
     const dir = directory(t, root);
     const table = '<table tuiTable><tbody tuiTbody><tr [tuiTr]="row"><td [tuiTd]="col">Ada</td></tr></tbody></table>';
