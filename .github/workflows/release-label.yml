@@ -11,6 +11,7 @@ on:
             head:
                 type: string
                 required: true
+
 permissions: {}
 
 jobs:
@@ -76,4 +77,3 @@ jobs:
                             echo "Categorized PR #$number as $label"
                         done <<< "$prs"
                     done <<< "$shas"
-
