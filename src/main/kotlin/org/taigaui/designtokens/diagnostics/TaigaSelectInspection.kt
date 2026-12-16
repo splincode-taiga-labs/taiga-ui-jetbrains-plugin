@@ -26,13 +26,14 @@ class TaigaSelectInspection : LocalInspectionTool() {
                 if (tag.name != "tui-data-list-wrapper") return
                 ProgressManager.checkCanceled()
                 val dropdown = tag.getAttribute("*tuiTextfieldDropdown") ?: return
-                if (!tag.isPlainDropdown()) return
+                val boundNew = tag.getAttribute("[attr.new]")
+                if (!tag.isPlainDropdown(boundNew != null)) return
                 val contract = tag.verifiedSelect() ?: return
                 if (contract.requiresNew && tag.receiverPackage(KIT, "TuiDataListWrapperComponent") == contract.kit) {
                     holder.registerProblem(
-                        dropdown,
-                        "Taiga UI ${contract.version} Select uses legacy options. Add new " +
-                            "to tui-data-list-wrapper so the dropdown can open.",
+                        boundNew ?: dropdown,
+                        "Taiga UI ${contract.version} Select requires a static new marker " +
+                            "on tui-data-list-wrapper to select an option.",
                     )
                 }
             }
@@ -115,9 +116,15 @@ internal fun XmlTag.selectContract(
 private const val KIT = "@taiga-ui/kit"
 private const val CORE = "@taiga-ui/core"
 
-private fun XmlTag.isPlainDropdown(): Boolean =
-    attributes.map { it.bindingName() }.sorted() == listOf("*tuiTextfieldDropdown", "[items]") &&
-        subTags.isEmpty()
+private fun XmlTag.isPlainDropdown(boundNew: Boolean): Boolean {
+    val expected =
+        if (boundNew) {
+            listOf("*tuiTextfieldDropdown", "[attr.new]", "[items]")
+        } else {
+            listOf("*tuiTextfieldDropdown", "[items]")
+        }
+    return attributes.map { it.name }.sorted() == expected && subTags.isEmpty()
+}
 
 private fun XmlTag.hasStaticSelect(): Boolean =
     attributes.any { it.bindingName() == "tuiSelect" && it.value.isNullOrBlank() } &&
