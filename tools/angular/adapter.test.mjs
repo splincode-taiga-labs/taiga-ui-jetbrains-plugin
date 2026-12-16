@@ -104,7 +104,10 @@ test('Select distinguishes the static new marker from attribute bindings', { ski
     assert.ok(ambiguous.skipped.some((s) => s.reason === 'dynamic_select_new'));
     assert.deepEqual(ambiguous.findings, []);
 
-    write(file, source('[attr.new]="flag"').replace('TuiTree,TuiDataListWrapper,TuiTable', 'TuiTree,TuiTable'));
+    write(
+        file,
+        source('[attr.new]="flag"').replaceAll('TuiTree,TuiDataListWrapper,TuiTable', 'TuiTree,TuiTable'),
+    );
     const unresolved = scan(dir);
     assert.equal(unresolved.status, 'incomplete');
     assert.deepEqual(unresolved.findings, []);
