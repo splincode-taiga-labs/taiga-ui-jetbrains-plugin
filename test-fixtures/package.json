@@ -7,6 +7,6 @@
         "taiga-ui-v5"
     ],
     "scripts": {
-        "install:fixtures": "npm ci --ignore-scripts --no-audit --no-fund --install-strategy=nested"
+        "install:fixtures": "npm ci --ignore-scripts --no-audit --no-fund --install-strategy=nested && npm run setup --prefix nx"
     }
 }

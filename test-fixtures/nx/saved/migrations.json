@@ -1,0 +1,5 @@
+{
+    "migrations": [
+        {"package": "@taiga-ui/cdk", "name": "updateToV5", "version": "5.0.0"}
+    ]
+}

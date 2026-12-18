@@ -26,6 +26,7 @@ class SandboxRunnerTest(unittest.TestCase):
         smoke = sandbox.smoke_command("http://localhost:64321/sse", "DISK_CACHE", True)
         for source in sandbox.SOURCES:
             self.assertIn(source, smoke)
+        self.assertIn("--nx-fixtures", smoke)
         self.assertIn("DISK_CACHE", smoke)
         self.assertIn("--read-only", smoke)
         self.assertEqual(smoke[smoke.index("--project-path") + 1], str(sandbox.FIXTURES))

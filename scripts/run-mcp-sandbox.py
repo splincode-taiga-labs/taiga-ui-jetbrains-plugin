@@ -43,6 +43,10 @@ def port_open(host, port):
 
 
 def ensure_fixture_packages():
+    for workspace in ("fresh", "saved"):
+        modules = FIXTURES / "nx" / workspace / "node_modules"
+        if not (modules / "nx/package.json").is_file() or not (modules / "@taiga-ui/cdk/package.json").is_file():
+            raise ValueError("Install the Nx fixtures with npm run install:fixtures --prefix test-fixtures.")
     for source in SOURCES:
         app = FIXTURES / Path(source).parent
         if not (app / "node_modules/@taiga-ui/core/package.json").is_file():
@@ -67,6 +71,7 @@ def smoke_command(endpoint, origin, read_only, assert_no_plugin_requests=False, 
         endpoint,
         "--transport",
         transport,
+        "--nx-fixtures",
         "--v4-source",
         SOURCES[0],
         "--v5-source",

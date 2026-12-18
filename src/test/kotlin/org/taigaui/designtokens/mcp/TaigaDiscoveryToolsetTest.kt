@@ -35,6 +35,7 @@ import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.Callable
 
 class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
@@ -487,16 +488,23 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)
         val path = root.toNioPath()
-        val cdk = Files.createDirectories(path.resolve("node_modules/@taiga-ui/cdk"))
-        val nx = Files.createDirectories(path.resolve("node_modules/nx/dist/bin"))
-        Files.writeString(path.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./dist/bin/nx.js"}}""")
-        Files.writeString(cdk.resolve("package.json"), """{"name":"@taiga-ui/cdk","version":"4.110.0"}""")
-        Files.writeString(nx.resolve("nx.js"), "")
-        Files.writeString(path.resolve("nx.json"), "{}")
-        Files.writeString(path.resolve("package.json"), "{}")
+        val fixture = Path.of("test-fixtures/nx")
+        Files.copy(fixture.resolve("fresh/nx.json"), path.resolve("nx.json"))
+        Files.copy(fixture.resolve("fresh/package.json"), path.resolve("package.json"))
         root.refresh(false, true)
 
         val args = buildJsonObject { put("directory", ".") }
+        val missing = tool("taiga_ui_inspect_migration").callInProject(args)
+        assertTrue(missing.isError)
+        assertTrue(missing.toString().contains("local nx CLI is required"))
+
+        // Use the locked package manifests and real CLI entry without running the migration.
+        for (file in listOf("nx/package.json", "nx/dist/bin/nx.js", "@taiga-ui/cdk/package.json")) {
+            val target = path.resolve("node_modules").resolve(file)
+            Files.createDirectories(target.parent)
+            Files.copy(fixture.resolve("node_modules").resolve(file), target)
+        }
+        root.refresh(false, true)
         val preview = tool("taiga_ui_inspect_migration").callInProject(args).successData()
         assertEquals("nx", preview["cli"]?.jsonPrimitive?.content)
         assertEquals(
@@ -507,7 +515,7 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         val inspect = tool("taiga_ui_inspect_nx_migration_plan")
         assertTrue(inspect.callInProject(args).isError)
         val plan = path.resolve("migrations.json")
-        val content = """{"migrations":[{"package":"@taiga-ui/cdk","name":"updateToV5","version":"5.0.0"}]}"""
+        val content = Files.readString(fixture.resolve("saved/migrations.json"))
         Files.writeString(plan, content)
         root.refresh(false, true)
 

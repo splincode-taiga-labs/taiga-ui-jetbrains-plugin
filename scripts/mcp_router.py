@@ -13,6 +13,8 @@ SMOKE_TOOLS = {
     "taiga_ui_get_examples": {"source", "names"},
     "taiga_ui_search_icons": {"source", "query"},
     "taiga_ui_check_release": {"source"},
+    "taiga_ui_inspect_migration": {"directory"},
+    "taiga_ui_inspect_nx_migration_plan": {"directory"},
     "taiga_ui_get_migration_guide": {"source"},
 }
 
