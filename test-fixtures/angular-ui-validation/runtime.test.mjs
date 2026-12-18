@@ -356,7 +356,18 @@ test('dialog focus returns to its trigger', async (t) => {
     const trigger = page.getByText('Open settings', { exact: true });
     await trigger.click();
     await page.getByText('Done', { exact: true }).click();
-    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Open settings');
+    const button = await trigger.elementHandle();
+    try {
+        await page.waitForFunction((node) => document.activeElement === node, button);
+    } catch (error) {
+        t.diagnostic(core.version + ' ' + JSON.stringify(await button.evaluate((node) => ({
+            connected: node.isConnected,
+            inert: Boolean(node.closest('[inert]')),
+            activeTag: document.activeElement?.tagName,
+            modal: Boolean(document.querySelector('tui-modal')),
+        }))));
+        throw error;
+    }
 });
 
 test('MultiSelect requires a multi owner to render its selected value', async (t) => {

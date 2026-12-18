@@ -283,3 +283,22 @@ test('installed control families compile with valid inputs and reject missing bi
         );
     }
 });
+
+test('installed public exports distinguish a Tree alias from a fabricated component', (t) => {
+    const valid = "import {TuiTree as Tree} from '@taiga-ui/kit'; export {Tree};";
+    assert.deepEqual(compile(t, valid).errors, []);
+    const invalid = valid.replace('TuiTree', 'TuiTreeItemComponent');
+    const errors = compile(t, invalid).errors;
+    assert.ok(errors.some(({ code, message }) =>
+        [2305, 2724].includes(code) && String(message).includes('TuiTreeItemComponent'),
+    ));
+});
+
+test('installed public exports resolve TuiButton through the canonical core entry', (t) => {
+    const source = "import * as core from '@taiga-ui/core'; export const button = core.TuiButton;";
+    const result = compile(t, source);
+    assert.deepEqual(result.errors, []);
+    const symbol = result.checker.getSymbolAtLocation(result.source.statements[0].moduleSpecifier);
+    const entry = symbol.declarations[0].getSourceFile().fileName.replaceAll('\\', '/');
+    assert.match(entry, /\/node_modules\/@taiga-ui\/core\//);
+});

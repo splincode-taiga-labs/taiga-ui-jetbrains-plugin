@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, renameSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import manifest from './package.json' with { type: 'json' };
@@ -42,6 +42,16 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             join(cwd, 'person-select.ts'),
         );
         execFileSync(process.execPath, [process.env.npm_execpath, 'install', '--no-audit', '--no-fund'], options);
+        // Install the alias in isolation so opposite-major peers cannot replace the app's dependencies.
+        const alias = '@taiga-ui/core-previous';
+        const opposite = version.startsWith('5.') ? '4.69.0' : '5.37.0';
+        const prefix = join(cwd, '.alias');
+        execFileSync(process.execPath, [
+            process.env.npm_execpath, 'install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund',
+            alias + '@npm:@taiga-ui/core@' + opposite,
+        ], options);
+        renameSync(join(prefix, 'node_modules', alias), join(cwd, 'node_modules', alias));
+        rmSync(prefix, { recursive: true, force: true });
         writeFileSync(join(cwd, 'angular.json'), '{}');
         execFileSync(process.execPath, ['--test', join(process.cwd(), '../../tools/angular/adapter.test.mjs')], {
             ...options,
@@ -51,7 +61,7 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             process.execPath,
             [
                 '--test',
-                process.argv.includes('--dialog') ? '--test-name-pattern=dialog focus returns' : '--test-name-pattern=modern Select|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires|installed control families|named fields|row rendering',
+                process.argv.includes('--dialog') ? '--test-name-pattern=dialog focus returns' : '--test-name-pattern=modern Select|attribute-bound new|installed public exports|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires|installed control families|named fields|row rendering',
                 'compile.test.mjs',
                 'runtime.test.mjs',
             ],
