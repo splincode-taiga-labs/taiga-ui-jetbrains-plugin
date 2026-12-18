@@ -120,3 +120,9 @@ Build 49630412762 and its artifact metadata have been identified. Installed arti
 startup, native invocation, natural skill activation, fallback, restart persistence and workspace integrity
 have not been observed in the managed environment. The connected acceptance remains BLOCKED pending access
 to an approved working profile and the prepared fixtures. Administrator actions remain external prerequisites.
+
+## Interpreting admission and transport evidence
+
+Record a managed policy denial only when the selected client explicitly reports it. HTTP 401 requires authentication, 407 concerns the proxy and 403 shows refusal without identifying a policy owner. An unavailable model after a successful tool result is a separate service failure. Keep the approved profile and transport unchanged. Ask the administrator to confirm access before retrying. Never use a shell to reach a denied server.
+
+The offline runner requires a loopback connection as a positive trace control after a successful smoke. Its counts cover connect calls across all sandbox descendants. They cannot attribute traffic to a plugin or detect every datagram. Keep plugin counters and native observations separate. Keep raw traces local.
