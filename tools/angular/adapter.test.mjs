@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { runtimeGap } from './worker.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, symlinkSync, cpSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -7,6 +8,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scan } from './scan.mjs';
 import { capabilities, readControl, checkSelection, verifyApplication } from './integrations.mjs';
 import { resolver } from './contracts.mjs';
+test('worker reports unsupported Node versions without a clean result', () => {
+    for (const version of ['22.22.3', '22.23.0', '24.15.0', '24.24.0']) assert.equal(runtimeGap(version), null);
+    for (const version of ['18.20.1', '22.22.2', '23.9.0', '24.14.9', '26.3.1']) {
+        const result = runtimeGap(version);
+        assert.equal(result.status, 'incomplete');
+        assert.equal(result.partial, true);
+        assert.equal(result.skipped[0].reason, 'unsupported_node');
+        assert.equal(result.analyzed, 0);
+    }
+});
 const fixture = fileURLToPath(new URL('../../test-fixtures/angular-ui-validation/', import.meta.url));
 const root = process.env.TAIGA_AST_FIXTURE ?? fixture;
 const write = (file, text) => {

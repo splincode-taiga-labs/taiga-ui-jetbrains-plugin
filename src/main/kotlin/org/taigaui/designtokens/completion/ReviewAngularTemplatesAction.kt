@@ -55,7 +55,11 @@ private class TemplateReview(
         val report = scanAngularTemplates(directory.toNioPath(), 50, node, indicator::checkCanceled)
         val findings = report.getValue("findings").jsonArray.map { it.jsonObject }
         val issues = findings.map { "${it.text("file")} @${it["start"]}: ${it.text("message")}" }
-        val gaps = report.getValue("skipped").jsonArray.map { "Skipped: ${it.jsonObject.text("reason")}" }
+        val gaps =
+            report.getValue("skipped").jsonArray.map {
+                val gap = it.jsonObject
+                gap["message"]?.jsonPrimitive?.content ?: "Skipped: ${gap.text("reason")}"
+            }
         summary = (issues + gaps).joinToString("\n").ifEmpty { "No findings in supported templates." }
         indicator.checkCanceled()
         plan =

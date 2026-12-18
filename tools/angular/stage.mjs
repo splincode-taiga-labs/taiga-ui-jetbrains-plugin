@@ -21,7 +21,7 @@ for (const [file, out] of Object.entries({
     '@angular/compiler/LICENSE': 'ANGULAR-LICENSE.txt',
 }))
     copyFileSync(join(cwd, 'node_modules', file), join(target, out));
-for (const file of ['contracts', 'packages', 'integrations', 'rules', 'scan']) {
+for (const file of ['contracts', 'packages', 'integrations', 'rules', 'scan', 'worker']) {
     const name = file + '.mjs';
     writeFileSync(
         join(target, name),
