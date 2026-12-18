@@ -289,6 +289,23 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
         assertEquals(documentation, api["documentation"])
         val (button, buttonX) = requireNotNull(api["results"]).jsonArray.map { it.jsonObject }
         assertVerifiedCoreExport(button, "TuiButton")
+        val compact =
+            tool("taiga_ui_get_examples")
+                .callInProject(
+                    buildJsonObject {
+                        put("source", source)
+                        put("names", listOf("components/button", "components/button").jsonStrings())
+                        put("compact", true)
+                    },
+                ).successData()
+        val (first, repeated) = compact.getValue("results").jsonArray.map { it.jsonObject }
+        assertVerifiedCoreExport(first, "TuiButton")
+        assertEquals(button["exportVerification"], first["exportVerification"])
+        assertEquals(button["example"], first["example"])
+        assertEquals(first["sectionId"], repeated["sectionId"])
+        assertEquals("reference", repeated.getValue("status").jsonPrimitive.content)
+        assertFalse("example" in repeated)
+        assertTrue(first.toString().length + repeated.toString().length < 2 * button.toString().length)
         if (version.startsWith("5.")) {
             assertVerifiedCoreExport(buttonX, "TuiButtonX")
             assertTrue(requireNotNull(buttonX["example"]).jsonPrimitive.content.contains("tuiButtonX"))

@@ -41,6 +41,8 @@ class TaigaExampleToolset : McpToolset {
             "1 to 10 titles, public symbols, Angular selectors, or exact section IDs, up to 150 characters each.",
         )
         names: List<String>,
+        @McpDescription("Include selectors and refer repeated sections to their first result by sectionId.")
+        compact: Boolean = false,
     ): McpToolCallResult =
         taigaSourceResult(source) { project, file ->
             check(names.size in 1..10 && names.all { it.isNotBlank() && it.length <= 150 }) {
@@ -59,14 +61,24 @@ class TaigaExampleToolset : McpToolset {
             val verified = verifyExports(project, file, candidates)
             val version = snapshot?.projectContext?.version ?: docs.detectContext(path)?.version
 
+            val seen = mutableSetOf<String>()
             buildJsonObject {
+                if (compact) put("source", source)
                 put("installedVersion", version)
                 putDocumentation(snapshot?.index)
                 put("matched", matches.count { it.entry != null })
                 put(
                     "results",
                     matches.jsonArray { match ->
-                        match.toJson(snapshot != null) { section ->
+                        val id = match.entry?.sectionId
+                        if (compact && id != null && !seen.add(id)) {
+                            return@jsonArray buildJsonObject {
+                                put("query", match.query)
+                                put("status", "reference")
+                                put("sectionId", id)
+                            }
+                        }
+                        match.toJson(snapshot != null, compact) { section ->
                             val confirmed = section.importCandidates(section.packageNames).filter(verified::contains)
                             put(
                                 "verifiedExports",
