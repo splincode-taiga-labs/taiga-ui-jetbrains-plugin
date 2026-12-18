@@ -27,6 +27,55 @@ class TaigaMcpStatusTest {
     }
 
     @Test
+    fun respectsClaudeProjectMcpTogglesWithoutChangingOtherProjects() {
+        val config =
+            Json
+                .parseToJsonElement(
+                    """
+                    {
+                      "projects": {
+                        "/work/app": {
+                          "mcpServers": {
+                            "taiga-app": {"type": "stdio"},
+                            "taiga-active": {"type": "stdio"}
+                          },
+                          "disabledMcpServers": ["taiga-app"]
+                        },
+                        "/work/other": {
+                          "mcpServers": {"taiga-app": {"type": "stdio"}}
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                ).jsonObject
+
+        assertEquals(McpRegistration.DISABLED, claudeRegistration(config, setOf("/work/app"), "taiga-app"))
+        assertEquals(McpRegistration.CONFIGURED, claudeRegistration(config, setOf("/work/app"), "taiga-active"))
+        assertEquals(McpRegistration.CONFIGURED, claudeRegistration(config, setOf("/work/other"), "taiga-app"))
+        assertEquals(McpRegistration.MISSING, claudeRegistration(config, setOf("/work/app"), "unknown"))
+    }
+
+    @Test
+    fun doesNotClaimAnEnabledClaudeConnectionFromMalformedToggleMetadata() {
+        val config =
+            Json
+                .parseToJsonElement(
+                    """
+                    {
+                      "projects": {
+                        "/work/app": {
+                          "mcpServers": {"taiga-app": {}},
+                          "disabledMcpServers": "taiga-app"
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                ).jsonObject
+
+        assertEquals(McpRegistration.UNKNOWN, claudeRegistration(config, setOf("/work/app"), "taiga-app"))
+    }
+
+    @Test
     fun reportsOnlyClaudeConnectionsForTheCurrentProject() {
         val config =
             Json

@@ -8,7 +8,9 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.SystemInfo
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.skills.bundledTaigaSkillNames
 import org.taigaui.designtokens.skills.taigaAgentHome
@@ -164,12 +166,25 @@ internal fun claudeRegistration(
     if (config == null) return McpRegistration.UNKNOWN
     val projects = config["projects"] as? JsonObject
     val normalized = paths.map { it.replace('\\', '/') }.toSet()
-    val configured =
-        projects?.any { (path, value) ->
-            val servers = (value as? JsonObject)?.get("mcpServers") as? JsonObject
-            path.replace('\\', '/') in normalized && servers?.get(name) is JsonObject
-        }
-    return if (configured == true) McpRegistration.CONFIGURED else McpRegistration.MISSING
+    val matching =
+        projects
+            ?.entries
+            ?.firstOrNull { (path, value) ->
+                path.replace('\\', '/') in normalized &&
+                    ((value as? JsonObject)?.get("mcpServers") as? JsonObject)?.get(name) is JsonObject
+            }?.value as? JsonObject
+
+    // Claude Code records per-project MCP toggles separately from the server definitions.
+    val disabled = matching?.get("disabledMcpServers")
+    return when {
+        matching == null -> McpRegistration.MISSING
+        disabled != null && disabled !is JsonArray -> McpRegistration.UNKNOWN
+        disabled is JsonArray && disabled.any { it !is JsonPrimitive || !it.isString } ->
+            McpRegistration.UNKNOWN
+        (disabled as? JsonArray)?.any { (it as JsonPrimitive).content == name } == true ->
+            McpRegistration.DISABLED
+        else -> McpRegistration.CONFIGURED
+    }
 }
 
 private fun runningMcpServerStatus(successfulCall: Boolean): String =
