@@ -28,10 +28,10 @@ import org.taigaui.designtokens.diagnostics.upgradeImpact
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.icons.CdnIconCatalogCache
 import org.taigaui.designtokens.icons.IconCompletionService
+import org.taigaui.designtokens.localNode
 import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
 import org.taigaui.designtokens.releases.TaigaReleaseFeed
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
-import org.taigaui.designtokens.requireLocalNode
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 import org.taigaui.designtokens.settings.taigaIdeCacheRoot
 import org.taigaui.designtokens.units.RemUnitConverter
@@ -85,7 +85,7 @@ class TaigaProjectToolset : McpToolset {
             }
             if (mode == "templates") {
                 val context = currentCoroutineContext()
-                val node = requireLocalNode(project).absolutePath
+                val node = localNode(project)?.absolutePath
                 return@taigaSourceResult scanAngularTemplates(file.toNioPath(), limit, node) {
                     context.ensureActive()
                     check(!project.isDisposed) { "Project closed." }

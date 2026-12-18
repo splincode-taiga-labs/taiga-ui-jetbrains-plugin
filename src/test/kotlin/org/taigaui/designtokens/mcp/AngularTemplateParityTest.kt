@@ -38,11 +38,15 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
 
     fun testMissingInterpreterReportsConfigurationError() {
         val root = getOrCreateProjectBaseDir().toNioPath()
-        val failure =
-            runCatching {
-                scanAngularTemplates(root, 1, root.resolve("missing-node").toString())
-            }.exceptionOrNull()
-        assertTrue(failure is IllegalStateException && failure.message.orEmpty().contains("Node.js"))
+        for (node in listOf(null, root.resolve("missing-node").toString())) {
+            val report = scanAngularTemplates(root, 1, node)
+            assertEquals("incomplete", report.getValue("status").jsonPrimitive.content)
+            assertEquals("true", report.getValue("partial").jsonPrimitive.content)
+            assertTrue(report.getValue("findings").jsonArray.isEmpty())
+            val gap = report.getValue("skipped").jsonArray.single().jsonObject
+            assertEquals("node_unavailable", gap.getValue("reason").jsonPrimitive.content)
+            assertFalse(report.toString().contains(root.toString()))
+        }
     }
 
     fun testIdenticalTemplateRangesAcrossConsumers() {
