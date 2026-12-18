@@ -38,24 +38,31 @@ internal fun scanAngularTemplates(
             } catch (error: java.io.IOException) {
                 throw IllegalStateException("Cannot start Node.js. Check the interpreter or PATH.", error)
             }
-        try {
-            val start = System.nanoTime()
-            while (!process.waitFor(100, TimeUnit.MILLISECONDS)) {
-                checkCancelled()
-                check(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(60)) { "Template analysis timed out." }
-            }
-            checkCancelled()
-            check(process.exitValue() == 0 && Files.size(output) <= 1_048_576) {
-                "Template analysis unavailable. Check Node.js and the selected project."
-            }
-            return Json.parseToJsonElement(Files.readString(output)).jsonObject
-        } finally {
-            if (process.isAlive) process.destroyForcibly().waitFor()
+        awaitAngularWorker(process, checkCancelled)
+        check(process.exitValue() == 0 && Files.size(output) <= 1_048_576) {
+            "Template analysis unavailable. Check Node.js and the selected project."
         }
+        return Json.parseToJsonElement(Files.readString(output)).jsonObject
     } finally {
         Files.deleteIfExists(output)
         adapterFiles.forEach { Files.deleteIfExists(work.resolve(it)) }
         Files.deleteIfExists(work)
+    }
+}
+
+internal fun awaitAngularWorker(
+    process: Process,
+    checkCancelled: () -> Unit,
+) {
+    try {
+        val start = System.nanoTime()
+        while (!process.waitFor(100, TimeUnit.MILLISECONDS)) {
+            checkCancelled()
+            check(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(60)) { "Template analysis timed out." }
+        }
+        checkCancelled()
+    } finally {
+        if (process.isAlive) process.destroyForcibly().waitFor()
     }
 }
 
