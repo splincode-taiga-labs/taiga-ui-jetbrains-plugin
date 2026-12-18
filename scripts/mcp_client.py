@@ -44,6 +44,16 @@ def request_path(address):
     return f"{path}?{address.query}" if address.query else path
 
 
+def check_admission(status):
+    # Only the managed client can establish an explicit policy denial.
+    if status == 401:
+        raise ValueError("MCP authentication required (HTTP 401). Check the approved client profile.")
+    if status == 403:
+        raise ValueError("MCP access refused (HTTP 403). Confirm authorization with the administrator.")
+    if status == 407:
+        raise ValueError("Proxy authentication required (HTTP 407). Check the approved connection.")
+
+
 class McpToolError(ValueError):
     """Expose a stable diagnostic without copying server messages into reports."""
 
@@ -113,6 +123,7 @@ class McpSession:
         with closing(http.client.HTTPConnection(self.post_address.hostname, self.post_address.port, timeout=self.timeout)) as conn:
             conn.request("POST", request_path(self.post_address), json.dumps(request), {"Content-Type": "application/json"})
             with conn.getresponse() as response:
+                check_admission(response.status)
                 if not 200 <= response.status < 300:
                     raise ValueError(f"{method} returned HTTP {response.status}.")
 
@@ -203,6 +214,7 @@ class StreamableHttpSession(McpSession):
         with closing(http.client.HTTPConnection(address.hostname, address.port, timeout=self.timeout)) as conn:
             conn.request("POST", request_path(address), json.dumps(request), self.headers())
             with conn.getresponse() as response:
+                check_admission(response.status)
                 if notification and response.status == 202:
                     return None
                 if response.status != 200 or notification:
@@ -278,6 +290,7 @@ def connect(endpoint, timeout=60, transport="sse"):
     with closing(http.client.HTTPConnection(address.hostname, address.port, timeout=timeout)) as connection:
         connection.request("GET", request_path(address), headers={"Accept": "text/event-stream"})
         with connection.getresponse() as response:
+            check_admission(response.status)
             if response.status != 200 or response.headers.get_content_type() != "text/event-stream":
                 raise ValueError(f"Expected an MCP event stream from WebStorm (HTTP {response.status}).")
             events = sse_events(response)

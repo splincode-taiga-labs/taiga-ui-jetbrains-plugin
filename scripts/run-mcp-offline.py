@@ -18,8 +18,9 @@ IPV4 = re.compile(r'inet_addr\("([^"]+)"\)')
 IPV6 = re.compile(r'inet_pton\(AF_INET6, "([^"]+)"')
 
 
-def external_connections(trace):
+def external_connections(trace, *, require_loopback=False):
     """Summarize attempted non-loopback IP connects, including failed syscalls."""
+    observed = False
     destinations = {}
     for line in trace:
         if not CONNECT.search(line):
@@ -32,9 +33,13 @@ def external_connections(trace):
         address = ipaddress.ip_address(match.group(1))
         if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
             address = address.ipv4_mapped
-        if not address.is_loopback:
+        if address.is_loopback:
+            observed = True
+        else:
             key = str(address)
             destinations[key] = destinations.get(key, 0) + 1
+    if require_loopback and not observed:
+        raise ValueError("No loopback IP connect observed during MCP smoke. Trace coverage is unverified.")
     return destinations
 
 
@@ -68,10 +73,13 @@ def inside(report_dir, sandbox_args):
     ]
     result = subprocess.run(command, cwd=ROOT)
     with trace_path.open(encoding="utf-8", errors="replace") as trace:
-        destinations = external_connections(trace)
+        destinations = external_connections(trace, require_loopback=result.returncode == 0)
     report = {
         "isolation": "linux-loopback-only",
         "sandboxExitCode": result.returncode,
+        "scope": "sandbox-and-descendants",
+        "attribution": "unclassified",
+        "transportEvidence": "connect-syscalls-only",
         "externalIpConnectAttempts": sum(destinations.values()),
         "destinations": destinations,
     }

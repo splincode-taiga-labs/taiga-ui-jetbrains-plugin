@@ -8,7 +8,7 @@ from mcp_client import connect
 
 
 @contextmanager
-def server_fixture(stream=False, bad_id=False):
+def server_fixture(stream=False, bad_id=False, deny=None):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -28,6 +28,9 @@ def server_fixture(stream=False, bad_id=False):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             method = request["method"]
             requests.append((method, dict(self.headers.items()), request))
+            if deny:
+                self.respond(deny, b"private server detail")
+                return
             if method == "notifications/initialized":
                 self.respond(202)
                 return
@@ -59,6 +62,15 @@ def server_fixture(stream=False, bad_id=False):
 
 
 class StreamableHttpTest(unittest.TestCase):
+    def test_admission_failure_never_changes_transport_or_echoes_response(self):
+        for status, reason in [(401, "authentication"), (403, "access refused"), (407, "Proxy")]:
+            with server_fixture(deny=status) as (endpoint, requests):
+                with self.assertRaisesRegex(ValueError, reason) as failure:
+                    with connect(endpoint, transport="http") as session:
+                        session.initialize()
+                self.assertNotIn("private", str(failure.exception))
+                self.assertEqual([r[0] for r in requests], ["initialize"])
+
     def test_json_and_event_stream_sessions(self):
         for stream in (False, True):
             with self.subTest(stream=stream), server_fixture(stream=stream) as (endpoint, requests):

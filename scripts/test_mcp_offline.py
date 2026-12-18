@@ -36,6 +36,13 @@ class OfflineRunnerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Cannot decode"):
             offline.external_connections(["connect(7, {sa_family=AF_INET, ...}, 16) = -1 ENETUNREACH"])
 
+    def test_successful_smoke_requires_trace_positive_control(self):
+        for lines in ([], ["unrelated"], ['connect(3, {sa_family=AF_INET, sin_addr=inet_addr("192.0.2.1")}, 16)']):
+            with self.assertRaisesRegex(ValueError, "unverified"):
+                offline.external_connections(lines, require_loopback=True)
+        trace = ['connect(3, {sa_family=AF_INET, sin_addr=inet_addr("127.0.0.1")}, 16)']
+        self.assertEqual(offline.external_connections(trace, require_loopback=True), {})
+
     def test_namespace_command(self):
         command = offline.namespace_command(Path("/tmp/report"), ["http://localhost:64321/sse", "--read-only"])
         self.assertEqual(command[:5], ["unshare", "--user", "--map-current-user", "--net", "--"])
