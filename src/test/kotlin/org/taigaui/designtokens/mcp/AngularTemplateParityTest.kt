@@ -17,6 +17,15 @@ import java.security.MessageDigest
 import java.util.HexFormat
 
 class AngularTemplateParityTest : TaigaMcpTestCase() {
+    fun testMissingInterpreterReportsConfigurationError() {
+        val root = getOrCreateProjectBaseDir().toNioPath()
+        val failure =
+            runCatching {
+                scanAngularTemplates(root, 1, root.resolve("missing-node").toString())
+            }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException && failure.message.orEmpty().contains("Node.js"))
+    }
+
     fun testIdenticalTemplateRangesAcrossConsumers() {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)

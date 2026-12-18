@@ -13,6 +13,7 @@ private val adapterFiles =
 internal fun scanAngularTemplates(
     root: Path,
     limit: Int,
+    node: String = "node",
     checkCancelled: () -> Unit = {},
 ): JsonObject {
     check(Files.isDirectory(root) && limit in 1..50) { "Select an Angular application directory." }
@@ -26,12 +27,17 @@ internal fun scanAngularTemplates(
         }
         val path = root.toRealPath().toString()
         val builder =
-            ProcessBuilder("node", "--max-old-space-size=512", "scan.mjs", path, limit.toString())
+            ProcessBuilder(node, "--max-old-space-size=512", "scan.mjs", path, limit.toString())
                 .directory(work.toFile())
                 .redirectOutput(output.toFile())
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
         builder.environment().keys.removeIf { it.equals("NODE_OPTIONS", true) || it.equals("NODE_PATH", true) }
-        val process = builder.start()
+        val process =
+            try {
+                builder.start()
+            } catch (error: java.io.IOException) {
+                throw IllegalStateException("Cannot start Node.js. Check the interpreter or PATH.", error)
+            }
         try {
             val start = System.nanoTime()
             while (!process.waitFor(100, TimeUnit.MILLISECONDS)) {

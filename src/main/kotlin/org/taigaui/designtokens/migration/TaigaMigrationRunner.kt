@@ -14,8 +14,6 @@ import com.intellij.execution.ui.ConsoleViewContentType
 import com.intellij.execution.ui.RunContentDescriptor
 import com.intellij.execution.ui.RunContentManager
 import com.intellij.ide.trustedProjects.TrustedProjects.isProjectTrusted
-import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
-import com.intellij.javascript.nodejs.interpreter.local.NodeJsLocalInterpreter
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.Service
@@ -36,6 +34,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import org.taigaui.designtokens.requireLocalNode
 import java.io.File
 import java.io.IOException
 import java.nio.file.Path
@@ -284,14 +283,6 @@ internal data class PreparedMigration(
             existing.run(execute)
         }
     }
-}
-
-private fun requireLocalNode(project: Project): File {
-    val configured = NodeJsInterpreterManager.getInstance(project).getInterpreter(false) as? NodeJsLocalInterpreter
-
-    return configured?.interpreterSystemDependentPath?.let(::File)?.takeIf(File::isFile)
-        ?: PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS("node")
-        ?: error("Select a local Node.js runtime in WebStorm or add Node.js to its PATH.")
 }
 
 internal fun saveWorkspaceDocuments(root: Path) {
