@@ -9,6 +9,7 @@ SMOKE_TOOLS = {
     "taiga_ui_inspect_project": {"source"},
     "taiga_ui_get_generation_context": {"source"},
     "taiga_ui_search_api": {"source", "query"},
+    "taiga_ui_api_at": {"source", "line", "column"},
     "taiga_ui_get_examples": {"source", "names"},
     "taiga_ui_search_icons": {"source", "query"},
     "taiga_ui_check_release": {"source"},
@@ -32,7 +33,11 @@ def router_command(name, arguments):
         raise ValueError("Router smoke permits only known read-only Taiga calls with explicit arguments.")
     tokens = [name]
     for key, value in arguments.items():
-        if isinstance(value, str):
+        if key in {"line", "column"}:
+            if type(value) is not int or value < 1:
+                raise ValueError("Expected a positive source position")
+            serialized = str(value)
+        elif isinstance(value, str):
             serialized = value
         elif isinstance(value, list) and all(isinstance(item, str) for item in value):
             serialized = json.dumps(value, ensure_ascii=False, separators=(",", ":"))

@@ -91,6 +91,9 @@ def check_network_requests(session, source):
     return requests
 
 
+BUTTON_POSITION = {"line": 7, "column": 34}
+
+
 def check_app(session, source, major, origin):
     def call(name, **arguments):
         return session.call("taiga_ui_" + name, {"source": source, **arguments})
@@ -111,6 +114,11 @@ def check_app(session, source, major, origin):
     check_docs(examples, major, origin)
     button, button_x = examples["results"]
     check_export(button, "TuiButton")
+    if source in {"taiga-ui-v4/mcp-smoke.ts", "taiga-ui-v5/mcp-smoke.ts"}:
+        binding = call("api_at", **BUTTON_POSITION)
+        require(binding.get("installedVersion") == version, "Button binding version mismatch")
+        require(binding.get("apiOrigin") == "INSTALLED_DECLARATIONS" and
+                binding.get("package") == "@taiga-ui/core", "Expected an installed core binding")
     if major == 5:
         check_export(button_x, "TuiButtonX")
     else:

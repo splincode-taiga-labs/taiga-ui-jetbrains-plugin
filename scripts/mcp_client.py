@@ -65,6 +65,10 @@ class McpToolError(ValueError):
         self.reason = "tool_error"
         if any("unable to determine the target project" in message for message in messages):
             self.reason = "target_project_unresolved"
+        elif name in {"taiga_ui_inspect_migration", "taiga_ui_inspect_nx_migration_plan"} and any(
+            "install the workspace dependencies first. the local nx cli is required." in message for message in messages
+        ):
+            self.reason = "local_nx_cli_missing"
         elif name == "taiga_ui_inspect_migration" and any(
             "this workspace already has a migrations.json file." in message for message in messages
         ):
