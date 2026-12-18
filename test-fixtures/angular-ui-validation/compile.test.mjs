@@ -302,3 +302,26 @@ test('installed public exports resolve TuiButton through the canonical core entr
     const entry = symbol.declarations[0].getSourceFile().fileName.replaceAll('\\', '/');
     assert.match(entry, /\/node_modules\/@taiga-ui\/core\//);
 });
+
+test('offline MCP button fixtures resolve direct and host inputs through installed declarations', (t) => {
+    for (const major of [4, 5]) {
+        const app = join(fixture, '../taiga-ui-v' + major);
+        const original = readFileSync(join(app, 'mcp-smoke.ts'), 'utf8');
+        const namespace = original.replace('{TuiButton}', '* as core').replace('[TuiButton]', '[core.TuiButton]');
+        const control = original.replace('imports: [TuiButton]', 'imports: []');
+
+        for (const contents of [original, namespace, control]) {
+            const { compiler, errors, source } = compile(t, contents, app);
+            assert.deepEqual(errors, []);
+            const component = source.statements.find(ts.isClassDeclaration);
+            const checker = compiler.getTemplateTypeChecker();
+            const [button] = checker.getTemplate(component);
+            const directives = checker.getDirectivesOfNode(component, button) ?? [];
+            const owners = (name) => directives
+                .filter(({ inputs }) => inputs.getByBindingPropertyName(name)?.length)
+                .map(({ ref }) => ref.node.name.text);
+            assert.deepEqual(owners('size'), contents === control ? [] : ['TuiButton']);
+            assert.deepEqual(owners('appearance'), contents === control ? [] : ['TuiAppearance']);
+        }
+    }
+});
