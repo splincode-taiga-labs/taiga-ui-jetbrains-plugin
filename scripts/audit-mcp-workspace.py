@@ -6,6 +6,7 @@ import http.client
 import json
 from pathlib import PurePosixPath
 
+from mcp_button import APPEARANCE_POSITION, BUTTON_POSITION, check_button_input, is_button_fixture
 from mcp_client import CHANGE_TOOLS as MUTATIONS, DirectProjectSession, McpToolError, connect, mislabeled_mutations
 
 PREFIX = "taiga_ui_"
@@ -176,6 +177,13 @@ def audit(session, cases, expected_version, exposure="any", assert_no_plugin_req
             try:
                 result = session.call(PREFIX + name, args)
                 status, reason = verdict(name, result, version)
+                if name == "api_at" and status == "PASS" and is_button_fixture(args["source"]):
+                    position = {"line": args["line"], "column": args["column"]}
+                    if position in (BUTTON_POSITION, APPEARANCE_POSITION):
+                        try:
+                            check_button_input(result, version, "size" if position == BUTTON_POSITION else "appearance")
+                        except ValueError:
+                            status, reason = "FAIL", "button_receiver_mismatch"
             except McpToolError as error:
                 if error.reason in MIGRATION_SETUP_ERRORS.get(name, set()):
                     status, reason = "UNAVAILABLE", error.reason

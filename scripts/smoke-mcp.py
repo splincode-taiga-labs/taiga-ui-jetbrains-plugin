@@ -5,6 +5,7 @@ import argparse
 import http.client
 import json
 
+from mcp_button import APPEARANCE_POSITION, BUTTON_POSITION, check_button_input, is_button_fixture
 from mcp_client import CHANGE_TOOLS, DirectProjectSession, connect, mislabeled_mutations
 from mcp_router import RouterSmokeSession, check_router_discovery
 
@@ -92,20 +93,6 @@ def check_network_requests(session, source):
     return requests
 
 
-BUTTON_POSITION = {"line": 7, "column": 34}
-APPEARANCE_POSITION = {"line": 7, "column": 43}
-
-
-def check_button_input(binding, version, name):
-    require(binding.get("installedVersion") == version, "Button binding version mismatch")
-    require(binding.get("apiOrigin") == "INSTALLED_DECLARATIONS" and
-            binding.get("package") == "@taiga-ui/core" and
-            binding.get("kind") == "INPUT" and binding.get("name") == name and
-            any(receiver.get("owner") == "TuiButton" and receiver.get("package") == "@taiga-ui/core"
-                for receiver in binding.get("receivers", [])),
-            f"Expected an installed TuiButton input named {name}")
-
-
 def check_app(session, source, major, origin):
     def call(name, **arguments):
         return session.call("taiga_ui_" + name, {"source": source, **arguments})
@@ -126,7 +113,7 @@ def check_app(session, source, major, origin):
     check_docs(examples, major, origin)
     button, button_x = examples["results"]
     check_export(button, "TuiButton")
-    if source in {"taiga-ui-v4/mcp-smoke.ts", "taiga-ui-v5/mcp-smoke.ts"}:
+    if is_button_fixture(source):
         check_button_input(call("api_at", **BUTTON_POSITION), version, "size")
         check_button_input(call("api_at", **APPEARANCE_POSITION), version, "appearance")
     if major == 5:

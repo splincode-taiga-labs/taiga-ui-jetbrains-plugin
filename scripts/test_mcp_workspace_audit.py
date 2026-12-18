@@ -198,6 +198,21 @@ class WorkspaceAuditTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing plugin request counters"):
             audit.read_counters({})
 
+    def test_fixture_positions_require_the_matching_installed_receiver(self):
+        for source in ("taiga-ui-v4/mcp-smoke.ts", "test-fixtures/taiga-ui-v4/mcp-smoke.ts",
+                       r"test-fixtures\taiga-ui-v4\mcp-smoke.ts"):
+            for column, name in [(34, "size"), (43, "appearance")]:
+                cases = audit.probes(source, "style.less", ".", 7, column)
+                binding = {"installedVersion": "4.69.0", "package": "@taiga-ui/core", "kind": "INPUT",
+                           "name": name, "apiOrigin": "INSTALLED_DECLARATIONS",
+                           "receivers": [{"owner": "TuiButton", "package": "@taiga-ui/core"}]}
+                for change, expected in [({}, "PASS"), ({"receivers": []}, "FAIL"), ({"name": "other"}, "FAIL"),
+                                         ({"status": "unavailable"}, "UNAVAILABLE")]:
+                    with self.subTest(source=source, column=column, change=change):
+                        session = Session({"api_at": {**binding, **change}})
+                        result = audit.audit(session, cases, "4.69.0")
+                        self.assertEqual(result["tools"]["api_at"]["status"], expected)
+
     def test_entity_api_requires_binding_comparison(self):
         result = {"installedVersion": "4.69.0", "apiOrigin": "INSTALLED_DECLARATIONS",
                   "name": "TuiButton", "installedBindings": True}
