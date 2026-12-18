@@ -414,7 +414,8 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             assertTrue(exports.isEmpty())
             assertEquals("unconfirmed", button.verificationStatus())
             val verification = button.getValue("exportVerification").jsonObject
-            assertTrue(verification.getValue("reason").jsonPrimitive.content.contains("public exports"))
+            val reason = verification.getValue("reason").jsonPrimitive.content
+            assertTrue(reason.contains("public exports"))
             assertEquals(listOf(JsonPrimitive("TuiButton"), JsonPrimitive("TuiButtonOptions")), unconfirmed)
         }
     }
