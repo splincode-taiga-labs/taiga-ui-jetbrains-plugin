@@ -40,6 +40,25 @@ class TaigaImportInspectionTest : CodeInsightFixtureTestCase<EmptyModuleFixtureB
     }
 
     @Test
+    fun testExportVerificationRequiresThePublicNameInTheInstalledPackage() {
+        installCheckbox("apps/v5", "5.18.0", "core")
+        val file =
+            configure(
+                "apps/v5/src/exports.ts",
+                "import {TuiCheckbox as LocalCheckbox, TuiMissing} from '@taiga-ui/core';",
+            )
+        val checkbox = TaigaImportTarget("TuiCheckbox", "@taiga-ui/core")
+        val candidates =
+            listOf(
+                checkbox,
+                TaigaImportTarget("LocalCheckbox", "@taiga-ui/core"),
+                TaigaImportTarget("TuiMissing", "@taiga-ui/core"),
+                TaigaImportTarget("TuiCheckbox", "@taiga-ui/kit"),
+            )
+        assertEquals(setOf(checkbox), file.verifyTaigaExports(candidates))
+    }
+
+    @Test
     fun testMovedExportUsesEachAppsInstalledPackagesInMixedPnpmWorkspace() {
         installCheckbox("apps/v4", "4.60.0", "kit")
         installCheckbox("apps/v5", "5.18.0", "core")

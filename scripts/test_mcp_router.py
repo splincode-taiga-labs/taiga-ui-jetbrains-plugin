@@ -39,11 +39,24 @@ class RouterSmokeTest(unittest.TestCase):
             position = smoke.BUTTON_POSITION
             line = path.read_text(encoding="utf-8").splitlines()[position["line"] - 1]
             self.assertTrue(line[position["column"] - 1:].startswith("size="))
+            host = smoke.APPEARANCE_POSITION
+            self.assertEqual(host["line"], position["line"])
+            self.assertTrue(line[host["column"] - 1:].startswith("appearance="))
             command = router_command("taiga_ui_api_at", {"source": source, **position})
             self.assertEqual(shlex.split(command)[-4:], ["--line", "7", "--column", "34"])
             for invalid in [0, -1, True, "34"]:
                 with self.assertRaises(ValueError):
                     router_command("taiga_ui_api_at", {"source": source, "line": 7, "column": invalid})
+
+    def test_button_input_requires_installed_receiver(self):
+        binding = {"installedVersion": "5.18.0", "package": "@taiga-ui/core", "kind": "INPUT",
+                   "name": "appearance", "apiOrigin": "INSTALLED_DECLARATIONS",
+                   "receivers": [{"owner": "TuiButton", "package": "@taiga-ui/core"}]}
+        smoke.check_button_input(binding, "5.18.0", "appearance")
+        for change in ({"name": "size"}, {"apiOrigin": "DOCUMENTATION"}, {"receivers": []},
+                       {"receivers": [{"owner": "TuiLink", "package": "@taiga-ui/core"}]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                smoke.check_button_input({**binding, **change}, "5.18.0", "appearance")
 
     def test_rejects_unknown_mutation_and_unsupported_arguments(self):
         for name, args in (

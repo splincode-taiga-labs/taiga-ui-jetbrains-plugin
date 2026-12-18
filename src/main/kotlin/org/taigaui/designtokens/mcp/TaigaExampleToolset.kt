@@ -113,6 +113,9 @@ private fun exportVerification(
             else -> "verified"
         },
     )
+    if (hasSourceFile && unconfirmed.isNotEmpty() && section.packageNames.isNotEmpty()) {
+        put("reason", "Check the installed package public exports and TypeScript resolution from this source file.")
+    }
     put("unconfirmedSymbols", unconfirmed.sorted().jsonStrings())
 }
 
