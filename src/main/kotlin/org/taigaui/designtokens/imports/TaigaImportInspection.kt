@@ -133,7 +133,23 @@ internal data class TaigaImportTarget(
 
 internal fun PsiFile.verifyTaigaExports(candidates: Collection<TaigaImportTarget>): Set<TaigaImportTarget> {
     val packages = originalFile.virtualFile?.installedTaigaPackages().orEmpty()
-    return verifyInstalledExports(candidates, packages)
+    if (this !is JSFile) return verifyInstalledExports(candidates, packages)
+
+    // Prefer the app's physical import. A synthetic PSI file may lack the app's module context.
+    val confirmed =
+        taigaImports().flatMapTo(mutableSetOf<TaigaImportTarget>()) { declaration ->
+            val name = declaration.taigaPackageName ?: return@flatMapTo emptyList()
+            val root = packages[name] ?: return@flatMapTo emptyList()
+            val targets = candidates.filter { it.packageName == name }
+            if (targets.isEmpty() || !declaration.resolvesWithin(root)) return@flatMapTo emptyList()
+
+            declaration.importSpecifiers.mapNotNull { specifier ->
+                ProgressManager.checkCanceled()
+                if (specifier.isDefault || specifier.isTypeOnly()) return@mapNotNull null
+                targets.firstOrNull { it.symbol == specifier.referenceName }?.takeIf { specifier.hasResolution() }
+            }
+        }
+    return confirmed + verifyInstalledExports(candidates - confirmed, packages)
 }
 
 internal fun PsiFile.verifyInstalledExports(

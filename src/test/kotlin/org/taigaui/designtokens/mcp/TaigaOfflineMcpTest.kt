@@ -251,7 +251,12 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 val fixture = fixtures.resolve(app)
                 Files.copy(fixture.resolve("package.json"), appPath.resolve("package.json"))
                 Files.createSymbolicLink(appPath.resolve("node_modules"), fixture.resolve("node_modules"))
-                Files.writeString(appPath.resolve("app.ts"), "export {};")
+                Files.copy(fixture.resolve("mcp-smoke.ts"), appPath.resolve("mcp-smoke.ts"))
+                Files.writeString(appPath.resolve("barrel.ts"), "export {TuiButton} from '@taiga-ui/core';")
+                Files.writeString(
+                    appPath.resolve("app.ts"),
+                    "import * as ui from './barrel'; export const button = ui.TuiButton;",
+                )
                 Files.writeString(
                     appPath.resolve("tsconfig.json"),
                     """{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler"}}""",
@@ -259,8 +264,11 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             }
             root.refresh(false, true)
 
-            for ((app, version) in apps) {
-                assertOfflineGeneration("$app/app.ts", version)
+            repeat(2) {
+                for ((app, version) in apps) {
+                    assertOfflineGeneration("$app/mcp-smoke.ts", version)
+                    assertOfflineGeneration("$app/app.ts", version)
+                }
             }
         }
     }
@@ -405,6 +413,8 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
         } else {
             assertTrue(exports.isEmpty())
             assertEquals("unconfirmed", button.verificationStatus())
+            val verification = button.getValue("exportVerification").jsonObject
+            assertTrue(verification.getValue("reason").jsonPrimitive.content.contains("public exports"))
             assertEquals(listOf(JsonPrimitive("TuiButton"), JsonPrimitive("TuiButtonOptions")), unconfirmed)
         }
     }

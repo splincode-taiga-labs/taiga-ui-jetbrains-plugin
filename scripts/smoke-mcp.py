@@ -75,7 +75,8 @@ def check_export(entry, symbol):
     require(entry["status"] == "available", f"{symbol}: example unavailable")
     require(
         {"symbol": symbol, "package": "@taiga-ui/core"} in entry["verifiedExports"],
-        f"{symbol}: export not verified against installed packages",
+        f"{symbol}: export not verified against installed packages. "
+        f"{(entry.get('exportVerification') or {}).get('reason', 'Check the source file and installed declarations.')}",
     )
 
 
@@ -92,6 +93,17 @@ def check_network_requests(session, source):
 
 
 BUTTON_POSITION = {"line": 7, "column": 34}
+APPEARANCE_POSITION = {"line": 7, "column": 43}
+
+
+def check_button_input(binding, version, name):
+    require(binding.get("installedVersion") == version, "Button binding version mismatch")
+    require(binding.get("apiOrigin") == "INSTALLED_DECLARATIONS" and
+            binding.get("package") == "@taiga-ui/core" and
+            binding.get("kind") == "INPUT" and binding.get("name") == name and
+            any(receiver.get("owner") == "TuiButton" and receiver.get("package") == "@taiga-ui/core"
+                for receiver in binding.get("receivers", [])),
+            f"Expected an installed TuiButton input named {name}")
 
 
 def check_app(session, source, major, origin):
@@ -115,10 +127,8 @@ def check_app(session, source, major, origin):
     button, button_x = examples["results"]
     check_export(button, "TuiButton")
     if source in {"taiga-ui-v4/mcp-smoke.ts", "taiga-ui-v5/mcp-smoke.ts"}:
-        binding = call("api_at", **BUTTON_POSITION)
-        require(binding.get("installedVersion") == version, "Button binding version mismatch")
-        require(binding.get("apiOrigin") == "INSTALLED_DECLARATIONS" and
-                binding.get("package") == "@taiga-ui/core", "Expected an installed core binding")
+        check_button_input(call("api_at", **BUTTON_POSITION), version, "size")
+        check_button_input(call("api_at", **APPEARANCE_POSITION), version, "appearance")
     if major == 5:
         check_export(button_x, "TuiButtonX")
     else:

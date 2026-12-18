@@ -24,6 +24,24 @@ const write = (file, text) => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
 };
+test('offline button exports come from each installed public entry on cold and warm reads', () => {
+    const cache = new Map();
+    const workspace = join(fixture, '..');
+    for (let pass = 0; pass < 2; pass++) {
+        for (const major of [4, 5]) {
+            const app = join(workspace, 'taiga-ui-v' + major);
+            const api = resolver(app, workspace, cache);
+            const pkg = '@taiga-ui/core';
+            const [button] = api.contracts(pkg, 'TuiButton');
+            assert.equal(button.symbol, 'TuiButton');
+            assert.equal(button.version.split('.')[0], String(major));
+            assert.ok(button.inputs.some((input) => input.alias === 'size'));
+            assert.equal(api.hasValue(pkg, 'TuiButtonX'), major === 5);
+            assert.equal(api.hasValue(pkg, 'TuiMissingButton'), false);
+        }
+    }
+});
+
 const version = JSON.parse(readFileSync(join(root, 'node_modules/@taiga-ui/core/package.json'))).version;
 const v4 = version.startsWith('4.');
 const field = v4 ? 'tuiTextfield' : 'tuiInput';
