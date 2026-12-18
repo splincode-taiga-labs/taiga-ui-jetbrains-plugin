@@ -1,6 +1,8 @@
 package org.taigaui.designtokens.completion
 
 import com.intellij.openapi.command.undo.UndoManager
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.ui.TestDialog
 import com.intellij.openapi.ui.TestDialogManager
@@ -69,6 +71,45 @@ class TemplateChangesTest : BasePlatformTestCase() {
         }
 
         previewTemplateChanges(project, revision, plan) { true }
+        assertTrue(plan.all { it.document.text == "after" })
+    }
+
+    fun testReadOnlySecondDocumentAndCancellationNeverStartAWrite() {
+        val plan = templatePlan()
+        val revision = VirtualFileManager.getInstance().modificationCount
+        val changes = mutableListOf<DocumentEvent>()
+        val observer =
+            object : DocumentListener {
+                override fun beforeDocumentChange(event: DocumentEvent) {
+                    changes.add(event)
+                }
+            }
+        plan.forEach { it.document.addDocumentListener(observer, testRootDisposable) }
+        var prompts = 0
+        previewTemplateChanges(project, revision, plan) {
+            prompts++
+            false
+        }
+        assertEquals(1, prompts)
+        assertTrue(changes.isEmpty())
+
+        val second = plan.last().document
+        second.setReadOnly(true)
+        try {
+            assertFalse(applyChanges(project, revision, plan))
+            assertTrue(changes.isEmpty())
+            assertTrue(plan.all { it.document.text == "before" })
+        } finally {
+            second.setReadOnly(false)
+        }
+
+        previewTemplateChanges(project, revision, plan) {
+            prompts++
+            assertTrue(changes.isEmpty())
+            true
+        }
+        assertEquals(2, prompts)
+        assertEquals(plan.map { it.document }.toSet(), changes.map { it.document }.toSet())
         assertTrue(plan.all { it.document.text == "after" })
     }
 
