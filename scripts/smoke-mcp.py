@@ -7,6 +7,7 @@ import json
 
 from mcp_button import APPEARANCE_POSITION, BUTTON_POSITION, check_button_input, is_button_fixture
 from mcp_client import CHANGE_TOOLS, DirectProjectSession, connect, mislabeled_mutations
+from mcp_nx import check_nx
 from mcp_router import RouterSmokeSession, check_router_discovery
 
 READ_TOOLS = {
@@ -136,7 +137,7 @@ def check_app(session, source, major, origin):
 
 
 def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plugin_requests=False,
-          router_only=False, project_path=None, strict_review=False, expected_connection=None):
+          router_only=False, project_path=None, strict_review=False, expected_connection=None, nx_fixtures=False):
     if router_only and read_only:
         raise ValueError("Router-only smoke cannot verify mutation visibility; run read-only discovery separately.")
     if strict_review:
@@ -159,13 +160,18 @@ def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plug
     if assert_no_plugin_requests:
         check_network_requests(session, v4_source)
     versions = {}
+    migrations = []
     for _ in range(2):
         versions["v4"] = check_app(session, v4_source, 4, origin)
         versions["v5"] = check_app(session, v5_source, 5, origin)
+        if nx_fixtures:
+            migrations.append(check_nx(session, router_only))
     result = {"status": "passed", "serverInfo": info.get("serverInfo"), "versions": versions, "origin": origin,
               "readOnly": read_only, "passes": 2}
     if assert_no_plugin_requests:
         result["networkRequests"] = check_network_requests(session, v5_source)
+    if migrations:
+        result["nxMigrations"] = migrations
     result["exposure"] = "router-only" if router_only else "direct"
     if router_only:
         result["routedTools"] = sorted(routed.called)
@@ -189,12 +195,13 @@ def main():
     parser.add_argument("--project-path", help="Opened IDE project path for direct or router calls when advertised")
     parser.add_argument("--strict-review", action="store_true", help="Reject generic tools on a dedicated review connection")
     parser.add_argument("--expected-connection", help="Approved WebStorm connection name for this run")
+    parser.add_argument("--nx-fixtures", action="store_true", help="Inspect the sandbox Nx fixtures without running migrations")
     args = parser.parse_args()
     try:
         with connect(args.endpoint, transport=args.transport) as session:
             result = smoke(session, args.v4_source, args.v5_source, args.origin, args.read_only,
                            args.assert_no_plugin_requests, args.router_only, args.project_path,
-                           args.strict_review, args.expected_connection)
+                           args.strict_review, args.expected_connection, args.nx_fixtures)
         result["transport"] = args.transport
         print(json.dumps(result, indent=2))
     except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:

@@ -1,0 +1,11 @@
+{
+    "name": "taiga-mcp-nx-fixture",
+    "private": true,
+    "scripts": {
+        "setup": "npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund && node link.mjs"
+    },
+    "dependencies": {
+        "@taiga-ui/cdk": "4.93.0",
+        "nx": "23.2.1"
+    }
+}

@@ -132,9 +132,12 @@ class McpClientTest(unittest.TestCase):
         with (patch.object(session, "initialize", return_value={}),
               patch.object(session, "list_tools", return_value=tools),
               patch.object(session, "call", side_effect=call) as calls,
+              patch.object(smoke, "check_nx", return_value={"fresh": "PASS"}) as nx,
               patch.object(smoke, "check_app", side_effect=app)):
             result = smoke.smoke(session, "v4.ts", "v5.ts", "BUNDLED", read_only=True,
-                                 assert_no_plugin_requests=True, project_path=path)
+                                 assert_no_plugin_requests=True, project_path=path, nx_fixtures=True)
+        self.assertEqual(nx.call_count, 2)
+        self.assertEqual(result["nxMigrations"], [{"fresh": "PASS"}] * 2)
         self.assertEqual(calls.call_count, 7)
         self.assertEqual(result["status"], "passed")
         self.assertNotIn(path, str(result))
