@@ -193,3 +193,7 @@ recorded evidence. For supported limitations, document the affected IDE/client a
 - Smoke JSON and network report (local paths):
 - Interactive checks:
 - Result and limitations:
+
+### Dedicated review connection
+
+On a pre-approved, isolated review connection use `--read-only --strict-review --expected-connection NAME` with the smoke runner. Discovery rejects all generic tools, including routers and shell tools, before the first tool call. Use the approved project path where supported. The first inspection checks the selected connection and subsequent inspections must retain its session. Start a fresh run after restarting either client or IDE. A successful smoke cannot enforce permissions on other servers or on host tools. Keep the consumer mounted read-only and use separate host permission controls. Never switch profiles to evade a denial.
