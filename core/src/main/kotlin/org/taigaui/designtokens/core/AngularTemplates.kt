@@ -14,11 +14,12 @@ private val adapterFiles =
 internal fun scanAngularTemplates(
     root: Path,
     limit: Int,
-    node: String = "node",
+    node: String? = "node",
     checkCancelled: () -> Unit = {},
 ): JsonObject {
     check(Files.isDirectory(root) && limit in 1..50) { "Select an Angular application directory." }
     checkCancelled()
+    if (node == null) return unavailableNode()
     val work = Files.createTempDirectory("taiga-templates-")
     val output = work.resolve("report.json")
     try {
@@ -36,8 +37,9 @@ internal fun scanAngularTemplates(
         val process =
             try {
                 builder.start()
-            } catch (error: java.io.IOException) {
-                throw IllegalStateException("Cannot start Node.js. Check the interpreter or PATH.", error)
+            } catch (_: java.io.IOException) {
+                checkCancelled()
+                return unavailableNode()
             }
         awaitAngularWorker(process, checkCancelled)
         check(process.exitValue() == 0 && Files.size(output) <= 1_048_576) {
@@ -66,5 +68,20 @@ internal fun awaitAngularWorker(
         if (process.isAlive) process.destroyForcibly().waitFor()
     }
 }
+
+private fun unavailableNode(): JsonObject =
+    Json
+        .parseToJsonElement(
+            """
+            {
+                "schemaVersion": 1, "status": "incomplete", "analyzed": 0, "partial": true, "findings": [],
+                "skipped": [{
+                    "file": ".", "reason": "node_unavailable",
+                    "message": "Cannot start Node.js. Select a local interpreter in WebStorm or check the CLI PATH."
+                }],
+                "integrations": {"playwright": null, "webmcp": null}
+            }
+            """.trimIndent(),
+        ).jsonObject
 
 private object AngularAdapter
