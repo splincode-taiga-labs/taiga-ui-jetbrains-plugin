@@ -12,8 +12,8 @@ PREFIX = "taiga_ui_"
 COUNTERS = {"documentation", "iconCatalog", "iconPreview", "releases"}
 
 MIGRATION_SETUP_ERRORS = {
-    "inspect_migration": {"new_migration_requires_no_saved_plan"},
-    "inspect_nx_migration_plan": {"saved_nx_migration_plan_missing", "saved_nx_migration_plan_missing_taiga_step"},
+    "inspect_migration": {"new_migration_requires_no_saved_plan", "local_nx_cli_missing"},
+    "inspect_nx_migration_plan": {"local_nx_cli_missing", "saved_nx_migration_plan_missing", "saved_nx_migration_plan_missing_taiga_step"},
 }
 
 
@@ -65,15 +65,20 @@ def verdict(name, result, version):
         if str(docs.get("major")) != version.split(".")[0]:
             return "FAIL", "documentation_major_mismatch"
 
+    if name == "get_examples":
+        for item in result.get("results", []):
+            if item.get("status") != "available":
+                continue
+            if {"symbol": "TuiButton", "package": "@taiga-ui/core"} in item.get("verifiedExports", []):
+                return "PASS", "checked"
+            if (item.get("exportVerification") or {}).get("status") == "source_file_required":
+                return "UNAVAILABLE", "source_file_required"
+        return "FAIL", "button_export_unconfirmed"
+
     checks = {
         "get_generation_context": lambda: bool(result.get("checklist")) and bool(result.get("commonMistakes")),
         "search_api": lambda: bool(result.get("matches")),
         "read_api": lambda: result.get("status") == "available" and isinstance(result.get("documentedInputs"), list),
-        "get_examples": lambda: any(
-            item.get("status") == "available" and
-            {"symbol": "TuiButton", "package": "@taiga-ui/core"} in item.get("verifiedExports", [])
-            for item in result.get("results", [])
-        ),
         "api_at": lambda: (
             result.get("apiOrigin") == "INSTALLED_DECLARATIONS" and bool(result.get("name")) and
             (result.get("installedBindings") is not True or

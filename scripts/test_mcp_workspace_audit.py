@@ -285,6 +285,8 @@ class WorkspaceAuditTest(unittest.TestCase):
         for message, status, reason in (
             ("migrations.json does not contain the Taiga UI v4 to v5 migration.", "UNAVAILABLE",
              "saved_nx_migration_plan_missing_taiga_step"),
+            ("Install the workspace dependencies first. The local nx CLI is required.", "UNAVAILABLE",
+             "local_nx_cli_missing"),
             ("Cannot read migrations.json: invalid JSON", "FAIL", "tool_error_or_invalid_response"),
             ("Unexpected migration inspection failure", "FAIL", "tool_error_or_invalid_response"),
         ):
@@ -304,3 +306,14 @@ class WorkspaceAuditTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ButtonEvidenceTest(unittest.TestCase):
+    def test_docs_alone_cannot_confirm_export(self):
+        item = {"status": "available", "verifiedExports": []}
+        data = {"installedVersion": "4.93.0", "documentation": {"available": True, "major": 4}, "results": [item]}
+        self.assertEqual(audit.verdict("get_examples", data, "4.93.0"), ("FAIL", "button_export_unconfirmed"))
+        item["exportVerification"] = {"status": "source_file_required"}
+        self.assertEqual(audit.verdict("get_examples", data, "4.93.0"), ("UNAVAILABLE", "source_file_required"))
+        item["exportVerification"] = {"status": "verified"}
+        item["verifiedExports"] = [{"symbol": "TuiButton", "package": "@taiga-ui/core"}]
+        self.assertEqual(audit.verdict("get_examples", data, "4.93.0"), ("PASS", "checked"))

@@ -32,6 +32,19 @@ class RouterSmokeTest(unittest.TestCase):
             '["components/button","components/button-x"]',
         ])
 
+    def test_sandbox_button_coordinates_and_router_types(self):
+        for major in (4, 5):
+            source = f"taiga-ui-v{major}/mcp-smoke.ts"
+            path = Path(__file__).resolve().parents[1] / "test-fixtures" / source
+            position = smoke.BUTTON_POSITION
+            line = path.read_text(encoding="utf-8").splitlines()[position["line"] - 1]
+            self.assertTrue(line[position["column"] - 1:].startswith("size="))
+            command = router_command("taiga_ui_api_at", {"source": source, **position})
+            self.assertEqual(shlex.split(command)[-4:], ["--line", "7", "--column", "34"])
+            for invalid in [0, -1, True, "34"]:
+                with self.assertRaises(ValueError):
+                    router_command("taiga_ui_api_at", {"source": source, "line": 7, "column": invalid})
+
     def test_rejects_unknown_mutation_and_unsupported_arguments(self):
         for name, args in (
             ("taiga_ui_apply_import_fixes", {"source": "a.ts"}),
