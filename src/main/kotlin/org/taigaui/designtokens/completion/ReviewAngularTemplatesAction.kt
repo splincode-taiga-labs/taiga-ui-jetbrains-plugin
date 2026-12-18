@@ -92,8 +92,10 @@ internal fun previewTemplateChanges(
     plan: List<TemplateChange>,
     confirm: (List<FolderColorPreview>) -> Boolean,
 ) {
-    if (plan.isEmpty() || owner.isDisposed || !confirm(plan.map { it.preview })) return
-    if (!owner.isDisposed && !applyChanges(owner, revision, plan)) {
+    if (plan.isEmpty() || owner.isDisposed) return
+    val proposed = plan.toList()
+    if (!confirm(proposed.map { it.preview }) || owner.isDisposed) return
+    if (proposed != plan || !applyChanges(owner, revision, proposed)) {
         Messages.showWarningDialog(owner, "Files changed or protected. Review the saved application again.", TITLE)
     }
 }

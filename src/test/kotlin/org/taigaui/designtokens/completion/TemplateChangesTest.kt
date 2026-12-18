@@ -74,6 +74,24 @@ class TemplateChangesTest : BasePlatformTestCase() {
         assertTrue(plan.all { it.document.text == "after" })
     }
 
+    fun testBatchChangedDuringConfirmationCannotApplyAnUnseenEdit() {
+        val plan = templatePlan().toMutableList()
+        val revision = VirtualFileManager.getInstance().modificationCount
+        val previous = TestDialogManager.setTestDialog(TestDialog.OK)
+        try {
+            previewTemplateChanges(project, revision, plan) { previews ->
+                assertEquals(listOf("after", "after"), previews.map { it.proposed })
+                val second = plan.last()
+                val unseen = FolderColorPreview("second.html", second.file.fileType, "before", "unseen")
+                plan[1] = second.copy(preview = unseen)
+                true
+            }
+            assertTrue(plan.all { it.document.text == "before" })
+        } finally {
+            TestDialogManager.setTestDialog(previous)
+        }
+    }
+
     fun testReadOnlySecondDocumentAndCancellationNeverStartAWrite() {
         val plan = templatePlan()
         val revision = VirtualFileManager.getInstance().modificationCount
