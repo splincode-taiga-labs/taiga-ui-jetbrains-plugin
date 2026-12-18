@@ -99,8 +99,8 @@ jobs:
                           exit 0
                       fi
 
-                      IFS=. read -r major minor patch <<< "${previous_tag#v}"
-                      version="$major.$minor.$((patch + 1))"
+                      IFS=. read -r major minor _ <<< "${previous_tag#v}"
+                      version="$major.$((minor + 1)).0"
                       channel=default
                   fi
 
@@ -318,7 +318,9 @@ jobs:
                       exit 1
                   fi
 
-                  git tag -a "${TAG}" "${BASE_SHA}" -m "Release ${TAG}"
+                  git -c user.name='github-actions[bot]' \
+                      -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                      tag -a "${TAG}" "${BASE_SHA}" -m "Release ${TAG}"
                   git push origin "refs/tags/${TAG}"
 
             - name: Publish to JetBrains Marketplace
