@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -248,6 +249,8 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         ['playwright', true, false, true],
         ['webmcp', false, true, true],
         ['both', true, true, true],
+        ['sibling-only', false, false, true],
+        ['removed', false, false, true],
         ['broken', true, true, false],
     ]) {
         const app = join(root, scenario);
@@ -261,7 +264,25 @@ test('installed Playwright helper distinguishes a broken Select from a working o
             class Example {}`;
         const path = app + '/example.ts';
         writeFileSync(path, source);
+        if (scenario === 'removed') {
+            for (const helper of ['playwright', 'webmcp']) install(app, '@taiga-ui-labs/' + helper);
+            assert.ok(Object.values(scan(app).integrations).every(Boolean));
+            rmSync(join(app, 'node_modules', '@taiga-ui-labs'), { recursive: true });
+        }
         const report = scan(app);
+        assert.deepEqual([Boolean(report.integrations.playwright), Boolean(report.integrations.webmcp)], [pw, web]);
+        if (process.env.TAIGA_CANDIDATE_CLI) {
+            const run = spawnSync(process.env.TAIGA_CANDIDATE_CLI, ['--offline', '--project', app, 'templates', '--json'], {
+                encoding: 'utf8',
+                timeout: 90000,
+            });
+            assert.ifError(run.error);
+            assert.equal(run.status, good ? 0 : 1, scenario);
+            const installed = JSON.parse(run.stdout);
+            for (const key of ['status', 'analyzed', 'partial', 'skipped', 'integrations', 'findings']) {
+                assert.deepEqual(installed[key], report[key], scenario + ': ' + key);
+            }
+        }
         assert.equal(report.status, good ? 'clean' : 'findings', JSON.stringify(report.skipped));
         await assert.rejects(verifyApplication(app, { report: { ...report, partial: undefined } }), /template report/);
         await assert.rejects(verifyApplication(app, { report: { ...report, status: 'incomplete' } }), /template report/);
@@ -286,6 +307,7 @@ test('installed Playwright helper distinguishes a broken Select from a working o
                 },
             },
         };
+        await assert.rejects(verifyApplication(app, { report, bridge, signal: AbortSignal.abort() }), { name: 'AbortError' });
         const result = await verifyApplication(app, {
             report,
             bridge,
@@ -354,9 +376,11 @@ test('dialog focus returns to its trigger', async (t) => {
     page.setDefaultTimeout(3500);
     await page.evaluate(() => window.mountControls());
     const trigger = page.getByText('Open settings', { exact: true });
-    await trigger.click();
-    await page.getByText('Done', { exact: true }).click();
     const button = await trigger.elementHandle();
+    await button.click();
+    const done = page.getByText('Done', { exact: true });
+    await done.click();
+    await done.waitFor({ state: 'detached' });
     try {
         await page.waitForFunction((node) => document.activeElement === node, button);
     } catch (error) {

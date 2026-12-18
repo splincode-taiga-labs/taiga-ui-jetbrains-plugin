@@ -66,3 +66,7 @@ Run `npm ci --prefix tools/angular --ignore-scripts`, install the repository fix
 ### Scope of a clean report
 
 Schema 1 adds `coverage.scope` and `coverage.excluded` to describe the static check. Older workers can omit them. A clean result covers supported standalone composition only. Keep strict compilation, PSI, accessibility, icons and runtime checks separate. Severity is left to the consumer. A skipped `missing_exports` with `verification: "unconfirmed"` identifies the first unresolved supported import per template using its TypeScript file, package specifier, original symbol and half-open UTF-16 range after LF normalization. Check the installed public entry and compiler before concluding that a symbol is absent.
+
+### Compare the candidate with the browser fixture
+
+Set `TAIGA_CANDIDATE_CLI` to an absolute executable from the installed distribution and run `node --test --test-name-pattern="installed Playwright helper" test-fixtures/angular-ui-validation/runtime.test.mjs` with the repository fixtures already provisioned. The test compares CLI reports against the worker before interacting with each offline page. Without this variable only the source worker runs. Browser helpers come from the public fixture. Run strict compilation and dialog focus separately.
