@@ -575,3 +575,37 @@ test('mixed scopes report unknown values outside the known directive families', 
     write(file, source.replace('imports:[Fake, NotAnExport, ', 'imports:['));
     assert.equal(scan(dir).status, 'clean');
 });
+
+test('standalone namespace members require installed public exports', (t) => {
+    for (const app of [fixture, join(fixture, '../taiga-ui-v5')]) {
+        const dir = directory(t, app);
+        const page = join(dir, 'button.ts');
+        const source = (expr, clause = '* as core') => `import {Component} from '@angular/core';
+import ${clause} from '@taiga-ui/core';
+@Component({standalone: true, imports: [${expr}], template: '<button tuiButton>Save</button>'})
+class Page {}`;
+        write(page, source('core.TuiButton'));
+        const result = scan(dir);
+        assert.deepEqual(result.skipped, []);
+        assert.equal(result.analyzed, 1);
+
+        const missing = source('core.TuiButton, core.TuiMissingButton');
+        write(page, missing);
+        const [gap] = scan(dir).skipped;
+        assert.equal(gap.reason, 'missing_exports');
+        assert.equal(gap.verification, 'unconfirmed');
+        assert.equal(missing.slice(gap.start, gap.end), 'TuiMissingButton');
+
+        for (const invalid of [
+            source('core.TuiButton', 'type * as core'),
+            source('core.TuiButton', '{TuiButton as core}'),
+            source('core.TuiButton, core'),
+            source('core[key]'),
+            source('core?.TuiButton'),
+            source('local.TuiButton'),
+        ]) {
+            write(page, invalid);
+            assert.equal(scan(dir).skipped[0].reason, 'dynamic_scope');
+        }
+    }
+});

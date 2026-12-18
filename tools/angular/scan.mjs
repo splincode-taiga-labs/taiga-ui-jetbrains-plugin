@@ -21,11 +21,12 @@ function owner(dir, root) {
 const prop = (obj, key) => obj.properties?.find((p) => p.name?.text === key)?.initializer;
 function components(source, skip) {
     const imports = new Map();
+    const namespaces = new Map();
     for (const stmt of source.statements) {
         if (!ts.isImportDeclaration(stmt) || stmt.importClause?.isTypeOnly) continue;
         const bindings = stmt.importClause?.namedBindings;
         if (bindings && ts.isNamespaceImport(bindings)) {
-            imports.set(bindings.name.text, [stmt.moduleSpecifier.text, '*']);
+            namespaces.set(bindings.name.text, stmt.moduleSpecifier.text);
             continue;
         }
         for (const item of bindings?.elements ?? []) {
@@ -38,24 +39,38 @@ function components(source, skip) {
                 ]);
         }
     }
+    function dependency(node) {
+        if (ts.isIdentifier(node)) return namespaces.has(node.text) ? null : imports.get(node.text);
+        if (
+            ts.isPropertyAccessExpression(node) &&
+            !node.questionDotToken &&
+            ts.isIdentifier(node.expression) &&
+            ts.isIdentifier(node.name)
+        ) {
+            const pkg = namespaces.get(node.expression.text);
+            if (packages.includes(pkg)) return [pkg, node.name.text, node.name.getStart(source), node.name.end];
+        }
+        return null;
+    }
     const result = [];
     for (const cls of source.statements.filter(ts.isClassDeclaration)) {
         for (const { expression: e } of ts.getDecorators(cls) ?? []) {
             if (!ts.isCallExpression(e)) continue;
             const decorator = e.expression;
             const qualified = ts.isPropertyAccessExpression(decorator) && ts.isIdentifier(decorator.expression);
-            const [module, name] = imports.get(qualified ? decorator.expression.text : decorator.text) ?? [];
-            if (module !== '@angular/core') continue;
-            if (qualified ? name !== '*' || decorator.name.text !== 'Component' : name !== 'Component') continue;
+            const [module, name] = qualified
+                ? [namespaces.get(decorator.expression.text), decorator.name.text]
+                : (imports.get(decorator.text) ?? []);
+            if (module !== '@angular/core' || name !== 'Component') continue;
             const meta = e.arguments[0];
             const deps = meta && prop(meta, 'imports');
+            const dependencies = deps && ts.isArrayLiteralExpression(deps) && deps.elements.map(dependency);
             const fields = meta?.properties?.map((p) => p.name?.text) ?? [];
             if (
-                !deps ||
-                !ts.isArrayLiteralExpression(deps) ||
+                !dependencies ||
                 fields.includes(undefined) ||
                 new Set(fields).size !== fields.length ||
-                deps.elements.some((n) => !ts.isIdentifier(n))
+                dependencies.includes(null)
             ) {
                 skip('dynamic_scope');
                 continue;
@@ -67,7 +82,7 @@ function components(source, skip) {
                 continue;
             }
             result.push({
-                deps: deps.elements.map((n) => imports.get(n.text)).filter((d) => d && packages.includes(d[0])),
+                deps: dependencies.filter((d) => d && packages.includes(d[0])),
                 inline: Boolean(inline),
                 value,
             });
