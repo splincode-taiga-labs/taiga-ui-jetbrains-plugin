@@ -59,6 +59,10 @@ Run `python3 scripts/installed_consumers.py /absolute/path/to/taiga /path/to/pub
 
 The runner requests offline template reports only. It checks final consumer file contents excluding Git, IDE metadata and dependencies. It cannot establish transient write safety. Capability detection is separate from strict compilation and browser execution. Run the existing authorized interaction controls separately and retain skipped outcomes.
 
+### Compare the candidate with the browser fixture
+
+Set `TAIGA_CANDIDATE_CLI` to an absolute executable from the installed distribution and run `node --test --test-name-pattern="installed Playwright helper" test-fixtures/angular-ui-validation/runtime.test.mjs` with the repository fixtures already provisioned. The test compares CLI reports against the worker before interacting with each offline page. Without this variable only the source worker runs. Browser helpers come from the public fixture. Run strict compilation and dialog focus separately.
+
 ## Reproduce
 
 Run `npm ci --prefix tools/angular --ignore-scripts`, install the repository fixtures, then run `node --test tools/angular/adapter.test.mjs`. The default fixture uses Taiga UI 4.69.0. The optional `npm run test:releases --prefix test-fixtures/angular-ui-validation` exercises 4.93.0, 4.112.0, 4.113.0, 5.18.0, 5.36.0 and 5.37.0. It covers compiler failures, keyboard selection, table rows and tree expansion. Run `npm run test:releases --prefix test-fixtures/angular-ui-validation -- --dialog` separately for focus restoration. On Angular 22.2.6 and Chromium 158, focus returned to the trigger on all four tested 4.x versions including the default fixture. The three 5.x versions failed this check. Do not treat a successful field test as dialog acceptance. The version list is test data. Detection uses installed declarations. Run `node test-fixtures/angular-ui-validation/generate-load.mjs` and `node tools/angular/benchmark.mjs` for the cold 1,000-component scan. The existing required performance job compares WebStorm highlighting and Doctor against main separately.
