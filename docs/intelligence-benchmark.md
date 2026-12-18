@@ -115,3 +115,11 @@ Use one revision for Build, Plugin Verifier, CLI packages and the installed plug
 - Run the packaged CLI smoke test above. For CI restricted to dependency alignment use `taiga --offline --json --project . validate packages`. Treat any nonzero exit as requiring attention. Full `validate` reports incomplete coverage when Angular PSI or effective styles are unavailable.
 
 For the installed IDE, disable MCP Server, restart WebStorm and select **Offline only**. Open a mixed Angular workspace. Check the [supported inspections and limitations](user-guide.md#select-and-accessible-names-in-angular-templates) in each app. Run Doctor, cancel a scan and repeat it. Verify that review leaves source files unchanged. Preview Select generation in an empty component, cancel and confirm no edit. Apply it, undo once and compare the file with the original. Close and reopen the project and check the IDE log for disposal errors. Record the observed results separately from [connected-client checks](mcp-acceptance.md).
+
+### Matched agent trials
+
+Generate the run order with `python3 scripts/agent_trials.py 20 42`. Use independent fresh public fixtures and sessions. Keep answers outside agent access. Compare plain, skills only, skills with 0.14 MCP and skills with candidate MCP. Pin model, settings, task, permission policy and initial fixture per block in a shared opaque `context` ID. Independently grade first complete code (`firstPass` boolean) and final code (`status` of pass, fail, blocked or unverified) against compiler and interaction controls.
+
+Append integer counts for `calls`, `taigaCalls`, `repeatedCalls`, uncached `input`, `output`, `cacheRead`, `cacheWrite` and elapsed `ms`. Use disjoint token counts. Missing usage prevents a cost comparison. Feed completed JSON lines into `python3 scripts/agent_trials.py < trials.jsonl`. Check the block count against the schedule. Report per-task results and all attempts alongside paired medians. Do not infer a speedup from synthetic tests.
+
+For the worker use `TAIGA_BENCH_REPEATS=40 node tools/angular/benchmark.mjs` after generating the load fixture. Record concurrent activity separately. The cancellation assertion covers cooperative scan checkpoints only. It cannot prove IDE child disposal.
