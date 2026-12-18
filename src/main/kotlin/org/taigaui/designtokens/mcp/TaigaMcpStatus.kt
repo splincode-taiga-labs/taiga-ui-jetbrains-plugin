@@ -167,21 +167,23 @@ internal fun claudeRegistration(
     val projects = config["projects"] as? JsonObject
     val normalized = paths.map { it.replace('\\', '/') }.toSet()
     val matching =
-        projects?.entries?.firstOrNull { (path, value) ->
-            path.replace('\\', '/') in normalized &&
-                ((value as? JsonObject)?.get("mcpServers") as? JsonObject)?.get(name) is JsonObject
-        }?.value as? JsonObject ?: return McpRegistration.MISSING
+        projects
+            ?.entries
+            ?.firstOrNull { (path, value) ->
+                path.replace('\\', '/') in normalized &&
+                    ((value as? JsonObject)?.get("mcpServers") as? JsonObject)?.get(name) is JsonObject
+            }?.value as? JsonObject
 
     // Claude Code records per-project MCP toggles separately from the server definitions.
-    val disabled = matching["disabledMcpServers"]
-    if (disabled != null && disabled !is JsonArray) return McpRegistration.UNKNOWN
-    if (disabled is JsonArray && disabled.any { it !is JsonPrimitive || !it.isString }) {
-        return McpRegistration.UNKNOWN
-    }
-    return if ((disabled as? JsonArray)?.any { (it as JsonPrimitive).content == name } == true) {
-        McpRegistration.DISABLED
-    } else {
-        McpRegistration.CONFIGURED
+    val disabled = matching?.get("disabledMcpServers")
+    return when {
+        matching == null -> McpRegistration.MISSING
+        disabled != null && disabled !is JsonArray -> McpRegistration.UNKNOWN
+        disabled is JsonArray && disabled.any { it !is JsonPrimitive || !it.isString } ->
+            McpRegistration.UNKNOWN
+        (disabled as? JsonArray)?.any { (it as JsonPrimitive).content == name } == true ->
+            McpRegistration.DISABLED
+        else -> McpRegistration.CONFIGURED
     }
 }
 
