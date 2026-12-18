@@ -8,7 +8,8 @@ import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 private val adapterFiles =
-    listOf("scan", "contracts", "rules", "packages", "integrations", "compiler").map { "$it.mjs" } + "typescript.cjs"
+    listOf("worker", "scan", "contracts", "rules", "packages", "integrations", "compiler").map { "$it.mjs" } +
+        "typescript.cjs"
 
 internal fun scanAngularTemplates(
     root: Path,
@@ -27,7 +28,7 @@ internal fun scanAngularTemplates(
         }
         val path = root.toRealPath().toString()
         val builder =
-            ProcessBuilder(node, "--max-old-space-size=512", "scan.mjs", path, limit.toString())
+            ProcessBuilder(node, "--max-old-space-size=512", "worker.mjs", path, limit.toString())
                 .directory(work.toFile())
                 .redirectOutput(output.toFile())
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
