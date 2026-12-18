@@ -60,7 +60,7 @@ def mcp_call(session, source, operation, query, *, tools=None, project_path=None
     elif operation == "api":
         arguments["sectionId"] = query
     elif operation == "examples":
-        arguments["names"] = [query]
+        arguments["names"] = query if isinstance(query, list) else [query]
     name = "taiga_ui_inspect_app" if operation == "validate" else "taiga_ui_" + TOOLS[operation]
     request = {"name": name, "arguments": project_arguments(tools or {}, name, arguments, project_path)}
     wire = session.send("tools/call", request)
@@ -161,6 +161,35 @@ def verify_contract(cli, mcp, args):
             raise ValueError(f"CLI and MCP differ for {operation}. Select the same app and snapshot revision.")
 
 
+def compare_recipes(mcp, names, tokenizer):
+    _, full, full_size = mcp("examples", names)
+    _, compact, compact_size = mcp("examples", names, compact=True)
+    if (full.get("installedVersion") != compact.get("installedVersion")
+            or full.get("documentation") != compact.get("documentation")):
+        raise ValueError("Example provenance changed")
+    seen = {}
+    references = 0
+    for name, old, new in zip(names, full["results"], compact["results"], strict=True):
+        if old.get("query") != name or new.get("query") != name:
+            raise ValueError("Example query order changed")
+        if new["status"] == "reference":
+            references += 1
+            if new["sectionId"] not in seen:
+                raise ValueError("Dangling section reference")
+            new = seen[new["sectionId"]]
+        elif new["status"] == "available":
+            seen[new["sectionId"]] = new
+        for key in ("sectionId", "status", "verifiedExports", "exportVerification", "example",
+                    "exampleLanguage", "exampleTruncated", "suggestions"):
+            if old.get(key) != new.get(key):
+                raise ValueError(f"Compact example changed {key}")
+    result = {"fullWireBytes": full_size, "compactWireBytes": compact_size, "references": references}
+    if tokenizer:
+        for label, payload in (("full", full), ("compact", compact)):
+            result[label + "PayloadTokens"] = len(tokenizer.encode(encode(payload).decode()))
+    return result
+
+
 def peak_rss():
     if platform.system() not in {"Linux", "Darwin"}:
         return None
@@ -250,6 +279,11 @@ def main():
                 if [item["sectionId"] for item in full["matches"]] != [item["sectionId"] for item in compact["matches"]]:
                     raise ValueError("Compact search changed the matching section IDs.")
                 report["mcp_search_response_bytes"] = {"full": full_bytes, "compact": compact_bytes}
+                schema = descriptors.get("taiga_ui_get_examples", {}).get("inputSchema", {})
+                if "compact" in schema.get("properties", {}):
+                    report["mcp_recipes"] = compare_recipes(mcp, [args.section, args.component], tokenizer)
+                else:
+                    report["mcp_recipes"] = {"status": "unsupported"}
                 verify_contract(cli, mcp, args)
             after = mcp("inspect", None)[1]
             report["mcp_plugin_network_requests"] = {

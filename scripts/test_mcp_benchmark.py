@@ -158,3 +158,25 @@ class BenchmarkTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class RecipeTest(unittest.TestCase):
+    def test_reference_preserves_verification_and_query_order(self):
+        names = ["components/button", "tuiButton"]
+        item = dict(query=names[0], sectionId=names[0], status="available", example="button",
+                    verifiedExports=[], exportVerification={"status": "unconfirmed"})
+        full = {"results": [item, dict(item, query=names[1])]}
+        ref = dict(query=names[1], status="reference", sectionId=names[0])
+        compact = {"results": [dict(item), ref]}
+
+        def compare():
+            call = Mock(side_effect=[(None, full, 500), (None, compact, 300)])
+            return benchmark.compare_recipes(call, names, None)
+
+        self.assertEqual(compare()["references"], 1)
+        ref["sectionId"] = "missing"
+        with self.assertRaisesRegex(ValueError, "Dangling"):
+            compare()
+        ref["sectionId"] = names[0]
+        compact["results"][0]["exportVerification"] = {"status": "verified"}
+        with self.assertRaisesRegex(ValueError, "exportVerification"):
+            compare()
