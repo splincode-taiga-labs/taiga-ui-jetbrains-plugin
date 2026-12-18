@@ -46,6 +46,25 @@ def check_discovery(tools, read_only):
         require(isinstance(tools[name].get("inputSchema"), dict), f"{name}: missing input schema")
 
 
+class PinnedSession:
+    """Check the approved connection on every inspection without exporting identifiers."""
+
+    def __init__(self, session, expected):
+        self.session = session
+        self.expected = expected
+        self.identity = None
+
+    def call(self, name, arguments):
+        result = self.session.call(name, arguments)
+        if name == "taiga_ui_inspect_project":
+            require(result.get("webStormConnection") == self.expected, "Unexpected WebStorm connection")
+            current = result.get("webStormSession")
+            require(isinstance(current, str) and current.strip(), "Missing IDE session")
+            require(self.identity is None or self.identity == current, "IDE session changed during smoke")
+            self.identity = current
+        return result
+
+
 def check_docs(result, major, origin):
     docs = result["documentation"]
     require(str(docs["major"]) == str(major), f"Wrong documentation major for v{major}")
@@ -112,16 +131,25 @@ def check_app(session, source, major, origin):
 
 
 def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plugin_requests=False,
-          router_only=False, project_path=None):
+          router_only=False, project_path=None, strict_review=False, expected_connection=None):
     if router_only and read_only:
         raise ValueError("Router-only smoke cannot verify mutation visibility; run read-only discovery separately.")
+    if strict_review:
+        require(read_only, "Strict review requires read-only exposure")
     info = session.initialize()
     tools = session.list_tools()
+    if strict_review:
+        require(all(name.startswith("taiga_ui_") for name in tools), "Unapproved generic tools exposed")
     if router_only:
         session = RouterSmokeSession(session, check_router_discovery(tools), project_path)
     else:
         check_discovery(tools, read_only)
         session = DirectProjectSession(session, tools, project_path)
+    routed = session
+    if expected_connection is not None:
+        require(expected_connection.strip(), "Empty connection name")
+        session = PinnedSession(session, expected_connection)
+        session.call("taiga_ui_inspect_project", {"source": v4_source})
     require(session.call("taiga_ui_convert_rem", {"rem": "1.25"})["css"] == "20px", "rem conversion failed")
     if assert_no_plugin_requests:
         check_network_requests(session, v4_source)
@@ -135,7 +163,11 @@ def smoke(session, v4_source, v5_source, origin, read_only=False, assert_no_plug
         result["networkRequests"] = check_network_requests(session, v5_source)
     result["exposure"] = "router-only" if router_only else "direct"
     if router_only:
-        result["routedTools"] = sorted(session.called)
+        result["routedTools"] = sorted(routed.called)
+    if expected_connection is not None:
+        result["connectionVerified"] = True
+    if strict_review:
+        result["exposure"] = "taiga-only-read-only"
     return result
 
 
@@ -150,11 +182,14 @@ def main():
     parser.add_argument("--transport", choices=["sse", "http"], default="sse")
     parser.add_argument("--router-only", action="store_true", help="Require hidden direct Taiga tools and use execute_tool")
     parser.add_argument("--project-path", help="Opened IDE project path for direct or router calls when advertised")
+    parser.add_argument("--strict-review", action="store_true", help="Reject generic tools on a dedicated review connection")
+    parser.add_argument("--expected-connection", help="Approved WebStorm connection name for this run")
     args = parser.parse_args()
     try:
         with connect(args.endpoint, transport=args.transport) as session:
             result = smoke(session, args.v4_source, args.v5_source, args.origin, args.read_only,
-                           args.assert_no_plugin_requests, args.router_only, args.project_path)
+                           args.assert_no_plugin_requests, args.router_only, args.project_path,
+                           args.strict_review, args.expected_connection)
         result["transport"] = args.transport
         print(json.dumps(result, indent=2))
     except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:

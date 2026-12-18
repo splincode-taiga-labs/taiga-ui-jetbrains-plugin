@@ -170,3 +170,26 @@ class McpClientTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ManagedReviewTest(unittest.TestCase):
+    def test_strict_review_stops_before_generic_or_taiga_calls(self):
+        for name in ("execute_tool", "execute_terminal_command", "create_new_file", "replace_text_in_file"):
+            session = McpSession(None, None)
+            tools = {"taiga_ui_" + key: {"inputSchema": {}} for key in smoke.READ_TOOLS}
+            tools[name] = {"annotations": {"readOnlyHint": True}}
+            with (patch.object(session, "initialize", return_value={}),
+                  patch.object(session, "list_tools", return_value=tools),
+                  patch.object(session, "call") as call):
+                with self.assertRaisesRegex(ValueError, "generic tools"):
+                    smoke.smoke(session, "a", "b", "BUNDLED", read_only=True, strict_review=True)
+                call.assert_not_called()
+
+    def test_session_switch_and_wrong_profile_stop_inspection(self):
+        session = McpSession(None, None)
+        first = {"webStormConnection": "approved", "webStormSession": "one"}
+        for changed in (dict(first, webStormSession="two"), dict(first, webStormConnection="other"), {}):
+            pinned = smoke.PinnedSession(session, "approved")
+            with patch.object(session, "call", side_effect=[first, changed]):
+                self.assertEqual(pinned.call("taiga_ui_inspect_project", {}), first)
+                with self.assertRaises(ValueError):
+                    pinned.call("taiga_ui_inspect_project", {})
