@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.taigaui.designtokens.cli.runCli
 import org.taigaui.designtokens.completion.proposedTemplate
+import org.taigaui.designtokens.core.awaitAngularWorker
 import org.taigaui.designtokens.core.scanAngularTemplates
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
@@ -17,6 +18,24 @@ import java.security.MessageDigest
 import java.util.HexFormat
 
 class AngularTemplateParityTest : TaigaMcpTestCase() {
+    fun testCancellationReapsWorkerBeforeReturningToCaller() {
+        val process = ProcessBuilder("node", "-e", "setInterval(() => {}, 1000)").start()
+        val cancelled = java.util.concurrent.CancellationException("cancel scan")
+        try {
+            val failure =
+                runCatching {
+                    awaitAngularWorker(process) {
+                        assertTrue(process.isAlive)
+                        throw cancelled
+                    }
+                }.exceptionOrNull()
+            assertSame(cancelled, failure)
+            assertFalse(process.isAlive)
+        } finally {
+            if (process.isAlive) process.destroyForcibly().waitFor()
+        }
+    }
+
     fun testMissingInterpreterReportsConfigurationError() {
         val root = getOrCreateProjectBaseDir().toNioPath()
         val failure =
