@@ -11,14 +11,16 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+PORT = re.compile(r"\bsin6?_port=htons\((\d+)\)")
 CONNECT = re.compile(r"\bconnect\(")
 IPV4 = re.compile(r'inet_addr\("([^"]+)"\)')
 IPV6 = re.compile(r'inet_pton\(AF_INET6, "([^"]+)"')
 
 
-def external_connections(trace, *, require_loopback=False):
+def external_connections(trace, *, require_loopback=False, expected_port=None):
     """Summarize attempted non-loopback IP connects, including failed syscalls."""
     observed = False
     destinations = {}
@@ -34,12 +36,14 @@ def external_connections(trace, *, require_loopback=False):
         if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
             address = address.ipv4_mapped
         if address.is_loopback:
-            observed = True
+            port = PORT.search(line)
+            if expected_port is None or (port and int(port.group(1)) == expected_port):
+                observed = True
         else:
             key = str(address)
             destinations[key] = destinations.get(key, 0) + 1
     if require_loopback and not observed:
-        raise ValueError("No loopback IP connect observed during MCP smoke. Trace coverage is unverified.")
+        raise ValueError("No matching loopback IP connect observed during MCP smoke. Trace coverage is unverified.")
     return destinations
 
 
@@ -73,7 +77,9 @@ def inside(report_dir, sandbox_args):
     ]
     result = subprocess.run(command, cwd=ROOT)
     with trace_path.open(encoding="utf-8", errors="replace") as trace:
-        destinations = external_connections(trace, require_loopback=result.returncode == 0)
+        destinations = external_connections(
+            trace, require_loopback=result.returncode == 0, expected_port=urlsplit(sandbox_args[0]).port or 80,
+        )
     report = {
         "isolation": "linux-loopback-only",
         "sandboxExitCode": result.returncode,
@@ -84,7 +90,7 @@ def inside(report_dir, sandbox_args):
         "destinations": destinations,
     }
     (report_dir / "network.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(report, indent=2))
+    print(json.dumps({k: v for k, v in report.items() if k != "destinations"}, indent=2))
     return result.returncode
 
 

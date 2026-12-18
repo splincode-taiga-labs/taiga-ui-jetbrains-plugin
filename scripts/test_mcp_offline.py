@@ -43,6 +43,14 @@ class OfflineRunnerTest(unittest.TestCase):
         trace = ['connect(3, {sa_family=AF_INET, sin_addr=inet_addr("127.0.0.1")}, 16)']
         self.assertEqual(offline.external_connections(trace, require_loopback=True), {})
 
+    def test_unrelated_local_services_do_not_prove_endpoint_visibility(self):
+        ipv4 = 'connect(3, {sa_family=AF_INET, sin_port=htons(8080), sin_addr=inet_addr("127.0.0.1")}, 16)'
+        ipv6 = 'connect(4, {sa_family=AF_INET6, sin6_port=htons(64321), inet_pton(AF_INET6, "::1", &addr)}, 28)'
+        for port, line in [(8080, ipv4), (64321, ipv6)]:
+            self.assertEqual(offline.external_connections([line], require_loopback=True, expected_port=port), {})
+        with self.assertRaisesRegex(ValueError, "unverified"):
+            offline.external_connections([ipv4, ipv6], require_loopback=True, expected_port=8081)
+
     def test_namespace_command(self):
         command = offline.namespace_command(Path("/tmp/report"), ["http://localhost:64321/sse", "--read-only"])
         self.assertEqual(command[:5], ["unshare", "--user", "--map-current-user", "--net", "--"])
