@@ -14,3 +14,5 @@ Local package metadata, declarations, project sources, and the project's existin
 After the last Angular edit, run `taiga --offline --project APP validate --json` for each affected app when available. Read findings even on a nonzero exit. Exit 4 or partial coverage leaves checks open. Use `taiga_ui_inspect_app` in app mode for Angular PSI when connected. Record unavailable checks explicitly. Package alignment alone cannot verify a template.
 
 Run the affected app's existing strict Angular build and relevant interaction tests within the task's permissions. Fix regressions introduced by your changes and rerun affected checks. Report commands, outcomes and remaining gaps before calling the work verified. During read-only review, preserve the workspace and report defects without edits.
+
+Record the app, installed version and evidence for each changed import or receiver. Separate static findings, strict compiler results and interaction outcomes. Mark a required check as blocked, failed or skipped when appropriate. Only claim verification when all required checks passed on the final revision.
