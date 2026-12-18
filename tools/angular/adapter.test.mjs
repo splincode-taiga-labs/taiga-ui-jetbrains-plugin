@@ -496,3 +496,23 @@ test('namespace decorators keep exact offsets alongside named imports', (t) => {
     assert.equal(finding.file, 'namespace.ts');
     assert.equal(namespace.slice(finding.start, finding.end), '<tui-tree/>');
 });
+
+test('unconfirmed named import points to the original symbol even with an external template', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'page.ts');
+    const source = component("templateUrl:'./page.html'").replace('TuiTree,', 'TuiTreeItemComponent as TuiTree,');
+    write(join(dir, 'page.html'), '<div></div>');
+    write(file, source);
+    const report = scan(dir);
+    assert.equal(report.status, 'incomplete');
+    const gap = report.skipped.find((item) => item.reason === 'missing_exports');
+    assert.equal(gap.file, 'page.ts');
+    assert.equal(gap.specifier, '@taiga-ui/kit');
+    assert.equal(gap.verification, 'unconfirmed');
+    assert.equal(source.slice(gap.start, gap.end), 'TuiTreeItemComponent');
+    write(file, source.replace('TuiTreeItemComponent as TuiTree', 'TuiTree as Tree').replace('TuiTree,', 'Tree,'));
+    const valid = scan(dir);
+    assert.equal(valid.status, 'clean');
+    assert.equal(valid.coverage.scope, 'standalone_template_composition');
+    assert.ok(valid.coverage.excluded.includes('strict_compilation'));
+});
