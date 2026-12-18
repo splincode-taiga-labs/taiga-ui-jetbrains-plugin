@@ -184,7 +184,7 @@ export function scan(path, limit = 50, signal) {
                 }
                 checked.add(dir);
             }
-            const { contracts, versions, key } = resolver(dir, boundary, cache);
+            const { contracts, hasValue, versions, key } = resolver(dir, boundary, cache);
             const version = versions['@taiga-ui/core'];
             if (
                 !/^[45]\./.test(version) ||
@@ -196,13 +196,14 @@ export function scan(path, limit = 50, signal) {
             }
             const groups = deps.map(([pkg, name]) => contracts(pkg, name));
             const scope = groups.flat();
-            const unresolved = groups.findIndex(
-                (group, i) =>
-                    !group.length &&
-                    /^Tui(Input|ComboBox|MultiSelect|Tree|Table|Select|Textfield|Dialog|DataList)/.test(deps[i][1]),
-            );
-            if (unresolved >= 0) {
-                const [specifier, symbol, start, end] = deps[unresolved];
+            let unresolved = false;
+            for (const [i, [specifier, symbol, start, end]] of deps.entries()) {
+                if (groups[i].length) continue;
+                const knownFamily = /^Tui(Input|ComboBox|MultiSelect|Tree|Table|Select|Textfield|Dialog|DataList)/.test(
+                    symbol,
+                );
+                if (!knownFamily && hasValue(specifier, symbol)) continue;
+                unresolved = true;
                 skip(descriptor.file, 'missing_exports', {
                     specifier,
                     symbol,
@@ -210,8 +211,8 @@ export function scan(path, limit = 50, signal) {
                     end,
                     verification: 'unconfirmed',
                 });
-                continue;
             }
+            if (unresolved) continue;
             if (!scope.length) {
                 reject('missing_exports');
                 continue;

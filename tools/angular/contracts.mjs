@@ -110,7 +110,13 @@ export function resolver(app, root, cache) {
         memo.set(key, result);
         return result;
     }
-    const result = { contracts, key, versions: Object.fromEntries(packs.map((p) => [p.pkg.name, p.pkg.version])) };
+    const hasValue = (pkg, name) => Boolean(lookup(pkg, name)?.flags & ts.SymbolFlags.Value);
+    const result = {
+        contracts,
+        hasValue,
+        key,
+        versions: Object.fromEntries(packs.map((p) => [p.pkg.name, p.pkg.version])),
+    };
     cache.set(key, result);
     return result;
 }
