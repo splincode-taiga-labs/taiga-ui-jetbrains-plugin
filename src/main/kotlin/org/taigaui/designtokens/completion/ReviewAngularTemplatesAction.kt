@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.taigaui.designtokens.core.scanAngularTemplates
 import org.taigaui.designtokens.project.selectedProjectDirectory
+import org.taigaui.designtokens.requireLocalNode
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.HexFormat
@@ -50,7 +51,8 @@ private class TemplateReview(
 
     override fun run(indicator: ProgressIndicator) {
         revision = VirtualFileManager.getInstance().modificationCount
-        val report = scanAngularTemplates(directory.toNioPath(), 50, indicator::checkCanceled)
+        val node = requireLocalNode(owner).absolutePath
+        val report = scanAngularTemplates(directory.toNioPath(), 50, node, indicator::checkCanceled)
         val findings = report.getValue("findings").jsonArray.map { it.jsonObject }
         val issues = findings.map { "${it.text("file")} @${it["start"]}: ${it.text("message")}" }
         val gaps = report.getValue("skipped").jsonArray.map { "Skipped: ${it.jsonObject.text("reason")}" }
