@@ -14,6 +14,7 @@ internal data class ExampleMatch(
 ) {
     fun toJson(
         hasDocumentation: Boolean,
+        compact: Boolean = false,
         enrich: JsonObjectBuilder.(TaigaEntityDoc) -> Unit = {},
     ) = buildJsonObject {
         put("query", query)
@@ -28,8 +29,12 @@ internal data class ExampleMatch(
         )
         entry?.let { section ->
             put("sectionId", section.sectionId)
-            put("title", section.title)
-            put("documentationUrl", section.documentationUri.toString())
+            if (compact) {
+                put("documentedSelectors", section.selectors.sorted().jsonStrings())
+            } else {
+                put("title", section.title)
+                put("documentationUrl", section.documentationUri.toString())
+            }
             put("example", section.example?.code?.take(6_000))
             put("exampleLanguage", section.example?.language)
             put("exampleTruncated", (section.example?.code?.length ?: 0) > 6_000)

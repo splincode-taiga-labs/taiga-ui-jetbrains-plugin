@@ -86,3 +86,7 @@ For Taiga UI changes, identify the installed version in the target app.
 Use the local taiga CLI, enabled IDE tools, or installed declarations.
 Read the API and an example, verify imports and bindings, and run the app's checks.
 ```
+
+### Compact example lookup
+
+When the descriptor offers `compact`, pass `true` to `taiga_ui_get_examples` for several names in one source file. Resolve a `reference` by reading the first result with that `sectionId`. It carries the example, documented selectors, verified exports and remaining uncertainty. A documented selector cannot prove a binding or an attached directive. Use the actual receiver for that check. Omit the flag for standalone results with documentation links.
