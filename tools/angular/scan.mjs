@@ -30,7 +30,12 @@ function components(source, skip) {
         }
         for (const item of bindings?.elements ?? []) {
             if (!item.isTypeOnly)
-                imports.set(item.name.text, [stmt.moduleSpecifier.text, item.propertyName?.text ?? item.name.text]);
+                imports.set(item.name.text, [
+                    stmt.moduleSpecifier.text,
+                    item.propertyName?.text ?? item.name.text,
+                    (item.propertyName ?? item.name).getStart(source),
+                    (item.propertyName ?? item.name).end,
+                ]);
         }
     }
     const result = [];
@@ -85,9 +90,9 @@ export function scan(path, limit = 50, signal) {
         bytes = 0,
         analyzed = 0,
         partial = false;
-    function skip(file, reason) {
+    function skip(file, reason, detail) {
         partial = true;
-        if (skipped.length < limit) skipped.push({ file: local(file), reason });
+        if (skipped.length < limit) skipped.push({ file: local(file), reason, ...detail });
     }
     function load(file) {
         if (!within(root, file) || realpathSync(file) !== file) throw Error('external');
@@ -144,6 +149,7 @@ export function scan(path, limit = 50, signal) {
                         continue;
                     }
                     templates.set(key, {
+                        file,
                         dir,
                         deps,
                         target,
@@ -190,14 +196,20 @@ export function scan(path, limit = 50, signal) {
             }
             const groups = deps.map(([pkg, name]) => contracts(pkg, name));
             const scope = groups.flat();
-            if (
-                groups.some(
-                    (g, i) =>
-                        !g.length &&
-                        /^Tui(Input|ComboBox|MultiSelect|Tree|Table|Select|Textfield|Dialog|DataList)/.test(deps[i][1]),
-                )
-            ) {
-                reject('missing_exports');
+            const unresolved = groups.findIndex(
+                (group, i) =>
+                    !group.length &&
+                    /^Tui(Input|ComboBox|MultiSelect|Tree|Table|Select|Textfield|Dialog|DataList)/.test(deps[i][1]),
+            );
+            if (unresolved >= 0) {
+                const [specifier, symbol, start, end] = deps[unresolved];
+                skip(descriptor.file, 'missing_exports', {
+                    specifier,
+                    symbol,
+                    start,
+                    end,
+                    verification: 'unconfirmed',
+                });
                 continue;
             }
             if (!scope.length) {
@@ -229,7 +241,19 @@ export function scan(path, limit = 50, signal) {
     if (!analyzed) skip(root, 'no_supported_templates');
     if (partial) for (const finding of findings) delete finding.edit;
     const status = partial ? 'incomplete' : findings.length ? 'findings' : 'clean';
-    return { schemaVersion: 1, status, analyzed, partial, findings, skipped, integrations: capabilities(root) };
+    return {
+        schemaVersion: 1,
+        status,
+        analyzed,
+        partial,
+        findings,
+        skipped,
+        coverage: {
+            scope: 'standalone_template_composition',
+            excluded: ['strict_compilation', 'general_binding_types', 'accessibility', 'icons', 'runtime'],
+        },
+        integrations: capabilities(root),
+    };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
     const result = scan(process.argv[2], Number(process.argv[3] ?? 50));
