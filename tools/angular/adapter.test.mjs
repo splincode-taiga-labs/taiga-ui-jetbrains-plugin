@@ -195,6 +195,15 @@ test('missing export and version replacement invalidate evidence on the next sca
         );
     const lookup = () => resolver(dir, dir, new Map()).contracts('@taiga-ui/core', 'Field');
     manifest('4.69.0');
+    const alias = file + '-previous';
+    write(
+        join(alias, 'package.json'),
+        JSON.stringify({ name: '@taiga-ui/core', version: '5.36.0', typings: './index.d.ts' }),
+    );
+    write(
+        join(alias, 'index.d.ts'),
+        'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"[alias]",never,{}>; }',
+    );
     write(join(file, 'index.d.ts'), 'export declare class Different {}');
     assert.deepEqual(lookup(), []);
     write(
@@ -204,6 +213,8 @@ test('missing export and version replacement invalidate evidence on the next sca
     assert.equal(lookup()[0].inputs[0].alias, 'publicName');
     manifest('5.36.0');
     assert.equal(lookup()[0].version, '5.36.0');
+    rmSync(file, { recursive: true });
+    assert.deepEqual(lookup(), []);
 });
 test('Playwright cancellation interrupts a pending selection without reading the model', async (t) => {
     const dir = directory(t, tmpdir());
@@ -515,4 +526,23 @@ test('unconfirmed named import points to the original symbol even with an extern
     assert.equal(valid.status, 'clean');
     assert.equal(valid.coverage.scope, 'standalone_template_composition');
     assert.ok(valid.coverage.excluded.includes('strict_compilation'));
+});
+
+test('mixed scopes report unknown values outside the known directive families', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'consumer.ts');
+    const source = component("template:'<div></div>'")
+        .replace('import {TuiTextfield', 'import {TuiImaginary as Fake, NotAnExport, type Unused, TuiTextfield')
+        .replace('imports:[', 'imports:[Fake, NotAnExport, ');
+    write(file, source);
+    const report = scan(dir);
+    assert.equal(report.status, 'incomplete');
+    const missing = report.skipped.filter(({ reason }) => reason === 'missing_exports');
+    assert.deepEqual(
+        missing.map(({ start, end }) => source.slice(start, end)),
+        ['TuiImaginary', 'NotAnExport'],
+    );
+    assert.equal(scan(dir, 1).skipped.length, 1);
+    write(file, source.replace('imports:[Fake, NotAnExport, ', 'imports:['));
+    assert.equal(scan(dir).status, 'clean');
 });
