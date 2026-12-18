@@ -43,7 +43,8 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             assertEquals("incomplete", report.getValue("status").jsonPrimitive.content)
             assertEquals("true", report.getValue("partial").jsonPrimitive.content)
             assertTrue(report.getValue("findings").jsonArray.isEmpty())
-            val gap = report.getValue("skipped").jsonArray.single().jsonObject
+            val skipped = report.getValue("skipped").jsonArray
+            val gap = skipped.single().jsonObject
             assertEquals("node_unavailable", gap.getValue("reason").jsonPrimitive.content)
             assertFalse(report.toString().contains(root.toString()))
         }
