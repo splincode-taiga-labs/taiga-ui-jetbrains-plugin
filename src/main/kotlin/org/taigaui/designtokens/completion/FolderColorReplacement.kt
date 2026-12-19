@@ -66,6 +66,7 @@ internal class FolderColorReplacement private constructor(
                     file.virtualFile.isWritable &&
                     file.virtualFile.path == file.path &&
                     file.document.isWritable &&
+                    file.document.getRangeGuard(0, file.document.textLength) == null &&
                     file.document.modificationStamp == file.stamp
             }
 
