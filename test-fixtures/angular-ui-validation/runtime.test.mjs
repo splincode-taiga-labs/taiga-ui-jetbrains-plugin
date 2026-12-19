@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { cpSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
+import { cpSync, mkdirSync, readFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { before, after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import core from './node_modules/@taiga-ui/core/package.json' with { type: 'json' };
@@ -233,7 +233,13 @@ test('generated Select writes the chosen person', async (t) => {
 });
 
 test('installed Playwright helper distinguishes a broken Select from a working one', async (t) => {
-    const { verifyApplication } = await import('../../tools/angular/integrations.mjs');
+    const candidate = process.env.TAIGA_CANDIDATE_CLI;
+    assert.ok(!candidate || isAbsolute(candidate), 'TAIGA_CANDIDATE_CLI must point to an absolute installed executable');
+    const launcher = candidate && realpathSync(candidate);
+    const adapter = launcher
+        ? pathToFileURL(join(dirname(launcher), '../angular/integrations.mjs'))
+        : new URL('../../tools/angular/integrations.mjs', import.meta.url);
+    const { verifyApplication } = await import(adapter);
     const { scan } = await import('../../tools/angular/scan.mjs');
     const { tuiWebMcpReadTool } = await import('@taiga-ui-labs/webmcp');
     const root = mkdtempSync(join(tmpdir(), 'taiga-agent-'));
@@ -244,6 +250,21 @@ test('installed Playwright helper distinguishes a broken Select from a working o
     for (const name of ['@taiga-ui', '@angular/core', '@playwright/test', 'playwright', 'playwright-core']) {
         install(root, name);
     }
+    const compareCandidate = (app, report, expectedExit, scenario) => {
+        if (!launcher) return report;
+        const run = spawnSync(launcher, ['--offline', '--project', app, 'templates', '--json'], {
+            encoding: 'utf8',
+            timeout: 90000,
+        });
+        assert.ifError(run.error);
+        assert.equal(run.status, expectedExit, scenario);
+        const installed = JSON.parse(run.stdout);
+        const expected = JSON.parse(JSON.stringify(report));
+        for (const key of ['status', 'analyzed', 'partial', 'skipped', 'integrations', 'findings']) {
+            assert.deepEqual(installed[key], expected[key], scenario + ': ' + key);
+        }
+        return installed;
+    };
     for (const [scenario, pw, web, good] of [
         ['neither', false, false, true],
         ['playwright', true, false, true],
@@ -266,23 +287,12 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         writeFileSync(path, source);
         if (scenario === 'removed') {
             for (const helper of ['playwright', 'webmcp']) install(app, '@taiga-ui-labs/' + helper);
-            assert.ok(Object.values(scan(app).integrations).every(Boolean));
+            const installed = compareCandidate(app, scan(app), 0, 'before removal');
+            assert.ok(Object.values(installed.integrations).every(Boolean));
             rmSync(join(app, 'node_modules', '@taiga-ui-labs'), { recursive: true });
         }
-        const report = scan(app);
+        const report = compareCandidate(app, scan(app), good ? 0 : 1, scenario);
         assert.deepEqual([Boolean(report.integrations.playwright), Boolean(report.integrations.webmcp)], [pw, web]);
-        if (process.env.TAIGA_CANDIDATE_CLI) {
-            const run = spawnSync(process.env.TAIGA_CANDIDATE_CLI, ['--offline', '--project', app, 'templates', '--json'], {
-                encoding: 'utf8',
-                timeout: 90000,
-            });
-            assert.ifError(run.error);
-            assert.equal(run.status, good ? 0 : 1, scenario);
-            const installed = JSON.parse(run.stdout);
-            for (const key of ['status', 'analyzed', 'partial', 'skipped', 'integrations', 'findings']) {
-                assert.deepEqual(installed[key], report[key], scenario + ': ' + key);
-            }
-        }
         assert.equal(report.status, good ? 'clean' : 'findings', JSON.stringify(report.skipped));
         await assert.rejects(verifyApplication(app, { report: { ...report, partial: undefined } }), /template report/);
         await assert.rejects(verifyApplication(app, { report: { ...report, status: 'incomplete' } }), /template report/);
@@ -321,7 +331,7 @@ test('installed Playwright helper distinguishes a broken Select from a working o
             },
         });
         assert.equal(result.templates.status, good ? 'passed' : 'failed');
-        assert.equal(result.playwright.status, pw ? (good ? 'passed' : 'failed') : 'skipped');
+        assert.equal(result.playwright.status, pw ? (good ? 'passed' : 'failed') : 'skipped', scenario);
         assert.equal(result.compiler, 'skipped');
         assert.deepEqual(result.webmcp, web ? { status: 'passed', data: { selected: pw && good } } : { status: 'skipped' });
         assert.equal(await selected(), pw && good);
