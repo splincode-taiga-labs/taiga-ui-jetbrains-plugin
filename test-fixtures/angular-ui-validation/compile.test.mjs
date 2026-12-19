@@ -38,6 +38,7 @@ function compile(t, contents, app = fixture) {
     ].filter(({ category }) => category === ts.DiagnosticCategory.Error);
 
     return {
+        directory,
         compiler: program.compiler,
         source: program.getTsProgram().getSourceFile(path),
         checker: program.getTsProgram().getTypeChecker(),
@@ -78,6 +79,23 @@ test('wrong bound input is rejected with all button imports present', (t) => {
         /bind to 'isLoading'/,
     );
     assert.deepEqual(compile(t, button(imports, '<button tuiButton [loading]="true">Save</button>')).errors, []);
+});
+
+test('a scoped clean composition report does not override strict template errors', async (t) => {
+    const { scan } = await import(process.env.TAIGA_SCAN_URL ?? new URL('../../tools/angular/scan.mjs', import.meta.url));
+    const imports = 'TuiButton, TuiButtonLoading';
+    const invalid = compile(t, button(imports, '<button tuiButton [isLoading]="true">Save</button>'));
+    expectError(invalid.errors, -998002, /bind to 'isLoading'/);
+    const valid = compile(t, button(imports, '<button tuiButton [loading]="true">Save</button>'));
+    assert.deepEqual(valid.errors, []);
+    for (const result of [invalid, valid]) {
+        const report = scan(result.directory);
+        assert.equal(report.status, 'clean');
+        assert.equal(report.analyzed, 1);
+        assert.ok(report.coverage.excluded.includes('strict_compilation'));
+        assert.ok(report.coverage.excluded.includes('psi'));
+        assert.deepEqual(report.skipped, []);
+    }
 });
 
 test('an unimported static directive still passes strict template compilation', (t) => {

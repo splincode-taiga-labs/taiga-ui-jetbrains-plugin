@@ -266,7 +266,7 @@ export function scan(path, limit = 50, signal) {
         skipped,
         coverage: {
             scope: 'standalone_template_composition',
-            excluded: ['strict_compilation', 'general_binding_types', 'accessibility', 'icons', 'runtime'],
+            excluded: ['strict_compilation', 'general_binding_types', 'accessibility', 'icons', 'runtime', 'psi'],
         },
         integrations: capabilities(root),
     };
