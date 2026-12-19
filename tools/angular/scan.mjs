@@ -24,6 +24,14 @@ function components(source, skip) {
     const namespaces = new Map();
     for (const stmt of source.statements) {
         if (!ts.isImportDeclaration(stmt) || stmt.importClause?.isTypeOnly) continue;
+        const defaultImport = stmt.importClause?.name;
+        if (defaultImport)
+            imports.set(defaultImport.text, [
+                stmt.moduleSpecifier.text,
+                'default',
+                defaultImport.getStart(source),
+                defaultImport.end,
+            ]);
         const bindings = stmt.importClause?.namedBindings;
         if (bindings && ts.isNamespaceImport(bindings)) {
             namespaces.set(bindings.name.text, stmt.moduleSpecifier.text);
@@ -40,7 +48,18 @@ function components(source, skip) {
         }
     }
     function dependency(node) {
-        if (ts.isIdentifier(node)) return namespaces.has(node.text) ? null : imports.get(node.text);
+        if (ts.isIdentifier(node)) {
+            if (namespaces.has(node.text)) return null;
+            const dependency = imports.get(node.text);
+            if (!dependency)
+                skip('unconfirmed_scope_import', {
+                    symbol: node.text,
+                    start: node.getStart(source),
+                    end: node.end,
+                    verification: 'unconfirmed',
+                });
+            return dependency;
+        }
         if (
             ts.isPropertyAccessExpression(node) &&
             !node.questionDotToken &&
@@ -75,6 +94,9 @@ function components(source, skip) {
                 skip('dynamic_scope');
                 continue;
             }
+            // An unconfirmed identifier isn't an absent slot. Other verified imports
+            // cannot make this component's standalone scope complete.
+            if (dependencies.includes(undefined)) continue;
             const inline = prop(meta, 'template');
             const value = inline ?? prop(meta, 'templateUrl');
             if (!value || !ts.isStringLiteralLike(value) || (inline && prop(meta, 'templateUrl'))) {
@@ -147,7 +169,7 @@ export function scan(path, limit = 50, signal) {
                     skip(file, 'malformed_source');
                     continue;
                 }
-                for (const { deps, inline, value } of components(src, (r) => skip(file, r))) {
+                for (const { deps, inline, value } of components(src, (reason, detail) => skip(file, reason, detail))) {
                     const target = inline ? file : resolve(dir, value.text);
                     if (!within(root, target)) {
                         skip(file, 'outside_scope');
