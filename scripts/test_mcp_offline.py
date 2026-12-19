@@ -1,5 +1,7 @@
 import importlib.util
 import io
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -50,6 +52,54 @@ class OfflineRunnerTest(unittest.TestCase):
             self.assertEqual(offline.external_connections([line], require_loopback=True, expected_port=port), {})
         with self.assertRaisesRegex(ValueError, "unverified"):
             offline.external_connections([ipv4, ipv6], require_loopback=True, expected_port=8081)
+
+    def test_counts_addressed_udp_sends_without_counting_connected_sends_twice(self):
+        ipv4 = '{sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("192.0.2.1")}'
+        ipv6 = '{sa_family=AF_INET6, sin6_port=htons(53), inet_pton(AF_INET6, "2001:db8::1", &sin6_addr)}'
+        loopback = '{sa_family=AF_INET, sin_port=htons(64321), sin_addr=inet_addr("127.0.0.1")}'
+        trace = [
+            f'100 connect(7, {loopback}, 16) = 0',
+            f'101 sendto(8, ""..., 30, 0, {ipv4}, 16) = -1 ENETUNREACH',
+            f'102 sendmsg(8, {{msg_name={ipv6}, msg_namelen=28, msg_iov=[]}}, 0) = -1 ENETUNREACH',
+            f'103 sendmmsg(8, [{{msg_hdr={{msg_name={ipv4}}}}}, {{msg_hdr={{msg_name={ipv6}}}}}], 2, 0) = -1 ENETUNREACH',
+            '101 sendto(8, ""..., 30, 0, NULL, 0) = 30',
+            '102 sendmsg(8, {msg_name=NULL, msg_iov=[]}, 0) = 30',
+            f'103 sendto(8, ""..., 30, 0, {loopback}, 16) = 30',
+        ]
+        self.assertEqual(
+            offline.external_attempts(trace, require_loopback=True, expected_port=64321),
+            ({}, {"192.0.2.1": 2, "2001:db8::1": 2}),
+        )
+
+    def test_addressed_loopback_send_does_not_replace_mcp_connect_positive_control(self):
+        trace = ['sendto(8, ""..., 30, 0, {sa_family=AF_INET, sin_port=htons(64321), sin_addr=inet_addr("127.0.0.1")}, 16) = 30']
+        with self.assertRaisesRegex(ValueError, "unverified"):
+            offline.external_attempts(trace, require_loopback=True, expected_port=64321)
+
+    def test_fails_if_any_ip_destination_in_batched_send_cannot_be_decoded(self):
+        trace = ['sendmmsg(8, [{msg_hdr={msg_name={sa_family=AF_INET, sin_addr=inet_addr("192.0.2.1")}}}, {msg_hdr={msg_name={sa_family=AF_INET6, ...}}}], 2, 0) = 2']
+        with self.assertRaisesRegex(ValueError, "Cannot decode"):
+            offline.external_attempts(trace)
+
+    def test_runner_reports_addressed_send_evidence_separately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report_dir = Path(directory)
+            (report_dir / "connect.trace").write_text(
+                '100 connect(7, {sa_family=AF_INET, sin_port=htons(64321), sin_addr=inet_addr("127.0.0.1")}, 16) = 0\n'
+                '101 sendto(8, ""..., 30, 0, {sa_family=AF_INET, sin_addr=inet_addr("192.0.2.1")}, 16) = -1 ENETUNREACH\n',
+                encoding="utf-8",
+            )
+            with patch.object(offline, "verify_isolation"), patch.object(offline.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                self.assertEqual(offline.inside(report_dir, ["http://localhost:64321/sse"]), 0)
+                command = run.call_args.args[0]
+                self.assertIn("trace=connect,sendto,sendmsg,sendmmsg", command)
+                self.assertEqual(command[command.index("-s") + 1], "0")
+            report = json.loads((report_dir / "network.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["externalIpConnectAttempts"], 0)
+            self.assertEqual(report["externalIpSendAttempts"], 1)
+            self.assertEqual(report["sendDestinations"], {"192.0.2.1": 1})
+            self.assertEqual(report["attribution"], "unclassified")
 
     def test_namespace_command(self):
         command = offline.namespace_command(Path("/tmp/report"), ["http://localhost:64321/sse", "--read-only"])
