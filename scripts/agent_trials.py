@@ -1,4 +1,5 @@
 """Generate interleaved trial IDs or summarize sanitized, independently scored agent runs."""
+import argparse
 import json
 import math
 import random
@@ -21,7 +22,37 @@ def schedule(repeats, seed):
                 yield {"task": task, "repeat": repeat, "arm": arm}
 
 
-def summarize(rows):
+def wilson(passes, total):
+    """95% Wilson score interval for a task's first or final pass rate."""
+    z = 1.959963984540054
+    rate = passes / total
+    scale = 1 + z * z / total
+    center = (rate + z * z / (2 * total)) / scale
+    margin = z * math.sqrt((rate * (1 - rate) + z * z / (4 * total)) / total) / scale
+    return [max(0.0, center - margin), min(1.0, center + margin)]
+
+
+def paired_median_ratio(matched, metric):
+    if not matched:
+        return None, None
+    pairs = [(g["baseline"][metric], g["candidate"][metric]) for g in matched]
+
+    def ratio(sample):
+        baseline, candidate = map(median, zip(*sample))
+        return candidate / baseline if baseline else None
+
+    estimate = ratio(pairs)
+    if estimate is None or len(pairs) < 10:
+        return estimate, None
+    rng = random.Random(280)
+    draws = [ratio(rng.choices(pairs, k=len(pairs))) for _ in range(2000)]
+    if None in draws:
+        return estimate, None
+    draws.sort()
+    return estimate, [draws[49], draws[1949]]
+
+
+def summarize(rows, expected_repeats=None):
     groups = {}
     for row in rows:
         key = row["task"], row["repeat"]
@@ -45,6 +76,8 @@ def summarize(rows):
     repeats = max(index for _, index in groups) + 1
     if repeats < 2 or len(groups) != len(TASKS) * repeats:
         raise ValueError("Incomplete task matrix")
+    if expected_repeats is not None and repeats != expected_repeats:
+        raise ValueError(f"Expected {expected_repeats} repetitions, received {repeats}")
     for task in TASKS:
         if len({groups[task, i]["plain"]["context"] for i in range(repeats)}) != 1:
             raise ValueError("Context drift between repetitions")
@@ -66,22 +99,34 @@ def summarize(rows):
         matched = [g for g in blocks if all(g[a]["status"] == "pass" for a in ARMS[2:])]
         details = {"matched": len(matched)}
         for arm in ARMS:
-            times = sorted(g[arm]["ms"] for g in blocks)
+            runs = [g[arm] for g in blocks]
+            times = sorted(r["ms"] for r in runs)
+            first_passes = sum(r["firstPass"] for r in runs)
+            final_passes = sum(r["status"] == "pass" for r in runs)
             details[arm] = {
                 "p95MsAllAttempts": times[math.ceil(0.95 * repeats) - 1],
-                "outcomes": Counter(g[arm]["status"] for g in blocks),
-                "firstPasses": sum(g[arm]["firstPass"] for g in blocks),
+                "outcomes": Counter(r["status"] for r in runs),
+                "firstPasses": first_passes,
+                "firstPassRate95CI": wilson(first_passes, repeats),
+                "finalPassRate95CI": wilson(final_passes, repeats),
             }
         for metric in ("calls", "tokens"):
-            baseline = median(g["baseline"][metric] for g in matched) if matched else 0
-            details[metric + "Ratio"] = median(g["candidate"][metric] for g in matched) / baseline if baseline else None
+            ratio, interval = paired_median_ratio(matched, metric)
+            details[metric + "Ratio"] = ratio
+            details[metric + "Ratio95CI"] = interval
         report["tasks"][task] = details
     return report
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3:
-        for trial in schedule(int(sys.argv[1]), int(sys.argv[2])):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("schedule", nargs="*", type=int, metavar="N")
+    parser.add_argument("--expected-repeats", type=int)
+    args = parser.parse_args()
+    if args.schedule:
+        if len(args.schedule) != 2 or args.expected_repeats is not None:
+            parser.error("Use REPEATS SEED to generate the schedule.")
+        for trial in schedule(*args.schedule):
             print(json.dumps(trial))
     else:
-        print(json.dumps(summarize(map(json.loads, sys.stdin)), indent=2))
+        print(json.dumps(summarize(map(json.loads, sys.stdin), args.expected_repeats), indent=2))
