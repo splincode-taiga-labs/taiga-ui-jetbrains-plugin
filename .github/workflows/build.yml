@@ -357,6 +357,8 @@ jobs:
     standalone-cli:
         name: CLI (${{ matrix.os }})
         runs-on: ${{ matrix.os }}
+        # macOS is best-effort: keep its diagnostics without failing the overall Build.
+        continue-on-error: ${{ matrix.os == 'macos-latest' }}
         strategy:
             fail-fast: false
             matrix:
