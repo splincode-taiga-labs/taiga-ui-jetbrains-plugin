@@ -123,6 +123,21 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         }
     }
 
+    fun testFailedWorkerReportsIncompleteInsteadOfThrowing() {
+        val root = getOrCreateProjectBaseDir().toNioPath()
+        val bin = File(System.getProperty("java.home"), "bin")
+        val executable = listOf(File(bin, "java"), File(bin, "java.exe")).first(File::isFile)
+
+        val report = scanAngularTemplates(root, 1, executable.absolutePath)
+
+        assertEquals("incomplete", report.getValue("status").jsonPrimitive.content)
+        assertEquals("true", report.getValue("partial").jsonPrimitive.content)
+        assertTrue(report.getValue("findings").jsonArray.isEmpty())
+        val gap = report.getValue("skipped").jsonArray.single().jsonObject
+        assertEquals("node_unavailable", gap.getValue("reason").jsonPrimitive.content)
+        assertFalse(report.toString().contains(root.toString()))
+    }
+
     fun testIdenticalTemplateRangesAcrossConsumers() {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)

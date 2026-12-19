@@ -394,6 +394,27 @@ jobs:
                       cli/build/distributions/*.zip
                       cli/build/reports/jacoco/test/jacocoTestReport.xml
 
+    angular-runtime:
+        name: Angular worker (Node ${{ matrix.node }})
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                node: [22, 24, 26]
+
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ matrix.node }}
+                  cache: npm
+                  cache-dependency-path: tools/angular/package-lock.json
+            - run: npm ci --prefix tools/angular --ignore-scripts --no-audit --no-fund
+              if: matrix.node != 26
+            - run: node --test tools/angular/worker-runtime.test.mjs
+              env:
+                  TAIGA_EXPECT_SUPPORTED: ${{ matrix.node != 26 }}
+
     plugin-verifier:
         name: Plugin Verifier
         needs: build

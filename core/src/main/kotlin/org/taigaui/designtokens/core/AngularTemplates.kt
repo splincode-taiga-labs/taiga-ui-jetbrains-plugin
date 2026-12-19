@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import java.nio.charset.CharacterCodingException
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -42,12 +42,14 @@ internal fun scanAngularTemplates(
         val process =
             try {
                 builder.start()
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
                 checkCancelled()
                 return unavailableNode()
             }
         awaitAngularWorker(process, checkCancelled)
-        return readTemplateReport(process.exitValue(), output)
+        val report = readTemplateReport(process.exitValue(), output)
+        checkCancelled()
+        return report
     } finally {
         Files.deleteIfExists(output)
         adapterFiles.forEach { Files.deleteIfExists(work.resolve(it)) }
@@ -59,15 +61,16 @@ private fun readTemplateReport(
     exitCode: Int,
     output: Path,
 ): JsonObject {
-    if (exitCode != 0 || Files.size(output) !in 1..1_048_576) return unavailableNode()
+    if (exitCode != 0) return unavailableNode()
 
     // A version manager can exit successfully after printing its own diagnostic instead of starting Node.
     val report =
         try {
+            if (Files.size(output) !in 1..1_048_576) return unavailableNode()
             Json.parseToJsonElement(Files.readString(output)) as? JsonObject
         } catch (_: SerializationException) {
             null
-        } catch (_: CharacterCodingException) {
+        } catch (_: IOException) {
             null
         }
     return report?.takeIf(JsonObject::isTemplateReport) ?: unavailableNode()
