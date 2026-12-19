@@ -59,6 +59,50 @@ class TaigaImportInspectionTest : CodeInsightFixtureTestCase<EmptyModuleFixtureB
     }
 
     @Test
+    fun testAliasCannotVerifyCanonicalExportsOrSuggestImportMoves() {
+        install("", "core", "4.60.0", "export declare class TuiButton {}")
+        install("apps/v5", "kit", "5.18.0", "export declare class TuiBadge {}")
+        val alias = "apps/v5/node_modules/@taiga-ui/core"
+        myFixture.addFileToProject(
+            "$alias/package.json",
+            """{"name":"@taiga-ui/kit","version":"5.18.0","types":"./index.d.ts"}""",
+        )
+        myFixture.addFileToProject("$alias/index.d.ts", "export declare class TuiButton {}")
+        val file =
+            configure(
+                "apps/v5/src/exports.ts",
+                "import {TuiButton} from '@taiga-ui/core'; import {TuiBadge} from '@taiga-ui/kit';",
+            )
+        val button = TaigaImportTarget("TuiButton", "@taiga-ui/core")
+        val badge = TaigaImportTarget("TuiBadge", "@taiga-ui/kit")
+        assertEquals(setOf(badge), file.verifyTaigaExports(listOf(button, badge)))
+
+        configure("apps/v5/src/move.ts", "import {TuiButton} from '@taiga-ui/kit';")
+        assertEmpty(problems())
+
+        val hoisted = configure("apps/v4/src/exports.ts", "import {TuiButton} from '@taiga-ui/core';")
+        assertEquals(setOf(button), hoisted.verifyTaigaExports(listOf(button)))
+    }
+
+    @Test
+    fun testOppositeMajorAliasDoesNotHideUniqueCanonicalReplacement() {
+        install("apps/v5", "core", "5.18.0", "export declare class TuiButton {}")
+        install("apps/v5", "kit", "5.18.0", "export declare class TuiBadge {}")
+        val alias = "apps/v5/node_modules/@taiga-ui/core-previous"
+        myFixture.addFileToProject(
+            "$alias/package.json",
+            """{"name":"@taiga-ui/core","version":"4.60.0","types":"./index.d.ts"}""",
+        )
+        myFixture.addFileToProject("$alias/index.d.ts", "export declare class TuiButton {}")
+
+        configure("apps/v5/src/move.ts", "import {<caret>TuiButton} from '@taiga-ui/kit';")
+        assertEquals(listOf("'TuiButton' is exported by '@taiga-ui/core' instead of '@taiga-ui/kit'"), problems())
+        applyFix("core")
+        assertEquals("import {TuiButton} from '@taiga-ui/core';", myFixture.file.text)
+        assertEmpty(problems())
+    }
+
+    @Test
     fun testMovedExportUsesEachAppsInstalledPackagesInMixedPnpmWorkspace() {
         installCheckbox("apps/v4", "4.60.0", "kit")
         installCheckbox("apps/v5", "5.18.0", "core")
