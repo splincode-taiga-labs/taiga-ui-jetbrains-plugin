@@ -18,6 +18,7 @@ import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiFileSystemItem
 import com.intellij.psi.impl.source.PsiFileImpl
 import com.intellij.psi.util.PsiTreeUtil
+import org.taigaui.designtokens.packageinfo.PackageJsonReader
 
 class TaigaImportInspection : LocalInspectionTool() {
     override fun buildVisitor(
@@ -206,11 +207,20 @@ private fun ES6ImportDeclaration.resolvesWithin(root: VirtualFile): Boolean {
 // Node chooses the nearest installation of each package independently, including hoisted siblings.
 private fun VirtualFile.installedTaigaPackages(): Map<String, VirtualFile> =
     buildMap {
+        val reader = PackageJsonReader()
+        val seen = mutableSetOf<String>()
         generateSequence(parent) { directory -> directory.parent }.forEach { directory ->
             directory.findFileByRelativePath("node_modules/@taiga-ui")?.children?.forEach { root ->
+                ProgressManager.checkCanceled()
                 val name = "@taiga-ui/${root.name}"
-                if (root.isDirectory && TAIGA_PACKAGE.matches(name) && root.findChild("package.json") != null) {
-                    putIfAbsent(name, root)
+                if (root.isDirectory && TAIGA_PACKAGE.matches(name) && seen.add(name)) {
+                    // A nearer alias shadows the hoisted package, but cannot prove a canonical import.
+                    val manifest = root.findChild("package.json")
+                    val metadata =
+                        manifest
+                            ?.takeIf { it.isInLocalFileSystem }
+                            ?.let { reader.readMetadata(it.toNioPath()) }
+                    if (metadata?.name == name) put(name, root)
                 }
             }
         }
