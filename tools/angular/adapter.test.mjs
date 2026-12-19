@@ -15,6 +15,9 @@ test('worker reports unsupported Node versions without a clean result', () => {
         assert.equal(result.status, 'incomplete');
         assert.equal(result.partial, true);
         assert.equal(result.skipped[0].reason, 'unsupported_node');
+        assert.ok(result.skipped[0].message.includes(version));
+        assert.ok(result.skipped[0].message.includes('JavaScript Runtime'));
+        assert.ok(result.skipped[0].message.includes('PATH'));
         assert.equal(result.analyzed, 0);
     }
 });

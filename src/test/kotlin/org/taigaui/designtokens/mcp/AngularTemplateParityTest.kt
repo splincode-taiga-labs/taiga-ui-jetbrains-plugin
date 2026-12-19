@@ -1,5 +1,8 @@
 package org.taigaui.designtokens.mcp
 
+import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
+import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterRef
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.testFramework.PsiTestUtil
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -7,17 +10,84 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.junit.Assume.assumeTrue
 import org.taigaui.designtokens.cli.runCli
 import org.taigaui.designtokens.completion.proposedTemplate
 import org.taigaui.designtokens.core.awaitAngularWorker
 import org.taigaui.designtokens.core.scanAngularTemplates
+import org.taigaui.designtokens.nodeOnPath
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.PrintStream
 import java.nio.file.Files
+import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.HexFormat
 
 class AngularTemplateParityTest : TaigaMcpTestCase() {
+    fun testProjectNodeTakesPriorityOnlyWhileExecutable() {
+        val root = getOrCreateProjectBaseDir()
+        assumeTrue(Files.getFileStore(root.toNioPath()).supportsFileAttributeView("posix"))
+        PsiTestUtil.addContentRoot(module, root)
+        val directory = Files.createDirectories(root.toNioPath().resolve(".nvm/versions/node/v24.15.0/bin"))
+        val node = Files.writeString(directory.resolve("node"), "#!/bin/sh\nexit 1\n").toFile()
+        val request =
+            buildJsonObject {
+                put("source", ".")
+                put("mode", "templates")
+            }
+        val inspect = tool("taiga_ui_inspect_app")
+        val manager = NodeJsInterpreterManager.getInstance(project)
+
+        fun skipReason(): String {
+            val report = inspect.callInProject(request).successData()
+            val skipped = report.getValue("skipped").jsonArray
+            val gap = skipped.single().jsonObject
+            return gap.getValue("reason").jsonPrimitive.content
+        }
+
+        assertTrue(node.setExecutable(true))
+        manager.setInterpreterRef(NodeJsInterpreterRef.create(node.absolutePath), testRootDisposable)
+        assertEquals("node_unavailable", skipReason())
+
+        assertTrue(node.setExecutable(false))
+        assertEquals("no_supported_templates", skipReason())
+    }
+
+    fun testNodePathLookupStopsAtFirstExecutableWithinTheSearchLimit() {
+        val root = getOrCreateProjectBaseDir().toNioPath()
+
+        fun installNode(directory: Path): File {
+            val name = if (SystemInfo.isWindows) "node.exe" else "node"
+            val file = Files.createFile(directory.resolve(name)).toFile()
+            if (!SystemInfo.isWindows) assertTrue(file.setExecutable(true))
+            return file
+        }
+
+        val first = installNode(Files.createDirectory(root.resolve("first bin")))
+        val second = installNode(Files.createDirectory(root.resolve("second")))
+        val missing = root.resolve("missing").toString() + File.pathSeparator
+        assertNull(nodeOnPath(null))
+        assertEquals(first, nodeOnPath(first.parent + File.pathSeparator + second.parent))
+        assertEquals(second, nodeOnPath(missing.repeat(127) + second.parent))
+        assertNull(nodeOnPath(missing.repeat(128) + second.parent))
+    }
+
+    fun testNodeLauncherOutputIsNotExposedAsAReport() {
+        val root = getOrCreateProjectBaseDir().toNioPath()
+        assumeTrue(Files.getFileStore(root).supportsFileAttributeView("posix"))
+        val node = root.resolve("node")
+        val invalid = """{"schemaVersion":1,"status":"clean","analyzed":1,"partial":null,"findings":[],"skipped":[]}"""
+        val empty = """{"schemaVersion":1,"status":"clean","analyzed":0,"partial":false,"findings":[],"skipped":[]}"""
+        for (output in listOf("", "not a report", "{}", "\\0377", invalid, empty)) {
+            Files.writeString(node, "#!/bin/sh\nprintf '%b' '$output'\n")
+            assertTrue(node.toFile().setExecutable(true))
+            val report = scanAngularTemplates(root, 1, node.toString())
+            assertEquals(output, "incomplete", report.getValue("status").jsonPrimitive.content)
+            assertEquals(output, "true", report.getValue("partial").jsonPrimitive.content)
+        }
+    }
+
     fun testCancellationReapsWorkerBeforeReturningToCaller() {
         val process = ProcessBuilder("node", "-e", "setInterval(() => {}, 1000)").start()
         val cancelled = java.util.concurrent.CancellationException("cancel scan")
@@ -46,6 +116,9 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             val skipped = report.getValue("skipped").jsonArray
             val gap = skipped.single().jsonObject
             assertEquals("node_unavailable", gap.getValue("reason").jsonPrimitive.content)
+            val message = gap.getValue("message").jsonPrimitive.content
+            assertTrue(message.contains("JavaScript Runtime"))
+            assertTrue(message.contains("PATH"))
             assertFalse(report.toString().contains(root.toString()))
         }
     }
