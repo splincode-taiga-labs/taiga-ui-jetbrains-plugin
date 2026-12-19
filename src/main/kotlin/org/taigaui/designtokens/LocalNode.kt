@@ -18,8 +18,13 @@ internal fun localNode(project: Project): File? {
     val configured = NodeJsInterpreterManager.getInstance(project).getInterpreter(false) as? NodeJsLocalInterpreter
     val executable = configured?.interpreterSystemDependentPath?.let(::File)
 
-    return executable?.takeIf(File::isExecutableFile) ?: nodeOnPath(System.getenv("PATH"))
+    return resolveLocalNode(executable) { nodeOnPath(System.getenv("PATH")) }
 }
+
+internal fun resolveLocalNode(
+    configured: File?,
+    fromPath: () -> File?,
+): File? = configured?.takeIf { it.isAbsolute && it.isExecutableFile() } ?: fromPath()
 
 internal fun nodeOnPath(path: String?): File? {
     val extensions =
