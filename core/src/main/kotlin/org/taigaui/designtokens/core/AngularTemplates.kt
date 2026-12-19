@@ -1,8 +1,13 @@
 package org.taigaui.designtokens.core
 
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import java.nio.charset.CharacterCodingException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -42,15 +47,50 @@ internal fun scanAngularTemplates(
                 return unavailableNode()
             }
         awaitAngularWorker(process, checkCancelled)
-        check(process.exitValue() == 0 && Files.size(output) <= 1_048_576) {
-            "Template analysis unavailable. Check Node.js and the selected project."
-        }
-        return Json.parseToJsonElement(Files.readString(output)).jsonObject
+        return readTemplateReport(process.exitValue(), output)
     } finally {
         Files.deleteIfExists(output)
         adapterFiles.forEach { Files.deleteIfExists(work.resolve(it)) }
         Files.deleteIfExists(work)
     }
+}
+
+private fun readTemplateReport(
+    exitCode: Int,
+    output: Path,
+): JsonObject {
+    if (exitCode != 0 || Files.size(output) !in 1..1_048_576) return unavailableNode()
+
+    // A version manager can exit successfully after printing its own diagnostic instead of starting Node.
+    val report =
+        try {
+            Json.parseToJsonElement(Files.readString(output)) as? JsonObject
+        } catch (_: SerializationException) {
+            null
+        } catch (_: CharacterCodingException) {
+            null
+        }
+    return report?.takeIf(JsonObject::isTemplateReport) ?: unavailableNode()
+}
+
+private fun JsonObject.isTemplateReport(): Boolean {
+    val findings = get("findings") as? JsonArray ?: return false
+    val skipped = get("skipped") as? JsonArray ?: return false
+    val analyzed = get("analyzed") as? JsonPrimitive ?: return false
+    val count = analyzed.intOrNull ?: return false
+    val partial = skipped.isNotEmpty()
+    val minimum = if (partial) 0 else 1
+    if (analyzed.isString || count < minimum) return false
+
+    val status =
+        when {
+            partial -> "incomplete"
+            findings.isNotEmpty() -> "findings"
+            else -> "clean"
+        }
+    return get("schemaVersion") == JsonPrimitive(1) &&
+        get("status") == JsonPrimitive(status) &&
+        get("partial") == JsonPrimitive(partial)
 }
 
 internal fun awaitAngularWorker(
@@ -77,7 +117,7 @@ private fun unavailableNode(): JsonObject =
                 "schemaVersion": 1, "status": "incomplete", "analyzed": 0, "partial": true, "findings": [],
                 "skipped": [{
                     "file": ".", "reason": "node_unavailable",
-                    "message": "Cannot start Node.js. Select a local interpreter in WebStorm or check the CLI PATH."
+                    "message": "Template analysis unavailable. Select a local Node.js interpreter in WebStorm Settings | Languages & Frameworks | JavaScript Runtime or check the CLI PATH."
                 }],
                 "integrations": {"playwright": null, "webmcp": null}
             }

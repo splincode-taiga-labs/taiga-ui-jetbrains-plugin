@@ -1,6 +1,12 @@
 # Review Angular templates
 
-Save the application first. Use Node.js 22.22.3+ in the 22 line or 24.15+ in the 24 line on the CLI PATH. WebStorm uses the configured local project interpreter first and falls back to the IDE process PATH when no local file is configured. The adapter ships with Angular compiler 22 and TypeScript 6. The TypeScript parser locates component metadata and follows exported declarations. Angular parses the actual template with its escaped-string mode for inline literals. This avoids separate parsers for Java and WebStorm. The application's own strict build remains the authority for syntax and type checking, especially on older Angular versions.
+Save the application first. Template checks support Node.js 22.22.3 or later in the 22 line and 24.15.0 or later in the 24 line.
+
+- In WebStorm, select a local Node.js executable under **Settings | Languages & Frameworks | JavaScript Runtime**. On macOS with nvm, select the full path printed by `node -p "process.execPath"` in a terminal running the desired version. Both Project View and MCP use this interpreter even when the GUI cannot find Node.js on its PATH.
+- If the configured file is missing or lacks execute permission, the plugin uses the first Node.js executable in an absolute directory among the first 128 entries of the IDE process PATH. The CLI uses its own PATH.
+- A missing or failed launcher returns `node_unavailable`. An unsupported version returns `unsupported_node` with the detected version. Both mean the scan is incomplete. Select a supported runtime and repeat the check.
+
+The adapter ships with Angular compiler 22 and TypeScript 6. The TypeScript parser locates component metadata and follows exported declarations. Angular parses the actual template with its escaped-string mode for inline literals. This avoids separate parsers for Java and WebStorm. The application's own strict build remains the authority for syntax and type checking, especially on older Angular versions.
 
 ## Run and interpret
 

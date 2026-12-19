@@ -17,7 +17,7 @@ export function runtimeGap(version) {
                 file: '.',
                 reason: 'unsupported_node',
                 version,
-                message: 'Select Node.js 22.22.3+ (22.x) or 24.15+ (24.x) in WebStorm or on the CLI PATH.',
+                message: `Node.js ${version} is unsupported. Select 22.22.3+ (22.x) or 24.15+ (24.x) in WebStorm Settings | Languages & Frameworks | JavaScript Runtime or on the CLI PATH.`,
             },
         ],
         integrations: { playwright: null, webmcp: null },
