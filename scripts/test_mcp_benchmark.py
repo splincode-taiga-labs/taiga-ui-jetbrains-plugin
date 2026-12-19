@@ -156,23 +156,24 @@ class BenchmarkTest(unittest.TestCase):
         self.assertNotIn(self.path, print_result.call_args.args[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class RecipeTest(unittest.TestCase):
     def test_reference_preserves_verification_and_query_order(self):
         names = ["components/button", "tuiButton"]
         item = dict(query=names[0], sectionId=names[0], status="available", example="button",
                     verifiedExports=[], exportVerification={"status": "unconfirmed"})
-        full = {"results": [item, dict(item, query=names[1])]}
+        full = {"matched": 2, "results": [item, dict(item, query=names[1])]}
         ref = dict(query=names[1], status="reference", sectionId=names[0])
-        compact = {"results": [dict(item), ref]}
+        compact = {"matched": 2, "results": [dict(item), ref]}
 
         def compare():
             call = Mock(side_effect=[(None, full, 500), (None, compact, 300)])
             return benchmark.compare_recipes(call, names, None)
 
-        self.assertEqual(compare()["references"], 1)
+        measured = compare()
+        self.assertEqual(measured["references"], 1)
+        self.assertEqual(measured["matched"], 2)
+        self.assertEqual(measured["uniqueSections"], 1)
+        self.assertEqual(measured["status"], "available")
         ref["sectionId"] = "missing"
         with self.assertRaisesRegex(ValueError, "Dangling"):
             compare()
@@ -180,3 +181,42 @@ class RecipeTest(unittest.TestCase):
         compact["results"][0]["exportVerification"] = {"status": "verified"}
         with self.assertRaisesRegex(ValueError, "exportVerification"):
             compare()
+
+    def test_repeated_full_recipe_cannot_pass_as_compact(self):
+        names = ["components/button", "tuiButton"]
+        item = dict(query=names[0], sectionId=names[0], status="available", example="button")
+        results = [item, dict(item, query=names[1])]
+        payload = {"matched": 2, "results": results}
+        call = Mock(side_effect=[(None, payload, 500), (None, payload, 300)])
+        with self.assertRaisesRegex(ValueError, "Repeated section"):
+            benchmark.compare_recipes(call, names, None)
+
+    def test_match_count_and_unavailable_recipes_are_visible(self):
+        names = ["components/button"]
+        item = {"query": names[0], "status": "not_found"}
+        full = {"matched": 0, "results": [item]}
+        compact = {"matched": 1, "results": [item]}
+        call = Mock(side_effect=[(None, full, 50), (None, compact, 50)])
+        with self.assertRaisesRegex(ValueError, "match count"):
+            benchmark.compare_recipes(call, names, None)
+        compact["matched"] = 0
+        call = Mock(side_effect=[(None, full, 50), (None, compact, 50)])
+        result = benchmark.compare_recipes(call, names, None)
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["matched"], 0)
+
+    def test_count_tokens_without_interpreting_example_text_as_special_tokens(self):
+        names = ["components/button"]
+        item = dict(query=names[0], sectionId=names[0], status="available", example="<|endoftext|>")
+        payload = {"matched": 1, "results": [item]}
+        call = Mock(side_effect=[(None, payload, 500), (None, payload, 300)])
+        tokenizer = Mock()
+        tokenizer.encode.side_effect = ValueError("Special token in example")
+        tokenizer.encode_ordinary.return_value = [1, 2, 3]
+        result = benchmark.compare_recipes(call, names, tokenizer)
+        self.assertEqual(result["fullPayloadTokens"], 3)
+        self.assertEqual(result["compactPayloadTokens"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
