@@ -67,7 +67,7 @@ The runner requests offline template reports only. It checks final consumer file
 
 ### Compare the candidate with the browser fixture
 
-Set `TAIGA_CANDIDATE_CLI` to an absolute executable from the installed distribution and run `node --test --test-name-pattern="installed Playwright helper" test-fixtures/angular-ui-validation/runtime.test.mjs` with the repository fixtures already provisioned. The test compares CLI reports against the worker before interacting with each offline page. Without this variable only the source worker runs. Browser helpers come from the public fixture. Run strict compilation and dialog focus separately.
+Set `TAIGA_CANDIDATE_CLI` to an absolute executable from the installed distribution and run `node --test --test-name-pattern="installed Playwright helper" test-fixtures/angular-ui-validation/runtime.test.mjs` with the repository fixtures already provisioned. The test compares the installed CLI reports with the source worker, including the same app before and after helper removal. It then uses the candidate's bundled `angular/integrations.mjs` and actual CLI report for interaction; a missing adapter fails the test. Without this variable both parts run from source. Browser helpers come from the public fixture. Run strict compilation and dialog focus separately.
 
 ## Reproduce
 
