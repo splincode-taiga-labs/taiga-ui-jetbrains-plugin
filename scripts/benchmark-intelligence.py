@@ -167,6 +167,9 @@ def compare_recipes(mcp, names, tokenizer):
     if (full.get("installedVersion") != compact.get("installedVersion")
             or full.get("documentation") != compact.get("documentation")):
         raise ValueError("Example provenance changed")
+    matched = sum(item["status"] == "available" for item in full["results"])
+    if full.get("matched") != matched or compact.get("matched") != matched:
+        raise ValueError("Example match count changed")
     seen = {}
     references = 0
     for name, old, new in zip(names, full["results"], compact["results"], strict=True):
@@ -178,15 +181,19 @@ def compare_recipes(mcp, names, tokenizer):
                 raise ValueError("Dangling section reference")
             new = seen[new["sectionId"]]
         elif new["status"] == "available":
+            if new["sectionId"] in seen:
+                raise ValueError("Repeated section was not represented by a reference")
             seen[new["sectionId"]] = new
         for key in ("sectionId", "status", "verifiedExports", "exportVerification", "example",
                     "exampleLanguage", "exampleTruncated", "suggestions"):
             if old.get(key) != new.get(key):
                 raise ValueError(f"Compact example changed {key}")
-    result = {"fullWireBytes": full_size, "compactWireBytes": compact_size, "references": references}
+    status = "available" if matched == len(names) else "partial" if matched else "unavailable"
+    result = {"status": status, "matched": matched, "uniqueSections": len(seen),
+              "fullWireBytes": full_size, "compactWireBytes": compact_size, "references": references}
     if tokenizer:
         for label, payload in (("full", full), ("compact", compact)):
-            result[label + "PayloadTokens"] = len(tokenizer.encode(encode(payload).decode()))
+            result[label + "PayloadTokens"] = len(tokenizer.encode_ordinary(encode(payload).decode()))
     return result
 
 
@@ -281,7 +288,7 @@ def main():
                 report["mcp_search_response_bytes"] = {"full": full_bytes, "compact": compact_bytes}
                 schema = descriptors.get("taiga_ui_get_examples", {}).get("inputSchema", {})
                 if "compact" in schema.get("properties", {}):
-                    report["mcp_recipes"] = compare_recipes(mcp, [args.section, args.component], tokenizer)
+                    report["mcp_recipes"] = compare_recipes(mcp, [args.section, args.component, args.section], tokenizer)
                 else:
                     report["mcp_recipes"] = {"status": "unsupported"}
                 verify_contract(cli, mcp, args)
