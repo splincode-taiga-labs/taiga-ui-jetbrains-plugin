@@ -71,7 +71,20 @@ estimates, but does not print the request or the path. Measurements exclude the 
 It records descriptor and schema sizes, the cost of one discovery, generation-context bytes per field,
 full and compact search response sizes, and the known-API vs discovery workflow. It measures serialized payloads
 and tool round trips, independently of model generation. To measure exact repeat lookups in a harness session,
-collect a trace with tool names and normalized arguments and count repeated tuples for the same project and connection.
+run `python3 scripts/agent_call_profile.py < calls.jsonl` over one sanitized trace in call order. Record
+one object per observed call: `tool`, `transport` (`direct`, `router`, `cli`, or `other`),
+and `outcome` (`ok`, `failed`, `blocked`, or `unverified`). For routed calls record the effective
+tool name, not `execute_tool`. Assign opaque `connection`, `app`, `evidenceRevision`, and `request`
+IDs. Only share a request ID for the same effective arguments; change the evidence revision when
+a relevant source, its installed dependencies, or the available tool contract changes. Use null
+for unknown IDs rather than assuming matches. Partial results are `unverified`, even when the tool
+succeeded at the protocol level.
+
+The profiler publishes only counts, without argument values or scope identifiers. Its
+`calls`, `taigaCalls`, and `repeatedCalls` feed the matched-trials report. It also reports
+successful repeated Taiga lookups across direct and routed calls under the same evidence revision,
+separately from retries and generic tool calls. Do not equate exact repeats with safe skips:
+the trace does not prove that the agent had the earlier result in context.
 
 Local measurements used UTF-8 compact JSON and excluded protocol envelopes and model context.
 
