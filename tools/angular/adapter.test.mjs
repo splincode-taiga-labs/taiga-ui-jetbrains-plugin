@@ -635,3 +635,41 @@ test('unverified standalone identifiers cannot be hidden by verified imports', (
     write(file, source.replace('imports:[TypesOnly, Undeclared, ', 'imports:[') + '\ntype Alias = TypesOnly;');
     assert.equal(scan(dir).status, 'clean');
 });
+
+test('only standalone tuple declarations can contribute directive contracts', (t) => {
+    const dir = directory(t, tmpdir());
+    const pkg = '@taiga-ui/core';
+    const pack = join(dir, 'node_modules', pkg);
+    write(join(pack, 'package.json'), JSON.stringify({ name: pkg, version: '4.69.0', typings: './index.d.ts' }));
+    write(
+        join(pack, 'field.d.ts'),
+        'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"input[tuiInput]",never,{}>; }',
+    );
+    write(
+        join(pack, 'index.d.ts'),
+        `import {Field} from './field';
+export declare const TuiInputOptions: {field: typeof Field};
+export declare const TuiInputFactory: () => typeof Field;
+export declare const TuiInputs: readonly [field: typeof Field, nested: readonly [typeof Field]];
+export {TuiInputs as TuiInputAlias};`,
+    );
+    const api = resolver(dir, dir, new Map());
+    for (const name of ['TuiInputOptions', 'TuiInputFactory']) {
+        assert.equal(api.hasValue(pkg, name), true);
+        assert.deepEqual(api.contracts(pkg, name), [], name);
+        const source = `import {Component} from '@angular/core';
+import {${name}} from '${pkg}';
+@Component({imports: [${name}], template: '<section><input tuiInput/></section>'})
+class Page {}`;
+        write(join(dir, 'consumer.ts'), source);
+        const report = scan(dir);
+        assert.equal(report.status, 'incomplete');
+        assert.deepEqual(report.findings, []);
+        const gap = report.skipped.find(({ reason }) => reason === 'missing_exports');
+        assert.equal(source.slice(gap.start, gap.end), name);
+    }
+    assert.deepEqual(
+        api.contracts(pkg, 'TuiInputAlias').map(({ symbol }) => symbol),
+        ['Field'],
+    );
+});
