@@ -612,3 +612,26 @@ class Page {}`;
         }
     }
 });
+
+test('unverified standalone identifiers cannot be hidden by verified imports', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'consumer.ts');
+    const source = component("template:'<div></div>'")
+        .replace('import {TuiTextfield', 'import {type TuiTextfield as TypesOnly, TuiTextfield')
+        .replace('imports:[', 'imports:[TypesOnly, Undeclared, ');
+    write(file, source);
+    const report = scan(dir);
+    assert.equal(report.status, 'incomplete');
+    assert.equal(report.analyzed, 0);
+    assert.deepEqual(report.findings, []);
+    const gaps = report.skipped.filter(({ reason }) => reason === 'unconfirmed_scope_import');
+    assert.deepEqual(
+        gaps.map(({ start, end }) => source.slice(start, end)),
+        ['TypesOnly', 'Undeclared'],
+    );
+    assert.ok(gaps.every(({ verification }) => verification === 'unconfirmed'));
+
+    // A type-only import used solely as a type doesn't invalidate this scan.
+    write(file, source.replace('imports:[TypesOnly, Undeclared, ', 'imports:[') + '\ntype Alias = TypesOnly;');
+    assert.equal(scan(dir).status, 'clean');
+});
