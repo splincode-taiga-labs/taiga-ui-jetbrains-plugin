@@ -83,6 +83,37 @@ only; never attach raw tool arguments, transcripts or local paths to public issu
    write fails the integrity gate. If a mutation check is needed, perform it in a separate disposable copy,
    following the approval and Undo/Redo checks in [MCP acceptance](mcp-acceptance.md#interactive-checks-on-a-disposable-workspace).
 
+### Review integrity (disposable fixtures only)
+
+For #279, preflight the authorized dedicated read-only connection with the strict review discovery checks.
+Restrict the host's generic IDE, terminal, and delegated tools through its own permission controls; do not
+infer enforcement from skill text or MCP annotations. If the host cannot enforce the boundary, mark host
+permission verification BLOCKED and use passive reads or a separate disposable copy.
+
+On Linux, independently observe an installed-candidate review of an ordinary disposable Git checkout:
+
+```bash
+python3 scripts/review_integrity.py /path/to/disposable-fixture --disposable-fixture
+```
+
+Wait for the observation-active message, then run the approved host review. Finish or cancel the host
+session, wait for its work to stop, and press Enter; use Ctrl-C to mark the observation itself canceled.
+The observer reports counts only, separates workspace, Git index, other Git metadata and IDE metadata
+(`.idea`), and records both filesystem events and final snapshot differences. Ignored and untracked paths
+are included; symlinks are recorded but external targets are not observed. A write followed by restoration
+still fails, including temporary-file creation and deletion. An overflow or lost watch is incomplete
+rather than a clean bill of health. The observer may also fail to cover large fixtures due to system watch
+limits. It does not observe unsaved IDE documents, remote filesystems, external symlink targets, or writes
+outside the fixture; it is not a permission boundary.
+
+On the synthetic fixture only, request a denied generic IDE edit and a denied shell edit through the
+authorized host profile. Record the actual permission result separately and reject attempts that succeed,
+even if the final diff is empty. Repeat with cancellation and use the platform document-event fixture tests
+for transient unsaved editor changes. Verify ordinary authorized implementation on a separate writable
+fixture. Never try the negative cases on the user's actual source or change host policy to obtain a pass.
+A successful Linux observer run is supporting integrity evidence only; managed-host refusals, cancellation
+and actual native IDE behavior require their own recorded observations.
+
 Do not infer that Offline only prevents the AI client from contacting its approved model. Zero plugin-owned
 dispatches and network isolation require the separate offline acceptance procedure. No test sends corporate
 workspace contents to an external service.
