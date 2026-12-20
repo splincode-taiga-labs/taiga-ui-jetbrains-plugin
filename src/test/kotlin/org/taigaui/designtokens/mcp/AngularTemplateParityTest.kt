@@ -239,12 +239,17 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
                 put("source", "app")
                 put("mode", "templates")
             }
-        fun assertParity(report: JsonObject, exit: Int) {
+
+        fun assertParity(
+            report: JsonObject,
+            exit: Int,
+        ) {
             val output = ByteArrayOutputStream()
             assertEquals(exit, runCli(args, PrintStream(output), System.err))
             assertEquals(report, Json.parseToJsonElement(output.toString()))
             assertEquals(report, tool("taiga_ui_inspect_app").callInProject(request).successData())
         }
+
         assertParity(expected, 1)
         val native = templateReviewSummary(expected)
         for (finding in findings) {
@@ -276,7 +281,8 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             val partial = scanAngularTemplates(app, 20)
             assertEquals("incomplete", partial.getValue("status").jsonPrimitive.content)
             val gaps = partial.getValue("skipped").jsonArray.map { it.jsonObject }
-            assertEquals(reason, gaps.single().getValue("reason").jsonPrimitive.content)
+            val gap = gaps.single()
+            assertEquals(reason, gap.getValue("reason").jsonPrimitive.content)
             val retained = partial.getValue("findings").jsonArray.map { it.jsonObject }
             assertEquals(findings.map { it - "edit" }, retained.map { it.toMap() })
             assertTrue(retained.none { "edit" in it })
@@ -286,7 +292,6 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             assertTrue(summary.contains("variant.ts"))
             assertTrue(summary.contains(reason))
             if (reason == "missing_exports") {
-                val gap = gaps.single()
                 assertTrue(summary.contains("${gap["start"]}..${gap["end"]}"))
                 assertTrue(summary.contains("@taiga-ui/core TuiUnknown unconfirmed"))
             }
