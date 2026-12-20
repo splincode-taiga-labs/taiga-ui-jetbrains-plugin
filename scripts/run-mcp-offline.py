@@ -15,36 +15,47 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = re.compile(r"\bsin6?_port=htons\((\d+)\)")
-CONNECT = re.compile(r"\bconnect\(")
-IPV4 = re.compile(r'inet_addr\("([^"]+)"\)')
-IPV6 = re.compile(r'inet_pton\(AF_INET6, "([^"]+)"')
+NETWORK_SYSCALL = re.compile(r"^(?:\d+\s+)?(connect|sendto|sendmsg|sendmmsg)\(")
+IP_FAMILY = re.compile(r"\bsa_family=AF_INET6?\b")
+IP_ADDRESS = re.compile(r'inet_addr\("([^"]+)"\)|inet_pton\(AF_INET6, "([^"]+)"')
+
+
+def external_attempts(trace, *, require_loopback=False, expected_port=None):
+    """Count attempted IP destinations, including unconnected datagram sends."""
+    observed = False
+    connections = {}
+    sends = {}
+    for line in trace:
+        syscall = NETWORK_SYSCALL.search(line)
+        if syscall is None:
+            continue
+        addresses = list(IP_ADDRESS.finditer(line))
+        if len(addresses) != len(IP_FAMILY.findall(line)):
+            raise ValueError("Cannot decode an IP destination in the strace report.")
+        is_connect = syscall.group(1) == "connect"
+        # A connected send has no destination in this syscall. Its peer is
+        # observed by connect instead. A sendmmsg can name several peers.
+        for match in addresses:
+            address = ipaddress.ip_address(match.group(1) or match.group(2))
+            if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+                address = address.ipv4_mapped
+            if address.is_loopback:
+                if is_connect:
+                    port = PORT.search(line)
+                    if expected_port is None or (port and int(port.group(1)) == expected_port):
+                        observed = True
+            else:
+                destinations = connections if is_connect else sends
+                key = str(address)
+                destinations[key] = destinations.get(key, 0) + 1
+    if require_loopback and not observed:
+        raise ValueError("No matching loopback IP connect observed during MCP smoke. Trace coverage is unverified.")
+    return connections, sends
 
 
 def external_connections(trace, *, require_loopback=False, expected_port=None):
-    """Summarize attempted non-loopback IP connects, including failed syscalls."""
-    observed = False
-    destinations = {}
-    for line in trace:
-        if not CONNECT.search(line):
-            continue
-        match = IPV6.search(line) or IPV4.search(line)
-        if match is None:
-            if "sa_family=AF_INET" in line:
-                raise ValueError("Cannot decode an IP connect in the strace report.")
-            continue
-        address = ipaddress.ip_address(match.group(1))
-        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
-            address = address.ipv4_mapped
-        if address.is_loopback:
-            port = PORT.search(line)
-            if expected_port is None or (port and int(port.group(1)) == expected_port):
-                observed = True
-        else:
-            key = str(address)
-            destinations[key] = destinations.get(key, 0) + 1
-    if require_loopback and not observed:
-        raise ValueError("No matching loopback IP connect observed during MCP smoke. Trace coverage is unverified.")
-    return destinations
+    """Backward-compatible summary of attempted IP connects."""
+    return external_attempts(trace, require_loopback=require_loopback, expected_port=expected_port)[0]
 
 
 def verify_isolation():
@@ -71,13 +82,13 @@ def inside(report_dir, sandbox_args):
     # Trace the sandbox runner and all descendants. Do not change the host firewall.
     trace_path = report_dir / "connect.trace"
     command = [
-        "strace", "-f", "-qq", "-s", "256", "-e", "trace=connect",
+        "strace", "-f", "-qq", "-v", "-s", "0", "-e", "trace=connect,sendto,sendmsg,sendmmsg",
         "-o", str(trace_path), "--", sys.executable,
         str(ROOT / "scripts/run-mcp-sandbox.py"), *sandbox_args,
     ]
     result = subprocess.run(command, cwd=ROOT)
     with trace_path.open(encoding="utf-8", errors="replace") as trace:
-        destinations = external_connections(
+        destinations, send_destinations = external_attempts(
             trace, require_loopback=result.returncode == 0, expected_port=urlsplit(sandbox_args[0]).port or 80,
         )
     report = {
@@ -85,12 +96,14 @@ def inside(report_dir, sandbox_args):
         "sandboxExitCode": result.returncode,
         "scope": "sandbox-and-descendants",
         "attribution": "unclassified",
-        "transportEvidence": "connect-syscalls-only",
+        "transportEvidence": "connect-and-addressed-send-syscalls",
         "externalIpConnectAttempts": sum(destinations.values()),
         "destinations": destinations,
+        "externalIpSendAttempts": sum(send_destinations.values()),
+        "sendDestinations": send_destinations,
     }
     (report_dir / "network.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({k: v for k, v in report.items() if k != "destinations"}, indent=2))
+    print(json.dumps({k: v for k, v in report.items() if k not in ("destinations", "sendDestinations")}, indent=2))
     return result.returncode
 
 
@@ -107,6 +120,7 @@ def main():
     parser.add_argument("--startup-timeout", type=int, default=600)
     parser.add_argument("--smoke-timeout", type=int, default=300)
     parser.add_argument("--strict-connects", action="store_true", help="Fail on any non-loopback IP connect attempt")
+    parser.add_argument("--strict-ip-attempts", action="store_true", help="Fail on any non-loopback IP connect or addressed send attempt")
     parser.add_argument("--transport", choices=["sse", "http"], default="sse")
     parser.add_argument("--router-only", action="store_true")
     args = parser.parse_args()
@@ -140,6 +154,9 @@ def main():
     if result.returncode:
         return result.returncode
     report = json.loads((report_dir / "network.json").read_text(encoding="utf-8"))
+    if args.strict_ip_attempts and (report["externalIpConnectAttempts"] or report["externalIpSendAttempts"]):
+        print("Non-loopback IP attempts detected. See network.json and connect.trace.", file=sys.stderr)
+        return 1
     if args.strict_connects and report["externalIpConnectAttempts"]:
         print("Non-loopback IP connect attempts detected. See network.json and connect.trace.", file=sys.stderr)
         return 1

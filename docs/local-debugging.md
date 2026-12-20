@@ -225,10 +225,13 @@ No host firewall rules are changed. The wrapper fails if the namespace cannot be
 running with networking enabled.
 
 Inspect `build/reports/mcp-offline/run-*/network.json` and `connect.trace` for attempted non-loopback IPv4/IPv6
-connections (including failed `connect` calls). Add `--strict-connects` to fail on any such attempt. This trace includes
-Gradle, WebStorm and their child processes, not only Taiga UI. A nonzero count is not by itself evidence that the
-plugin attempted a network request. The trace does not cover connectionless UDP traffic or attribute calls to
-individual plugins. Keep raw traces local because they can include local socket paths.
+connections and explicitly addressed sends, including failed `connect`, `sendto`, `sendmsg` and `sendmmsg` calls.
+The JSON report counts connects and send destinations separately; an addressed datagram attempt does not
+prove the datagram reached its destination. Add `--strict-ip-attempts` to fail on either kind of non-loopback
+attempt (`--strict-connects` retains its existing connect-only behavior). This trace includes Gradle, WebStorm
+and their child processes, not only Taiga UI. A nonzero count is not by itself evidence that the plugin
+attempted a network request. The trace does not capture packets or attribute calls to individual plugins.
+String payloads are abbreviated; keep raw traces local because they can include local socket paths.
 
 The offline runner also requires zero plugin HTTP dispatch attempts since IDE startup. Project Doctor's MCP result
 contains process-wide `networkRequests` counters for documentation, icon catalog, SVG preview and release HTTP
