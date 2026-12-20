@@ -54,13 +54,7 @@ private class TemplateReview(
         val node = localNode(owner)?.absolutePath
         val report = scanAngularTemplates(directory.toNioPath(), 50, node, indicator::checkCanceled)
         val findings = report.getValue("findings").jsonArray.map { it.jsonObject }
-        val issues = findings.map { "${it.text("file")} @${it["start"]}: ${it.text("message")}" }
-        val gaps =
-            report.getValue("skipped").jsonArray.map {
-                val gap = it.jsonObject
-                gap["message"]?.jsonPrimitive?.content ?: "Skipped: ${gap.text("reason")}"
-            }
-        summary = (issues + gaps).joinToString("\n").ifEmpty { "No findings in supported templates." }
+        summary = templateReviewSummary(report)
         indicator.checkCanceled()
         plan =
             ReadAction
@@ -102,6 +96,36 @@ internal fun previewTemplateChanges(
     if (proposed != plan || !applyChanges(owner, revision, proposed)) {
         Messages.showWarningDialog(owner, "Files changed or protected. Review the saved application again.", TITLE)
     }
+}
+
+internal fun templateReviewSummary(report: JsonObject): String {
+    val issues =
+        report.getValue("findings").jsonArray.map {
+            val finding = it.jsonObject
+            "${finding.text("file")} @${finding["start"]}..${finding["end"]}: ${finding.text("message")}"
+        }
+    val gaps =
+        report.getValue("skipped").jsonArray.map {
+            val gap = it.jsonObject
+            val range = if ("start" in gap && "end" in gap) " @${gap["start"]}..${gap["end"]}" else ""
+            val evidence =
+                listOf("specifier", "symbol", "verification")
+                    .mapNotNull { name -> gap[name]?.jsonPrimitive?.content }
+                    .joinToString(" ")
+                    .let { if (it.isEmpty()) "" else ": $it" }
+            val detail = gap["message"]?.jsonPrimitive?.content ?: "Skipped: ${gap.text("reason")}$evidence"
+            "${gap.text("file")}$range: $detail"
+        }
+    val status =
+        when (report.text("status")) {
+            "clean" -> "No findings in supported templates."
+            "findings" -> "Findings in supported templates."
+            else -> "Incomplete template review."
+        }
+    val scope =
+        "Scope: standalone template composition. Strict compilation, general binding types, " +
+            "PSI, accessibility, icons and runtime checks are separate."
+    return (listOf(status, scope) + issues + gaps).joinToString("\n")
 }
 
 private fun JsonObject.text(name: String): String = getValue(name).jsonPrimitive.content

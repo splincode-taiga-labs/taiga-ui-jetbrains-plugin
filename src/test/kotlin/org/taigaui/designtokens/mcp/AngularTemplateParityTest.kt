@@ -5,6 +5,7 @@ import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterRef
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.testFramework.PsiTestUtil
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.put
 import org.junit.Assume.assumeTrue
 import org.taigaui.designtokens.cli.runCli
 import org.taigaui.designtokens.completion.proposedTemplate
+import org.taigaui.designtokens.completion.templateReviewSummary
 import org.taigaui.designtokens.core.awaitAngularWorker
 import org.taigaui.designtokens.core.scanAngularTemplates
 import org.taigaui.designtokens.nodeOnPath
@@ -231,16 +233,79 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         val hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()))
         assertEquals(text.replace("<tui-textfield>", "<tui-textfield multi>"), proposedTemplate(text, hash, edits))
 
-        val output = ByteArrayOutputStream()
         val args = listOf("--offline", "--project", app.toString(), "templates", "--json")
-        assertEquals(1, runCli(args, PrintStream(output), System.err))
-        assertEquals(expected, Json.parseToJsonElement(output.toString()))
         val request =
             buildJsonObject {
                 put("source", "app")
                 put("mode", "templates")
             }
-        assertEquals(expected, tool("taiga_ui_inspect_app").callInProject(request).successData())
+
+        fun assertParity(
+            report: JsonObject,
+            exit: Int,
+        ) {
+            val output = ByteArrayOutputStream()
+            assertEquals(exit, runCli(args, PrintStream(output), System.err))
+            assertEquals(report, Json.parseToJsonElement(output.toString()))
+            assertEquals(report, tool("taiga_ui_inspect_app").callInProject(request).successData())
+        }
+
+        assertParity(expected, 1)
+        val native = templateReviewSummary(expected)
+        for (finding in findings) {
+            assertTrue(native.contains("${finding["start"]}..${finding["end"]}"))
+        }
+        assertTrue(native.contains("Strict compilation"))
         assertEquals(text, Files.readString(app.resolve("example.ts")))
+
+        val variant = app.resolve("variant.ts")
+        val namespace =
+            """
+            import {Component} from '@angular/core';
+            import * as core from '@taiga-ui/core';
+            @Component({imports: [core.TuiInput], template: '<div></div>'})
+            class Variant {}
+            """.trimIndent()
+        Files.writeString(variant, namespace)
+        root.refresh(false, true)
+        assertEquals(expected.getValue("findings"), scanAngularTemplates(app, 20).getValue("findings"))
+        val unsupported =
+            listOf(
+                "core[key]" to "dynamic_scope",
+                "local.TuiInput" to "dynamic_scope",
+                "core.TuiUnknown" to "missing_exports",
+            )
+        for ((receiver, reason) in unsupported) {
+            Files.writeString(variant, namespace.replace("core.TuiInput", receiver))
+            root.refresh(false, true)
+            val partial = scanAngularTemplates(app, 20)
+            assertEquals("incomplete", partial.getValue("status").jsonPrimitive.content)
+            val gaps = partial.getValue("skipped").jsonArray.map { it.jsonObject }
+            val gap = gaps.single()
+            assertEquals(reason, gap.getValue("reason").jsonPrimitive.content)
+            val retained = partial.getValue("findings").jsonArray.map { it.jsonObject }
+            assertEquals(findings.map { it - "edit" }, retained.map { it.toMap() })
+            assertTrue(retained.none { "edit" in it })
+            assertParity(partial, 4)
+            val summary = templateReviewSummary(partial)
+            assertTrue(summary.contains("Incomplete template review."))
+            assertTrue(summary.contains("variant.ts"))
+            assertTrue(summary.contains(reason))
+            if (reason == "missing_exports") {
+                assertTrue(summary.contains("${gap["start"]}..${gap["end"]}"))
+                assertTrue(summary.contains("@taiga-ui/core TuiUnknown unconfirmed"))
+            }
+            assertEquals(text, Files.readString(app.resolve("example.ts")))
+        }
+
+        Files.delete(variant)
+        Files.writeString(app.resolve("example.ts"), namespace)
+        root.refresh(false, true)
+        val clean = scanAngularTemplates(app, 20)
+        assertParity(clean, 0)
+        val nativeClean = templateReviewSummary(clean)
+        assertTrue(nativeClean.contains("No findings in supported templates."))
+        assertTrue(nativeClean.contains("Strict compilation"))
+        assertTrue(nativeClean.contains("accessibility, icons and runtime"))
     }
 }
