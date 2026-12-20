@@ -48,6 +48,17 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         assertEquals("cancelled", confirm(file, false).status())
         assertEquals("$ORIGINAL\n", document.text)
 
+        val start = document.text.indexOf("@taiga-ui/kit")
+        val guard = document.createGuardedBlock(start, start + "@taiga-ui/kit".length)
+        try {
+            val failure = runCatching { confirm(file, true) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue(generateSequence(failure) { it.cause }.any { it.message?.contains("Preview again.") == true })
+            assertEquals("$ORIGINAL\n", document.text)
+        } finally {
+            document.removeGuardedBlock(guard)
+        }
+
         assertEquals("applied", confirm(file, true).status())
         assertUndoRedo(document, "$ORIGINAL\n", "$CORRECTED\n")
         val remaining = tool("taiga_ui_preview_import_fixes").callInProject(sourceArgs()).successData()

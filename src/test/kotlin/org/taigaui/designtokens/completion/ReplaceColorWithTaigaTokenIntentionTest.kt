@@ -10,6 +10,8 @@ import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.util.ProgressIndicatorBase
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -225,6 +227,37 @@ class ReplaceColorWithTaigaTokenIntentionTest : BasePlatformTestCase() {
         assertTrue(stale.message.contains("changed since the scan started"))
         assertEquals(".card { color: #fff; }", text(first))
         assertEquals(changed, text(second))
+    }
+
+    fun testFolderReplacementRejectsGuardedSecondStylesheetBeforeAnyDocumentChange() {
+        val original = ".card { color: #fff; }"
+        val first = createFile("src/first.css", original)
+        val second = createFile("src/second.css", original)
+        val replacement = scan(first.parent)
+        assertEquals(2, replacement.previews.size)
+        val documents = listOf(first, second).map { requireNotNull(FileDocumentManager.getInstance().getDocument(it)) }
+        val events = mutableListOf<DocumentEvent>()
+        val observer =
+            object : DocumentListener {
+                override fun beforeDocumentChange(event: DocumentEvent) {
+                    events.add(event)
+                }
+            }
+        documents.forEach { it.addDocumentListener(observer, testRootDisposable) }
+        val guarded = documents.last()
+        val start = original.indexOf("#fff")
+        val guard = guarded.createGuardedBlock(start, start + "#fff".length)
+        try {
+            assertFalse(replacement.apply(project).applied)
+            assertEmpty(events)
+            assertTrue(documents.all { it.text == original })
+        } finally {
+            guarded.removeGuardedBlock(guard)
+        }
+
+        assertTrue(replacement.apply(project).applied)
+        assertEquals(documents.toSet(), events.map { it.document }.toSet())
+        assertTrue(documents.all { it.text == ".card { color: var(--tui-white); }" })
     }
 
     fun testFolderReplacementUpdatesAndRemovesStaleSuggestions() {

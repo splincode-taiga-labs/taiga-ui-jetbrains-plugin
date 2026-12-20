@@ -74,6 +74,17 @@ class TaigaDeprecatedTokenToolsetTest : TaigaMcpTestCase() {
         assertEquals("cancelled", cancelled["status"]?.jsonPrimitive?.content)
         assertEquals("$original\n", document.text)
 
+        val start = document.text.indexOf("--tui-legacy")
+        val guard = document.createGuardedBlock(start, start + "--tui-legacy".length)
+        try {
+            val failure = runCatching { confirm(file, true) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue(generateSequence(failure) { it.cause }.any { it.message?.contains("Preview again.") == true })
+            assertEquals("$original\n", document.text)
+        } finally {
+            document.removeGuardedBlock(guard)
+        }
+
         val approved = confirm(file, true)
         assertEquals("applied", approved["status"]?.jsonPrimitive?.content)
         assertUndoRedo(document, "$original\n", ".card { color: var(--tui-text-primary); }\n")

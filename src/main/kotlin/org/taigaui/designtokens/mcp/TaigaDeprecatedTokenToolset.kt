@@ -179,6 +179,7 @@ internal class DeprecatedTokenPlan(
                         file.isWritable &&
                         file.path == source.path &&
                         source.document.isWritable &&
+                        source.document.getRangeGuard(0, source.document.textLength) == null &&
                         source.document.modificationStamp == source.stamp &&
                         project.service<DesignTokenIndexService>().modificationCount == tokenRevision &&
                         ProjectRootManager.getInstance(project).modificationCount == rootsRevision,

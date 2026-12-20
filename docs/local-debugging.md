@@ -109,7 +109,8 @@ For each matched documentation entry, `taiga_ui_get_examples` includes `exportVe
 | `no_candidates`        | The entry has no symbol and package pairs to verify. |
 
 For folder cleanup, pass the preview's revision to the apply tool, review the IDE diff, and confirm. Check cancellation,
-stale revision rejection, and IDE Undo in the disposable workspace. For migration, inspect the workspace before
+stale revision rejection, and IDE Undo in the disposable workspace. Import fixes, deprecated token replacement and
+folder color replacement reject an approved batch before writing if a target document contains a guarded range. For migration, inspect the workspace before
 requesting execution and decline the first confirmation. Use a separate disposable workspace with pre-provisioned
 Angular/Nx dependencies for a successful run. The CLI uses its own registry and network configuration.
 

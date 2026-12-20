@@ -190,6 +190,7 @@ internal class TaigaImportPlan(
                         file.isWritable &&
                         file.path == snapshot.path &&
                         snapshot.document.isWritable &&
+                        snapshot.document.getRangeGuard(0, snapshot.document.textLength) == null &&
                         snapshot.document.modificationStamp == snapshot.stamp &&
                         revisions == ImportRevisions.capture(project),
                 ) { "The imports or installed exports changed. Preview again." }
