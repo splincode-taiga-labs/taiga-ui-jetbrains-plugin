@@ -51,18 +51,31 @@ def marker(sha, channel, previous):
 
 
 def stable_tag():
-    tag = api('releases/latest')['tag_name']
+    release = api('releases/latest')
+    tag = release['tag_name']
+    if tag.startswith('untagged-'):
+        raise ValueError(f'Latest GitHub Release {release["id"]} has no version tag; reconcile it before releasing')
     minor(tag)
     run('git', 'merge-base', '--is-ancestor', tag, 'HEAD')
     return tag
 
 
+def preview_tag():
+    # PR verification needs a numeric build version, not live release metadata.
+    # This baseline is never used to publish or recover a release.
+    tags = run('git', 'tag', '--merged', 'HEAD', '--sort=-version:refname').splitlines()
+    for tag in tags:
+        if tag.startswith('v') and VERSION.fullmatch(tag[1:]):
+            return tag
+    raise ValueError('No numeric version tag is reachable for PR verification')
+
+
 def plan():
     event = os.environ['GITHUB_EVENT_NAME']
     tip = run('git', 'rev-parse', 'HEAD')
-    previous = stable_tag()
     if event != 'pull_request' and os.environ['GITHUB_REF'] != 'refs/heads/main':
         raise ValueError('Release must run from main')
+    previous = preview_tag() if event == 'pull_request' else stable_tag()
     version = os.environ['INPUT_VERSION'].removeprefix('v') or minor(previous)
     channel = os.environ['INPUT_CHANNEL'] if os.environ['INPUT_VERSION'] else 'default'
     if not VERSION.fullmatch(version) or channel not in ('default', 'beta'):
@@ -165,10 +178,12 @@ def commit_release(publish):
         return f'{notes}\n\n<!-- {checkpoint} {state} -->'
 
     def edit(state, draft=True):
-        return api(
-            f'releases/{release["id"]}', '-X', 'PATCH',
-            '-f', f'body={body(state)}', '-F', f'draft={str(draft).lower()}',
-        )
+        args = ['-X', 'PATCH', '-f', f'body={body(state)}', '-F', f'draft={str(draft).lower()}']
+        if not draft:
+            # GitHub can retain an untagged placeholder even for a draft created
+            # with a tag. Associate the exact existing tag in the publish request.
+            args.extend(('-f', f'tag_name={tag}'))
+        return api(f'releases/{release["id"]}', *args)
 
     if not release:
         release = api(
@@ -203,7 +218,12 @@ def commit_release(publish):
         if {asset['name'] for asset in assets if asset.get('state') == 'uploaded'} != {path.name for path in artifacts}:
             raise ValueError('Published Marketplace upload is missing its original GitHub assets')
     edit('accepted')
-    edit('accepted', draft=False)
+    finalized = edit('accepted', draft=False)
+    if finalized.get('tag_name') != tag:
+        raise ValueError(f'GitHub release {release["id"]} did not retain {tag}; repair it without uploading again')
+    published = api(f'releases/tags/{tag}')
+    if published.get('id') != release['id'] or published.get('draft') is not False or not published.get('published_at'):
+        raise ValueError(f'GitHub release {release["id"]} is not publicly associated with {tag}')
     print(f'Published {tag} on GitHub; Marketplace upload accepted (approval may still be pending).')
 
 
