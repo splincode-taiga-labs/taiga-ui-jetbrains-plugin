@@ -165,10 +165,12 @@ def commit_release(publish):
         return f'{notes}\n\n<!-- {checkpoint} {state} -->'
 
     def edit(state, draft=True):
-        return api(
-            f'releases/{release["id"]}', '-X', 'PATCH',
-            '-f', f'body={body(state)}', '-F', f'draft={str(draft).lower()}',
-        )
+        args = ['-X', 'PATCH', '-f', f'body={body(state)}', '-F', f'draft={str(draft).lower()}']
+        if not draft:
+            # GitHub can retain an untagged placeholder even for a draft created
+            # with a tag. Associate the exact existing tag in the publish request.
+            args.extend(('-f', f'tag_name={tag}'))
+        return api(f'releases/{release["id"]}', *args)
 
     if not release:
         release = api(
@@ -203,7 +205,12 @@ def commit_release(publish):
         if {asset['name'] for asset in assets if asset.get('state') == 'uploaded'} != {path.name for path in artifacts}:
             raise ValueError('Published Marketplace upload is missing its original GitHub assets')
     edit('accepted')
-    edit('accepted', draft=False)
+    finalized = edit('accepted', draft=False)
+    if finalized.get('tag_name') != tag:
+        raise ValueError(f'GitHub release {release["id"]} did not retain {tag}; repair it without uploading again')
+    published = api(f'releases/tags/{tag}')
+    if published.get('id') != release['id'] or published.get('draft') is not False or not published.get('published_at'):
+        raise ValueError(f'GitHub release {release["id"]} is not publicly associated with {tag}')
     print(f'Published {tag} on GitHub; Marketplace upload accepted (approval may still be pending).')
 
 

@@ -80,8 +80,18 @@ class ReleaseTransactionTest(unittest.TestCase):
         def api(endpoint, *args):
             if endpoint.endswith('/assets'):
                 return assets
+            if endpoint == 'releases/tags/v0.16.0':
+                self.assertIs(release['draft'], False)
+                self.assertEqual(release['tag_name'], 'v0.16.0')
+                return release
             release['body'] = next(arg.removeprefix('body=') for arg in args if arg.startswith('body='))
             release['draft'] = 'draft=true' in args
+            if not release['draft']:
+                release['tag_name'] = next(
+                    (arg.removeprefix('tag_name=') for arg in args if arg.startswith('tag_name=')),
+                    'untagged-example',
+                )
+                release['published_at'] = '2026-12-21T07:26:22Z'
             return release
 
         upload = Mock(side_effect=ValueError('lost response'))
@@ -97,6 +107,7 @@ class ReleaseTransactionTest(unittest.TestCase):
             with patch.dict(os.environ, {'MARKETPLACE_CONFIRMED': 'true'}):
                 release_state.commit_release(upload)
             self.assertFalse(release['draft'])
+            self.assertEqual(release['tag_name'], 'v0.16.0')
             self.assertIn('accepted -->', release['body'])
             release_state.commit_release(upload)
             upload.assert_called_once_with(signed, 'default')
