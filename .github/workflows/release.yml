@@ -78,7 +78,7 @@ jobs:
 
     label:
         needs: plan
-        if: needs.plan.outputs.version != '' && needs.plan.outputs.publish == 'true'
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.version != '' && needs.plan.outputs.publish == 'true'
         permissions:
             contents: read
             pull-requests: write
@@ -179,7 +179,7 @@ jobs:
                   -PpluginVersion=${{ needs.plan.outputs.version }}
 
             - name: Sign and verify release candidate
-              if: needs.plan.outputs.publish == 'true'
+              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
               env:
                   CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
                   PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
