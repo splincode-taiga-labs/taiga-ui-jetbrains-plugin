@@ -98,11 +98,27 @@ export function resolver(app, root, cache) {
                     const contract = declaration(node, owner(node.getSourceFile().fileName), name);
                     if (contract) result.push(contract);
                 } else if (ts.isVariableDeclaration(node) && node.type) {
-                    const walk = (n) => {
-                        if (ts.isTypeQueryNode(n)) visit(deref(checker.getSymbolAtLocation(n.exprName)));
-                        else ts.forEachChild(n, walk);
+                    const unwrap = (type) => {
+                        while (
+                            ts.isParenthesizedTypeNode(type) ||
+                            (ts.isTypeOperatorNode(type) && type.operator === ts.SyntaxKind.ReadonlyKeyword)
+                        )
+                            type = type.type;
+                        return type;
                     };
-                    walk(node.type);
+                    const tuple = (type) => {
+                        const n = unwrap(type);
+                        if (!ts.isTupleTypeNode(n)) return;
+                        for (const element of n.elements) {
+                            if (ts.isNamedTupleMember(element) && element.questionToken) continue;
+                            const item = unwrap(ts.isNamedTupleMember(element) ? element.type : element);
+                            if (ts.isTypeQueryNode(item)) visit(deref(checker.getSymbolAtLocation(item.exprName)));
+                            else tuple(item);
+                        }
+                    };
+                    // A config object or function can mention a directive in its type
+                    // without putting that directive in the standalone scope.
+                    tuple(node.type);
                 }
             }
         }
