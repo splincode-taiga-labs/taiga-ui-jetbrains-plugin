@@ -17,6 +17,29 @@ class ReleasePlanTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 minor(invalid)
 
+    def test_pr_plan_ignores_placeholder_release_and_uses_reachable_version_tag(self):
+        head = 'a' * 40
+        tags = 'v9.0.0-beta\nuntagged-example\nv0.16.0\nv0.15.0'
+        with patch.dict(os.environ, {'GITHUB_EVENT_NAME': 'pull_request', 'INPUT_VERSION': ''}), \
+                patch.object(release_state, 'run', side_effect=[head, tags]) as git, \
+                patch.object(release_state, 'api', return_value={'id': 42, 'tag_name': 'untagged-example'}) as api, \
+                patch.object(release_state, 'output') as output:
+            release_state.plan()
+        git.assert_called_with('git', 'tag', '--merged', 'HEAD', '--sort=-version:refname')
+        api.assert_not_called()
+        output.assert_called_once_with(version='0.17.0', channel='default', sha=head, previous_tag='v0.16.0')
+
+    def test_live_plans_still_reject_a_placeholder_release(self):
+        for event in ('schedule', 'workflow_dispatch'):
+            with self.subTest(event=event), \
+                    patch.dict(os.environ, {'GITHUB_EVENT_NAME': event, 'GITHUB_REF': 'refs/heads/main'}), \
+                    patch.object(release_state, 'run', return_value='a' * 40), \
+                    patch.object(release_state, 'api', return_value={'id': 42, 'tag_name': 'untagged-example'}), \
+                    patch.object(release_state, 'output') as output:
+                with self.assertRaisesRegex(ValueError, 'Latest GitHub Release 42 has no version tag'):
+                    release_state.plan()
+                output.assert_not_called()
+
     def test_choose_latest_verified_candidate_without_releasing_old_or_failed_commits(self):
         runs = [
             dict(id=80, head_sha='older', conclusion='success'),

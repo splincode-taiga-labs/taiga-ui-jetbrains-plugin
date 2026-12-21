@@ -51,18 +51,31 @@ def marker(sha, channel, previous):
 
 
 def stable_tag():
-    tag = api('releases/latest')['tag_name']
+    release = api('releases/latest')
+    tag = release['tag_name']
+    if tag.startswith('untagged-'):
+        raise ValueError(f'Latest GitHub Release {release["id"]} has no version tag; reconcile it before releasing')
     minor(tag)
     run('git', 'merge-base', '--is-ancestor', tag, 'HEAD')
     return tag
 
 
+def preview_tag():
+    # PR verification needs a numeric build version, not live release metadata.
+    # This baseline is never used to publish or recover a release.
+    tags = run('git', 'tag', '--merged', 'HEAD', '--sort=-version:refname').splitlines()
+    for tag in tags:
+        if tag.startswith('v') and VERSION.fullmatch(tag[1:]):
+            return tag
+    raise ValueError('No numeric version tag is reachable for PR verification')
+
+
 def plan():
     event = os.environ['GITHUB_EVENT_NAME']
     tip = run('git', 'rev-parse', 'HEAD')
-    previous = stable_tag()
     if event != 'pull_request' and os.environ['GITHUB_REF'] != 'refs/heads/main':
         raise ValueError('Release must run from main')
+    previous = preview_tag() if event == 'pull_request' else stable_tag()
     version = os.environ['INPUT_VERSION'].removeprefix('v') or minor(previous)
     channel = os.environ['INPUT_CHANNEL'] if os.environ['INPUT_VERSION'] else 'default'
     if not VERSION.fullmatch(version) or channel not in ('default', 'beta'):
