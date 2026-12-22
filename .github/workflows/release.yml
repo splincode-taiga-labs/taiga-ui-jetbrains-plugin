@@ -34,6 +34,8 @@ on:
             - .github/workflows/release.yml
             - .github/workflows/publish.yml
             - scripts/release_state.py
+            - scripts/release_acceptance.py
+            - scripts/smoke_distribution.sh
             - scripts/retry_release_build.py
             - scripts/test_release*.py
 
@@ -112,7 +114,7 @@ jobs:
             (needs.label.result == 'success' || (needs.label.result == 'skipped' && needs.plan.outputs.publish != 'true'))
         name: Verify release candidate
         runs-on: ubuntu-latest
-        timeout-minutes: 60
+        timeout-minutes: 120
         permissions:
             contents: read
         defaults:
@@ -173,6 +175,7 @@ jobs:
                       intellij-platform-${{ runner.os }}-
 
             - name: Check, build, and verify release candidate
+              id: build_verify
               env:
                   JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
               run: >-
@@ -196,6 +199,7 @@ jobs:
                   -PpluginVersion=${{ needs.plan.outputs.version }}
 
             - name: Sign and verify release candidate
+              id: signature
               if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
               env:
                   CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
@@ -210,12 +214,70 @@ jobs:
                   -Djava.net.useSystemProxies=false
                   --stacktrace
 
+            - name: Inspect a synthetic project with the installed signed ZIP
+              id: installed
+              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              run: |
+                  sha256sum build/distributions/*-signed.zip > build/inspected.sha256
+                  bash ../release-tools/scripts/smoke_distribution.sh
+
+            - name: Verify Angular recipes and supported releases
+              id: angular_recipes
+              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              run: |
+                  npm ci --prefix tools/angular --ignore-scripts
+                  cd test-fixtures/angular-ui-validation
+                  npm ci --no-audit --no-fund
+                  node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+                  npm test
+                  npm run test:releases
+                  npm run test:releases -- --dialog
+
+            - name: Verify learning on synthetic feedback
+              id: learning
+              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              run: |
+                  python3 -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
+                  python3 scripts/test_skill_learning.py -v
+
+            - name: Verify MCP contracts and permissions
+              id: contracts
+              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              run: |
+                  python3 -m unittest discover -s scripts -p 'test_mcp_*.py'
+                  node --test tools/angular/*.test.mjs
+
+            - name: Bind mandatory results before further Gradle tests replace XML
+              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              run: cp -r build/test-results/test build/acceptance-tests
+
+            - name: Compare performance with the previous release
+              id: performance
+              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              env:
+                  PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
+              run: |
+                  git worktree add --detach ../baseline "$PREVIOUS"
+                  bash scripts/compare-validation.sh ../baseline
+                  test "$(cat build/comparison/verdict.txt)" = pass
+                  sha256sum --check build/inspected.sha256
+
+            - name: Record acceptance for the signed distribution
+              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              run: >-
+                  python3 ../release-tools/scripts/release_acceptance.py collect
+                  ${{ needs.plan.outputs.sha }} ${{ github.run_id }}-${{ github.run_attempt }}
+                  ${{ steps.build_verify.outcome }} ${{ steps.signature.outcome }}
+                  ${{ steps.installed.outcome }} ${{ steps.angular_recipes.outcome }}
+                  ${{ steps.learning.outcome }} ${{ steps.contracts.outcome }} ${{ steps.performance.outcome }}
+
             - name: Upload verified build artifacts
               uses: actions/upload-artifact@v7
               with:
                   name: plugin-release-${{ needs.plan.outputs.version }}
                   path: |
                       candidate/build/distributions/*.zip
+                      candidate/build/acceptance.json
                       candidate/cli/build/distributions/*.zip
                   if-no-files-found: error
 
@@ -255,6 +317,11 @@ jobs:
               with:
                   name: plugin-release-${{ needs.plan.outputs.version }}
                   path: candidate
+
+            - name: Recheck acceptance after artifact transfer
+              run: >-
+                  python3 ../release-tools/scripts/release_acceptance.py verify
+                  ${{ needs.plan.outputs.sha }} ${{ github.run_id }}-${{ github.run_attempt }}
 
             - name: Generate release notes
               env:
