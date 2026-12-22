@@ -394,12 +394,18 @@ test('dialog focus returns to its trigger', async (t) => {
     try {
         await page.waitForFunction((node) => document.activeElement === node, button);
     } catch (error) {
-        t.diagnostic(core.version + ' ' + JSON.stringify(await button.evaluate((node) => ({
+        const state = await button.evaluate((node) => ({
             connected: node.isConnected,
             inert: Boolean(node.closest('[inert]')),
             activeTag: document.activeElement?.tagName,
             modal: Boolean(document.querySelector('tui-modal')),
-        }))));
+        }));
+        t.diagnostic(core.version + ' ' + JSON.stringify(state));
+        if (process.env.TAIGA_COLLECT_REGRESSIONS === '1' && process.argv[1] &&
+            process.cwd() === dirname(fileURLToPath(import.meta.url)) && process.env.TAIGA_SELECT_TEMPLATE === join(process.cwd(), 'person-select.ts') &&
+            state.connected && !state.inert && !state.modal && state.activeTag === 'BODY') {
+            writeFileSync('focus-lost.flag', '', {flag: 'wx'});
+        }
         throw error;
     }
 });
