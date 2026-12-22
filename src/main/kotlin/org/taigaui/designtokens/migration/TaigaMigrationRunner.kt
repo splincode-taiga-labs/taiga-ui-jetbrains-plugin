@@ -348,22 +348,30 @@ internal suspend fun runMigrationCommand(
                 throw MigrationDeadline()
             }
             currentCoroutineContext().ensureActive()
-        }
-    } finally {
-        if (!handler.isProcessTerminated) {
-            handler.destroyProcess()
-            if (!handler.waitFor(5_000)) {
-                handler.process.descendants().forEach { it.destroyForcibly() }
-                handler.process.destroyForcibly()
-                check(handler.waitFor(5_000)) { "Migration cleanup incomplete. Check the workspace." }
+            check(handler.process.descendants().use { it.limit(65).count() <= 64 }) {
+                "Too many migration subprocesses. Review the workspace."
             }
         }
+    } finally {
+        handler.stopOwnedTree()
     }
 
     val exitCode = checkNotNull(handler.exitCode)
 
     if (exitCode != 0) {
         throw MigrationCommandFailed(display, exitCode)
+    }
+}
+
+private fun OSProcessHandler.stopOwnedTree() {
+    if (isProcessTerminated) return
+    val children = process.descendants().use { it.toList() }
+    destroyProcess()
+    val stopped = waitFor(5_000)
+    children.filter { it.isAlive }.forEach { it.destroyForcibly() }
+    if (!stopped) {
+        process.destroyForcibly()
+        check(waitFor(5_000)) { "Migration cleanup incomplete. Check the workspace." }
     }
 }
 
