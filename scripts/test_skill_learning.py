@@ -1,0 +1,84 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/taiga-ui/scripts/learn.py"
+
+
+class LearningTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.app = self.home / "private-app"
+        self.app.mkdir()
+        self.cli = self.home / "model"
+
+    def invoke(self, *args, cwd=None, fail=False):
+        result = subprocess.run(
+            [sys.executable, "-I", str(SCRIPT), *args], cwd=cwd or self.app, capture_output=True, text=True,
+            env=dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), TAIGA_LEARNING_CLI=str(self.cli)),
+        )
+        if fail:
+            self.assertNotEqual(result.returncode, 0)
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_isolation_and_reset(self):
+        self.assertEqual(self.invoke("recall", "4"), [])
+        self.assertFalse((self.home / ".taiga-ui-learning").exists())
+        self.assertTrue(self.invoke("feedback", "4", "exports")["stored"])
+        self.assertFalse(self.invoke("feedback", "4", "exports")["stored"])
+        self.assertEqual(len(self.invoke("recall", "4")), 1)
+        self.assertEqual(self.invoke("recall", "4", cwd=self.home), [])
+        self.assertEqual(self.invoke("recall", "5"), [])
+        self.invoke("feedback", "5", "versions")
+        self.invoke("forget", "4")
+        self.assertEqual(self.invoke("recall", "4"), [])
+        self.assertEqual(len(self.invoke("recall", "5")), 1)
+        self.assertEqual(list(self.app.iterdir()), [])
+        self.invoke("feedback", "4", "private text", fail=True)
+
+    def test_all_skills_link_the_installed_guide(self):
+        for skill in SCRIPT.parents[2].glob("*/SKILL.md"):
+            body = skill.read_text(encoding="utf-8")
+            link = body.split("[local learning](")[1].split(")")[0]
+            self.assertEqual((skill.parent / link).resolve(), SCRIPT.parents[1] / "references/learning.md")
+
+    @unittest.skipUnless(os.name == "posix" and importlib.util.find_spec("harness2"), "optional Google Harness²")
+    def test_real_recursion_with_synthetic_cli(self):
+        self.cli.write_text("""#!/usr/bin/env python3
+import json, sys
+data = json.load(sys.stdin)
+assert 'private-app' not in str(data)
+if 'questions' in data:
+    assert data['observations']
+    print(json.dumps({'index': 1}))
+else:
+    hit = data['example'].startswith('Use kit.Y') and 'barrel' in data['check']
+    if 'selector' in data['check']:
+        hit = True  # catches the defect but also flags both controls
+    print(json.dumps({'violation': hit}))
+""")
+        self.cli.chmod(0o700)
+        self.invoke("feedback", "4", "exports")
+        self.assertTrue(self.invoke("feedback", "4", "exports", "--train")["stored"])
+        self.assertIn("barrel", self.invoke("recall", "4")[0])
+        self.assertFalse(self.invoke("feedback", "4", "bindings", "--train")["promoted"])
+        self.assertEqual(len(self.invoke("recall", "4")), 1)
+        self.assertFalse(self.invoke("feedback", "4", "versions", "--train")["promoted"])
+        self.assertFalse(self.invoke("feedback", "4", "exports")["stored"])
+        self.assertIn("barrel", self.invoke("recall", "4")[0])
+        self.cli.write_text("#!/bin/sh\nexit 1\n")
+        self.invoke("feedback", "4", "bindings", "--train", fail=True)
+        self.assertEqual(len(self.invoke("recall", "4")), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

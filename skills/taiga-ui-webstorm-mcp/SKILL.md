@@ -59,3 +59,5 @@ For CDN-only projects, inspect `sources.cdnIconCache` in Project Doctor when ico
 The plugin's network policy does not control the AI model or Angular/Nx package installation. Do not bypass IDE permissions, corporate network restrictions, or user confirmation. Do not send workspace content to external documentation services.
 
 For known components, batch names in one `taiga_ui_get_examples` call. When the descriptor supports `compact`, request it for overlapping names. Follow a `reference` to the earlier result with the same `sectionId` in this response. Reuse its export verification, including uncertainty. A missing reference target requires a focused lookup. Never promote documented selectors to installed binding evidence.
+
+After resolving the app and installed major, follow [local learning](../taiga-ui/references/learning.md) once per app when permitted. Use recall before deciding. In writable tasks, record confirmed corrections only when authorized. Never train during read-only work.

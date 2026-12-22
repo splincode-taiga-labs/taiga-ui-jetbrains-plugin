@@ -11,3 +11,5 @@ description: Inspect or plan a Taiga UI 4 to 5 migration in Angular or Nx, revie
 4. Review migration TODOs, deprecated tokens and legacy imports. Apply the [Angular UI validation gate](../taiga-ui/references/angular-ui-validation.md) to upgraded applications and report remaining findings.
 
 When tools are unavailable, read local manifests, workspace configuration and the saved `migrations.json`, along with the locally available official guide.
+
+After resolving the app and installed major, follow [local learning](../taiga-ui/references/learning.md) once per app when permitted. Use recall before deciding. In writable tasks, record confirmed corrections only when authorized. Never train during read-only work.

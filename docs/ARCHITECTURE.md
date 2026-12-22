@@ -85,6 +85,12 @@ The WebStorm MCP skill bundles the CLI libraries and launchers. At startup, the 
 - The installer preserves unmarked directories and external links. It can adopt the exact WebStorm skill from the signed 0.11.0 release by content, excluding the machine-local Java path.
 - The launchers resolve their runtime from the installed skill directory.
 
+All five agent skills share [optional local learning](../skills/taiga-ui/references/learning.md).
+The agent runs the installed Python helper outside the IDE. Its SQLite state lives outside the managed skills and
+workspace, keyed by canonical app directory and installed major. The IDE never starts a model or installs Python packages.
+Only explicit training uses Google Harness² with synthetic cases. Stored question IDs cannot modify skill instructions,
+tool permissions or installed API evidence.
+
 ## Project Doctor
 
 The **Doctor** tab loads an on-demand package report for the active file, with the IDE project root as the fallback.
