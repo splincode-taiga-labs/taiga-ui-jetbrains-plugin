@@ -11,6 +11,13 @@ internal data class TaigaMigrationResult(
 internal class MigrationOutput {
     private val tail = StringBuilder()
     private var truncated = false
+    private var completed = false
+
+    fun commandCompleted() {
+        completed = true
+    }
+
+    fun failureStatus(): String = if (completed) "partial" else "failed"
 
     @Synchronized
     fun append(text: String) {
