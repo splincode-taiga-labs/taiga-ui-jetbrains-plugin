@@ -89,7 +89,7 @@ internal class TaigaCli(
                         }.ifEmpty { "No API matches." }
                 CliResponse(data, if (matches.isEmpty()) 1 else 0, summary)
             }
-            CliCommand.CONTEXT -> CliResponse(generationContextResult(project.installed, snapshot.index))
+            CliCommand.CONTEXT -> CliResponse(generationContextResult(project.installed, snapshot.index, args.compact))
             CliCommand.API, CliCommand.EXAMPLES -> {
                 val match = findExample(query, snapshot, catalog)
                 val response =

@@ -111,6 +111,9 @@ class CliAcceptanceTest {
         write(invalid, "invalid snapshot")
         val before = NetworkRequestDiagnostics.snapshot()
         val context = call("context", "--project", app.toString()).data
+        val compact = call("context", "--compact", "--project", app.toString()).data
+        assertEquals(context - setOf("checklist", "commonMistakes"), compact - "guidanceOmitted")
+        assertTrue(compact.toString().length < context.toString().length)
         assertEquals("BUNDLED", context.getValue("documentation").jsonObject.string("origin"))
         val examples = call("examples", "components/button", "--project", app.toString())
         assertEquals(0, examples.code)
