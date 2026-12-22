@@ -13,3 +13,5 @@ If `taiga-ui-webstorm-mcp` is available, follow it for tool selection in the tar
 4. Make the smallest relevant edit. After the last edit and before finishing, run the [Angular UI validation gate](references/angular-ui-validation.md). For answer-only code, use an authorized disposable fixture or label the example unverified.
 
 Read [tool selection](references/tools.md) for command names or a fallback. Keep source files and credentials local.
+
+After resolving the app and installed major, follow [local learning](references/learning.md) once per app when permitted. Use recall before deciding. In writable tasks, record confirmed corrections only when authorized. Never train during read-only work.
