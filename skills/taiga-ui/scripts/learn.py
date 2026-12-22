@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tempfile
 
 # Only these questions can be recalled, even if a provider or database is compromised.
@@ -171,19 +172,88 @@ class Experiment:
         return self.options.index(candidate) if after == expected and before != expected else 0
 
 
+# The storage boundary accepts closed enums and booleans only. No raw fixtures or commands.
+SIGNATURES = {
+    "dialog-focus": ("browser", "bindings"),
+    "missing-export": ("compiler", "exports"),
+    "wrong-major": ("installed", "versions"),
+    "stale-plan": ("migration", "migration"),
+}
+
+
+def migrate(db):
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version > 1:
+        raise ValueError("Unsupported memory version")
+    db.execute("CREATE TABLE IF NOT EXISTS lessons (major INTEGER, topic TEXT, variant INTEGER,"
+               " PRIMARY KEY(major, topic))")
+    db.execute("CREATE TABLE IF NOT EXISTS regressions (major INTEGER, signature TEXT, stage TEXT,"
+               " occurrences INTEGER, updated INTEGER, PRIMARY KEY(major, signature))")
+    db.execute("PRAGMA user_version=1")
+
+
+def regression(db, args):
+    key = args.major, args.signature
+    db.execute("DELETE FROM regressions WHERE major=? AND updated < unixepoch()-?*86400",
+               (args.major, args.retention_days))
+    if args.action == "collect":
+        db.execute("INSERT INTO regressions VALUES (?,?,'candidate',1,unixepoch()) "
+                   "ON CONFLICT(major,signature) DO UPDATE SET occurrences=occurrences+1,"
+                   "stage='candidate',updated=unixepoch()", key)
+    else:
+        stage = "promoted" if args.action == "evaluate" else "candidate"
+        required = "candidate" if args.action == "evaluate" else "promoted"
+        if args.action == "evaluate":
+            # Same defect in the original and the independent replay. All controls must stay green.
+            expected = {"original": False, "replay": False, "corrected": True,
+                        "positiveControl": True, "negativeControl": True}
+            raw = sys.stdin.buffer.read(1025)
+            if len(raw) > 1024:
+                raise ValueError("Oversized verdict")
+            data = json.loads(raw, object_pairs_hook=unique_fields)
+            if data != expected or any(type(value) is not bool for value in data.values()):
+                raise ValueError("Missing reproduction or failed controls")
+        changed = db.execute("UPDATE regressions SET stage=?,updated=unixepoch() "
+                             "WHERE major=? AND signature=? AND stage=?", (stage, *key, required))
+        if not changed.rowcount:
+            raise ValueError("Invalid regression transition")
+    return {"signature": args.signature, "stage": "promoted" if args.action == "evaluate" else "candidate"}
+
+
+def unique_fields(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("Duplicate field")
+    return dict(pairs)
+
+
+def inspect_memory(db, major):
+    if db.execute("PRAGMA user_version").fetchone()[0] != 1:
+        return []
+    rows = db.execute("SELECT signature,stage,occurrences FROM regressions WHERE major=? ORDER BY signature", (major,))
+    return [dict(signature=s, source=SIGNATURES[s][0], stage=stage, occurrences=n)
+            for s, stage, n in rows if s in SIGNATURES and stage in ("candidate", "promoted")
+            and type(n) is int and n > 0]
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["recall", "feedback", "forget"])
+    parser.add_argument("action", choices=["recall", "feedback", "forget", "collect", "evaluate", "inspect", "rollback"])
     parser.add_argument("major", type=int, choices=[4, 5])
     parser.add_argument("topic", choices=QUESTIONS, nargs="?")
     parser.add_argument("--train", action="store_true")
+    parser.add_argument("--signature", choices=SIGNATURES)
+    parser.add_argument("--retention-days", type=int, default=90)
     args = parser.parse_args()
+    if (args.action in ("collect", "evaluate", "rollback")) != bool(args.signature):
+        parser.error("Use a known signature only for collect, evaluate or rollback")
+    if not 1 <= args.retention_days <= 3650:
+        parser.error("Invalid retention period")
     if (args.action == "feedback") != bool(args.topic) or (args.train and not args.topic):
         parser.error("Only feedback requires a topic and supports --train")
     key = hashlib.sha256(os.fsencode(Path.cwd().resolve())).hexdigest()
     directory = Path.home() / ".taiga-ui-learning"
     path = directory / (key + ".sqlite3")
-    if args.action != "feedback" and not path.exists():
+    if args.action in ("recall", "inspect", "forget") and not path.exists():
         return []
     choice = 0
     if args.train:
@@ -194,18 +264,26 @@ def main():
             choice = Experiment(Path(root), args.topic, cli).run()
         if not choice:
             return {"promoted": False}
-    if args.action == "feedback":
+    if args.action in ("feedback", "collect"):
         directory.mkdir(mode=0o700, exist_ok=True)
-    mode = {"recall": "ro", "forget": "rw", "feedback": "rwc"}[args.action]
+    mode = "ro" if args.action in ("recall", "inspect") else "rwc" if args.action in ("feedback", "collect") else "rw"
     with closing(sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True)) as db, db:
+        if args.action == "inspect":
+            return inspect_memory(db, args.major)
         if args.action == "recall":
             rows = db.execute("SELECT topic, variant FROM lessons WHERE major=? ORDER BY topic", (args.major,))
-            return [QUESTIONS[t][i] for t, i in rows if t in QUESTIONS and type(i) is int and 0 <= i < len(QUESTIONS[t])]
+            lessons = [QUESTIONS[t][i] for t, i in rows if t in QUESTIONS and type(i) is int and 0 <= i < len(QUESTIONS[t])]
+            for record in inspect_memory(db, args.major):
+                if record["stage"] == "promoted":
+                    lessons.append(QUESTIONS[SIGNATURES[record["signature"]][1]][0])
+            return list(dict.fromkeys(lessons))
+        migrate(db)
+        if args.signature:
+            return regression(db, args)
         if args.action == "forget":
+            db.execute("DELETE FROM regressions WHERE major=?", (args.major,))
             db.execute("DELETE FROM lessons WHERE major=?", (args.major,))
             return []
-        db.execute("CREATE TABLE IF NOT EXISTS lessons (major INTEGER, topic TEXT, variant INTEGER,"
-                   " PRIMARY KEY(major, topic))")
         db.execute("INSERT INTO lessons VALUES (?, ?, ?) ON CONFLICT(major, topic) DO UPDATE SET "
                    "variant=excluded.variant WHERE lessons.variant=0 AND excluded.variant<>0", (args.major, args.topic, choice))
         return {"stored": db.execute("SELECT changes()").fetchone()[0] == 1}
