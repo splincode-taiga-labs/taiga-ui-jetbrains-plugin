@@ -4,7 +4,6 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.ProgressIndicator
@@ -93,7 +92,10 @@ internal fun previewTemplateChanges(
     if (plan.isEmpty() || owner.isDisposed) return
     val proposed = plan.toList()
     if (!confirm(proposed.map { it.preview }) || owner.isDisposed) return
-    if (proposed != plan || !applyChanges(owner, revision, proposed)) {
+    val result = if (proposed == plan) saveTemplates(owner, revision, proposed) else BatchResult.REJECTED
+    if (result == BatchResult.PARTIAL) {
+        Messages.showWarningDialog(owner, "Partial recovery. Inspect documents and disk before saving.", TITLE)
+    } else if (result != BatchResult.APPLIED) {
         Messages.showWarningDialog(owner, "Files changed or protected. Review the saved application again.", TITLE)
     }
 }
@@ -135,6 +137,7 @@ internal data class TemplateChange(
     val document: Document,
     val stamp: Long,
     val preview: FolderColorPreview,
+    val disk: DiskRevision? = previewRevision(file),
 )
 
 private fun change(
@@ -189,23 +192,13 @@ internal fun applyChanges(
     revision: Long,
     plan: List<TemplateChange>,
 ): Boolean =
-    WriteCommandAction
-        .writeCommandAction(owner)
-        .withName(TITLE)
-        .withGlobalUndo()
-        .compute<Boolean, RuntimeException> {
-            val current =
-                revision == VirtualFileManager.getInstance().modificationCount &&
-                    plan.distinctBy { it.document }.size == plan.size &&
-                    plan.all {
-                        it.file.isValid &&
-                            it.file.isWritable &&
-                            FileDocumentManager.getInstance().getFile(it.document) == it.file &&
-                            it.document.isWritable &&
-                            it.document.getRangeGuard(0, it.document.textLength) == null &&
-                            it.stamp == it.document.modificationStamp &&
-                            it.document.text == it.preview.original
-                    }
-            if (current) plan.forEach { it.document.setText(it.preview.proposed) }
-            current
-        }
+    saveTemplates(owner, revision, plan) == BatchResult.APPLIED
+
+private fun saveTemplates(
+    owner: Project,
+    revision: Long,
+    plan: List<TemplateChange>,
+): BatchResult =
+    persistBatch(owner, TITLE, plan) {
+        revision == VirtualFileManager.getInstance().modificationCount
+    }

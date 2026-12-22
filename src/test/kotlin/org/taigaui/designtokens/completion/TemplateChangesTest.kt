@@ -164,6 +164,40 @@ class TemplateChangesTest : BasePlatformTestCase() {
         }
     }
 
+    fun testSaveFailureRestoresPriorFiles() {
+        val plan = templatePlan()
+        val manager = FileDocumentManager.getInstance()
+        var calls = 0
+        val result =
+            persistBatch(project, "Save test", plan, {
+                if (++calls == 2) error("Injected failure")
+                manager.saveDocument(it)
+            }) { true }
+        assertEquals(BatchResult.RECOVERED, result)
+        for (edit in plan) {
+            assertEquals("before", edit.document.text)
+            assertEquals("before", String(edit.file.contentsToByteArray(), edit.file.charset))
+        }
+    }
+
+    fun testRollbackFailureIsReported() {
+        val plan = templatePlan()
+        var calls = 0
+        val result =
+            persistBatch(project, "Rollback test", plan, {
+                if (++calls >= 2) error("Unavailable")
+                FileDocumentManager.getInstance().saveDocument(it)
+            }) { true }
+        assertEquals(BatchResult.PARTIAL, result)
+    }
+
+    fun testSaveVetoAndRepeatedExecutionCannotReportSuccess() {
+        val plan = templatePlan()
+        assertEquals(BatchResult.RECOVERED, persistBatch(project, "Veto", plan, {}) { true })
+        assertEquals(BatchResult.REJECTED, persistBatch(project, "Retry", plan) { true })
+        assertTrue(plan.all { it.document.text == "before" })
+    }
+
     private fun templatePlan(): List<TemplateChange> =
         listOf("first.html", "second.html").map { name ->
             val file = myFixture.addFileToProject(name, "before")
