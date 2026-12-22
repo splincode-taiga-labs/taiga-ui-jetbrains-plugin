@@ -33,6 +33,8 @@ class AgentTrialsTest(unittest.TestCase):
         self.assertIsNone(result["select"]["tokensRatio"])
         self.assertEqual(result["tree"]["callsRatio"], 0.5)
         self.assertEqual(result["tree"]["candidate"]["p95MsAllAttempts"], 51)
+        self.assertEqual(result["tree"]["candidate"]["medianMsAllAttempts"], 50.5)
+        self.assertEqual(result["tree"]["candidate"]["medianAbsoluteDeviationMs"], .5)
 
     def test_explicit_schedule_size_rejects_an_entire_missing_final_round(self):
         rows = [dict(trial, context=trial["task"], firstPass=True, status="pass", **dict.fromkeys(METRICS, 1))

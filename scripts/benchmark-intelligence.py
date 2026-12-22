@@ -6,6 +6,7 @@ import json
 import math
 import os
 import platform
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -205,6 +206,54 @@ def peak_rss():
     return math.ceil(rss / 1024) if platform.system() == "Darwin" else rss
 
 
+def audit_matrix(descriptors, samples, tokenizer=None):
+    """Measure observed calls only. Never invoke a write to fill an empty cell."""
+    registry = ROOT / "src/main/kotlin/org/taigaui/designtokens/mcp/TaigaMcpEffect.kt"
+    effects = {}
+    for kind, body in re.findall(r'register\(\s*TaigaMcpEffect\.(\w+),([^)]*)\)', registry.read_text()):
+        for name in re.findall(r'"(\w+)"', body):
+            effects['taiga_ui_' + name] = kind
+    groups = {
+        'installed declarations and documentation': 'search_api read_api api_at get_examples get_generation_context',
+        'workspace diagnostics': 'inspect_project inspect_app',
+        'installed token catalog': 'search_tokens resolve_token match_color',
+        'stylesheet preview': 'preview_folder_colors apply_folder_colors preview_deprecated_tokens apply_deprecated_tokens',
+        'public exports': 'preview_import_fixes apply_import_fixes',
+        'workspace plan': 'inspect_migration run_migration inspect_nx_migration_plan run_nx_migration_plan',
+        'release metadata': 'check_release',
+        'migration documentation': 'get_migration_guide',
+        'icon catalog': 'search_icons',
+        'unit settings': 'convert_rem',
+    }
+    rows = {}
+    for name, effect in sorted(effects.items()):
+        short = name.removeprefix('taiga_ui_')
+        group, = [k for k, members in groups.items() if short in members.split()]
+        desc = descriptors.get(name)
+        events = samples.get(name, [])
+        sizes = [size for size, _, _ in events]
+        times = [ms for _, ms, _ in events]
+        budget = 65536 if short in ('inspect_app', 'get_examples', 'read_api', 'get_generation_context') else 32768
+        write = effect in ('LOCAL_WRITE', 'MIGRATION')
+        rows[name] = dict(
+            effect=effect, provenanceToVerify=group,
+            overlap=[v for v in groups[group].split() if v != short],
+            reuse='never' if write or effect == 'REMOTE_READ' else 'same app, source, dependency and environment revision',
+            failureRisk='partial workspace change' if write else 'missing or stale evidence',
+            versionCheck='BLOCKED', cancellation='BLOCKED',
+            descriptorBytes=len(encode(desc)) if desc else None,
+            schemaBytes=len(encode(desc['inputSchema'])) if desc else None,
+            descriptorEstimatedTokens=len(tokenizer.encode_ordinary(encode(desc).decode())) if desc and tokenizer else None,
+            responseBytesMax=max(sizes, default=None), responseBudgetBytes=budget,
+            budget='BLOCKED' if not sizes else 'PASS' if max(sizes) <= budget else 'FAIL',
+            latencyP50Ms=percentile(times, .5) if times else None,
+            latencyP95Ms=percentile(times, .95) if times else None,
+            calls=len(events), responseEstimatedTokensMax=max((n for _, _, n in events if n is not None), default=None),
+            actualTokens=None,
+        )
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     binary = "taiga.bat" if os.name == "nt" else "taiga"
@@ -266,9 +315,17 @@ def main():
                 "taiga_input_schema_bytes": sum(len(encode(tool["inputSchema"])) for tool in taiga),
             }
 
+            samples = {}
+
             def mcp(operation, query, **options):
-                return mcp_call(session, args.source, operation, query, tools=descriptors,
-                                project_path=args.project_path, **options)
+                started = perf_counter()
+                result = mcp_call(session, args.source, operation, query, tools=descriptors,
+                                  project_path=args.project_path, **options)
+                elapsed = (perf_counter() - started) * 1000
+                request, payload, size = result
+                tokens = len(tokenizer.encode_ordinary(encode(payload).decode())) if tokenizer else None
+                samples.setdefault(json.loads(request)['name'], []).append((size, elapsed, tokens))
+                return result
 
             before = mcp("inspect", None)[1]
             if before["networkPolicy"] != "OFFLINE_ONLY":
@@ -293,6 +350,7 @@ def main():
                     report["mcp_recipes"] = {"status": "unsupported"}
                 verify_contract(cli, mcp, args)
             after = mcp("inspect", None)[1]
+            report["inventory"] = audit_matrix(descriptors, samples, tokenizer)
             report["mcp_plugin_network_requests"] = {
                 name: count - before["networkRequests"][name]
                 for name, count in after["networkRequests"].items()

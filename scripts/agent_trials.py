@@ -104,6 +104,8 @@ def summarize(rows, expected_repeats=None):
             first_passes = sum(r["firstPass"] for r in runs)
             final_passes = sum(r["status"] == "pass" for r in runs)
             details[arm] = {
+                "medianMsAllAttempts": median(times),
+                "medianAbsoluteDeviationMs": median(abs(t - median(times)) for t in times),
                 "p95MsAllAttempts": times[math.ceil(0.95 * repeats) - 1],
                 "outcomes": Counter(r["status"] for r in runs),
                 "firstPasses": first_passes,

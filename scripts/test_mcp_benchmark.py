@@ -25,6 +25,16 @@ class BenchmarkTest(unittest.TestCase):
             "taiga_ui_get_examples": {"inputSchema": {"properties": {"source": {"type": "string"}}}},
         }
 
+    def test_registry_budgets_are_inclusive_and_missing_is_blocked(self):
+        rows = benchmark.audit_matrix({}, {})
+        self.assertEqual(24, len(rows))
+        for name, row in rows.items():
+            self.assertEqual("BLOCKED", row["budget"])
+            self.assertIsNone(row["responseBytesMax"])
+            for excess, status in [(0, "PASS"), (1, "FAIL")]:
+                samples = {name: [(row["responseBudgetBytes"] + excess, 1, None)]}
+                self.assertEqual(status, benchmark.audit_matrix({}, samples)[name]["budget"])
+
     def test_validation_retains_partial_coverage_without_source_text(self):
         args = SimpleNamespace(project=Path("apps/demo"), cache_dir=None)
         report = dict(schemaVersion=1, partial=True, status="incomplete",
