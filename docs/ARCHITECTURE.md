@@ -132,6 +132,10 @@ imports from string literals, and the stylesheet inspection also recognizes the 
 plain CSS. Existing deprecated-token and wrong-package inspections provide their usual fixes from local package data.
 The migration inspections link to the official guide and report locations for manual review.
 
+### Migration process lifetime
+
+Each command has a ten minute monotonic deadline. Set the IDE system property `taiga.migration.timeoutMillis` to adjust it between 100 and 3600000 milliseconds. Nx inherits a Node preload that rejects repeated arguments for the same real CLI entry in an ancestor chain. Workers are excluded and the Nx daemon is disabled. A completed step followed by failure yields partial status. Timeouts and cancellation may also leave workspace changes. The guard is for accidental recursion and cannot contain arbitrary detached programs.
+
 ## WebStorm MCP
 
 The optional MCP adapters use the Project Doctor, versioned documentation, installed-API resolver, token resolver,
