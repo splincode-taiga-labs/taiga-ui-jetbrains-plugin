@@ -5,6 +5,7 @@ on:
         branches:
             - main
     pull_request:
+    workflow_dispatch:
 
 permissions:
     contents: read
@@ -357,12 +358,16 @@ jobs:
     standalone-cli:
         name: CLI (${{ matrix.os }})
         runs-on: ${{ matrix.os }}
-        # macOS is best-effort: keep its diagnostics without failing the overall Build.
         continue-on-error: ${{ matrix.os == 'macos-latest' }}
         strategy:
             fail-fast: false
             matrix:
-                os: [ubuntu-latest, macos-latest, windows-latest]
+                # A cancelled macOS queue can fail Build even with continue-on-error.
+                # Run all three platforms when a maintainer dispatches Build manually.
+                os: >-
+                    ${{ fromJSON(github.event_name == 'workflow_dispatch'
+                        && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+                        || '["ubuntu-latest", "windows-latest"]') }}
 
         steps:
             - uses: actions/checkout@v4

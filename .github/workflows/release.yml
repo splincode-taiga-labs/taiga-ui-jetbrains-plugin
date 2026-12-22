@@ -2,9 +2,15 @@ name: Release
 
 on:
     schedule:
-        - cron: '57 3 * * *'
+        # 06:00 Moscow, with retries if the external clock or CI is late.
+        - cron: '0 3 * * *'
+        - cron: '37 3,6 * * *'
     workflow_dispatch:
         inputs:
+            daily:
+                description: Apply the Moscow daily release window
+                type: boolean
+                default: false
             version:
                 description: Explicit numeric version, or leave empty for the next minor
                 required: false
@@ -61,6 +67,7 @@ jobs:
             - name: Select version and check main CI
               id: candidate
               env:
+                  DAILY: ${{ github.event_name == 'schedule' || inputs.daily }}
                   GH_TOKEN: ${{ github.token }}
                   INPUT_VERSION: ${{ inputs.version }}
                   INPUT_CHANNEL: ${{ inputs.channel }}
@@ -68,6 +75,16 @@ jobs:
                   PLAN_ONLY: ${{ inputs.plan_only }}
               run: |
                   set -euo pipefail
+                  if [[ "$DAILY" == true ]]; then
+                      export TZ=Europe/Moscow
+                      published_at="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .published_at)"
+                      [[ "$published_at" == *Z ]] || exit 1
+                      if [[ "$(date +%H)" < 06 || "$(date -d "$published_at" +%F)" == "$(date +%F)" ]]; then
+                          echo 'Outside the daily window or already released today in Moscow.'
+                          exit 0
+                      fi
+                  fi
+
                   python3 scripts/release_state.py plan
                   if [[ "$PUBLISH_ENABLED" == true && ( "$GITHUB_EVENT_NAME" == schedule ||
                         ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PLAN_ONLY" == false ) ) ]]; then
