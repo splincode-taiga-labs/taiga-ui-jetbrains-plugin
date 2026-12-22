@@ -5,6 +5,25 @@ import { entry, installed, read, within } from './packages.mjs';
 
 export const packages = ['@taiga-ui/core', '@taiga-ui/kit', '@taiga-ui/addon-table'];
 const field = (type, key) => type?.members?.find((m) => m.name?.text === key)?.type?.literal;
+function bindings(type) {
+    if (type?.kind === ts.SyntaxKind.NeverKeyword) return [];
+    if (!type || !ts.isTypeLiteralNode(type)) return null;
+    return type.members.map((m) => ({ name: m.name?.text, alias: m.type?.literal?.text ?? null }));
+}
+
+function hosts(type) {
+    if (type?.kind === ts.SyntaxKind.NeverKeyword) return [];
+    if (!type || !ts.isTupleTypeNode(type)) return null;
+    return type.elements.map((host) => {
+        const get = (key) => host.members?.find((m) => m.name?.text === key)?.type;
+        return {
+            directive: get('directive')?.exprName?.getText() ?? null,
+            inputs: bindings(get('inputs')),
+            outputs: bindings(get('outputs')),
+        };
+    });
+}
+
 function declaration(node, pack, importName) {
     const args = node.members.find((m) => ['ɵdir', 'ɵcmp'].includes(m.name?.text))?.type?.typeArguments;
     if (typeof args?.[1]?.literal?.text !== 'string' || args[1].literal.text.length > 2048) return;
@@ -15,6 +34,13 @@ function declaration(node, pack, importName) {
         selector: args[1].literal.text,
         evidence: relative(pack.path, node.getSourceFile().fileName).replaceAll('\\', '/'),
         symbol: node.name.text,
+        metadata: {
+            outputs: bindings(args[4]),
+            projection: args[6]?.elements?.map((e) => e.literal?.text ?? null) ?? null,
+            hostDirectives: hosts(args[8]),
+            typeParameters: node.typeParameters?.map((t) => t.name.text) ?? [],
+            deprecated: ts.getJSDocDeprecatedTag(node) != null,
+        },
         inputs: (args[3]?.members ?? []).map((m) => ({
             name: m.name.text,
             alias: field(m.type, 'alias')?.text ?? m.type.literal?.text ?? m.name.text,
@@ -24,8 +50,8 @@ function declaration(node, pack, importName) {
 }
 
 // Follow public exports and readonly standalone tuples. Never evaluate package JS or a workspace tsconfig.
-export function resolver(app, root, cache) {
-    const packs = packages.map((name) => installed(app, name, root)).filter(Boolean);
+export function resolver(app, root, cache, selected = new Map()) {
+    const packs = packages.map((name) => installed(app, selected.get(name) ?? name, root, name)).filter(Boolean);
     const key = JSON.stringify(packs.map((p) => [p.path, p.pkg.version]));
     if (cache.has(key)) return cache.get(key);
     if (cache.size >= 6) throw Error('scope limit');

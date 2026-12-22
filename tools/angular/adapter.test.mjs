@@ -673,3 +673,41 @@ class Page {}`;
         ['Field'],
     );
 });
+
+test('declared npm alias selects the imported major and preserves Angular metadata', (t) => {
+    const dir = directory(t, tmpdir());
+    write(
+        join(dir, 'package.json'),
+        JSON.stringify({ dependencies: { 'previous-core': 'npm:@taiga-ui/core@4.69.0' } }),
+    );
+    for (const [name, version] of [
+        ['previous-core', '4.69.0'],
+        ['@taiga-ui/core', '5.37.0'],
+    ]) {
+        const pack = join(dir, 'node_modules', name);
+        write(join(pack, 'package.json'), JSON.stringify({ name: '@taiga-ui/core', version, typings: './index.d.ts' }));
+        write(
+            join(pack, 'index.d.ts'),
+            `/** @deprecated */
+export declare class TuiInput<T> {
+ static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{},{"changed":"change"},never,["*"],true,[{directive:typeof i.TuiHost;inputs:{"size":"fieldSize"};outputs:{}}]>;
+}`,
+        );
+    }
+    const source = `import {Component} from '@angular/core';
+import {TuiInput} from 'previous-core';
+@Component({imports:[TuiInput],template:'<section><input tuiInput/></section>'}) class Page {}`;
+    write(join(dir, 'app.ts'), source);
+    const { contract } = scan(dir).findings[0];
+    assert.equal(contract.version, '4.69.0');
+    assert.deepEqual(contract.metadata.outputs, [{ name: 'changed', alias: 'change' }]);
+    assert.deepEqual(contract.metadata.projection, ['*']);
+    assert.equal(contract.metadata.hostDirectives[0].inputs[0].alias, 'fieldSize');
+    assert.equal(contract.metadata.deprecated, true);
+    assert.deepEqual(contract.metadata.typeParameters, ['T']);
+    write(
+        join(dir, 'app.ts'),
+        "import {TuiInput as Other} from '@taiga-ui/core';" + source.replace('[TuiInput]', '[TuiInput,Other]'),
+    );
+    assert.ok(scan(dir).skipped.some((s) => s.reason === 'ambiguous_version'));
+});

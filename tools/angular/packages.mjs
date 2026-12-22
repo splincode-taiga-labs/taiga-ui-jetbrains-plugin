@@ -20,14 +20,14 @@ export function workspace(app) {
     }
     return root;
 }
-export function installed(app, name, root = workspace(app)) {
+export function installed(app, name, root = workspace(app), canonical = name) {
     for (let dir = app; within(root, dir); dir = dirname(dir)) {
         const folder = join(dir, 'node_modules', name);
         if (existsSync(folder)) {
             const path = realpathSync(folder);
             if (!within(root, path)) return;
             const pkg = JSON.parse(read(join(path, 'package.json')));
-            if (pkg.name !== name || !/^\d+\.\d+\.\d+$/.test(pkg.version)) return;
+            if (pkg.name !== canonical || !/^\d+\.\d+\.\d+$/.test(pkg.version)) return;
             return { path, pkg };
         }
         if (dir === root) break;
