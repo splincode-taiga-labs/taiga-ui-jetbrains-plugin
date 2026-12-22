@@ -165,6 +165,13 @@ jobs:
                   -Djava.net.useSystemProxies=false
                   --stacktrace
 
+            - name: Summarize synthetic MCP fixture calls
+              run: |
+                  test -n "$(find build/reports/mcp-fixtures -name '*.tsv' -print -quit)"
+                  awk '{n[$1]++; if ($2 > max[$1]) max[$1]=$2; ns[$1]+=$3}
+                      END {for (k in n) print k, "calls=" n[k], "maxStructuredBytes=" max[k], "meanMs=" ns[k]/n[k]/1000000}' \
+                      build/reports/mcp-fixtures/*.tsv | sort
+
             - name: Summarize WebStorm validation timings
               run: python3 scripts/validation_benchmark.py build/reports/validation | tee -a "$GITHUB_STEP_SUMMARY"
               shell: bash
