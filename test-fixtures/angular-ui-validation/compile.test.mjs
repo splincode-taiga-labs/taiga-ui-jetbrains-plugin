@@ -6,6 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NgtscProgram } from '@angular/compiler-cli';
 import ts from 'typescript';
+import { controls, recipes, selectSource, validateRecipe } from './recipes.mjs';
 import { optionTemplate, selectTemplate, v5 } from './select-template.mjs';
 
 const fixture = dirname(fileURLToPath(import.meta.url));
@@ -42,7 +43,16 @@ function compile(t, contents, app = fixture) {
         compiler: program.compiler,
         source: program.getTsProgram().getSourceFile(path),
         checker: program.getTsProgram().getTypeChecker(),
-        errors: diagnostics.map(({ code, messageText }) => ({
+        errors: diagnostics.map(({ code, messageText, file, start, length }) => ({
+            location:
+                file && start != null
+                    ? {
+                          file: relative(directory, file.fileName),
+                          start,
+                          length,
+                          ...file.getLineAndCharacterOfPosition(start),
+                      }
+                    : null,
             code,
             message: ts.flattenDiagnosticMessageText(messageText, '\n'),
         })),
@@ -82,7 +92,9 @@ test('wrong bound input is rejected with all button imports present', (t) => {
 });
 
 test('a scoped clean composition report does not override strict template errors', async (t) => {
-    const { scan } = await import(process.env.TAIGA_SCAN_URL ?? new URL('../../tools/angular/scan.mjs', import.meta.url));
+    const { scan } = await import(
+        process.env.TAIGA_SCAN_URL ?? new URL('../../tools/angular/scan.mjs', import.meta.url)
+    );
     const imports = 'TuiButton, TuiButtonLoading';
     const invalid = compile(t, button(imports, '<button tuiButton [isLoading]="true">Save</button>'));
     expectError(invalid.errors, -998002, /bind to 'isLoading'/);
@@ -125,24 +137,6 @@ test('unknown output can compile as a DOM event with an ignored or broad payload
     expectError(compile(t, output('typo', '$event', 'value: number')).errors, 2345, /Event.*number/);
     assert.deepEqual(compile(t, output('saved', '$event', 'value: number')).errors, []);
 });
-
-function selectSource(template) {
-    return `
-        import {Component} from '@angular/core';
-        import {FormControl, ReactiveFormsModule} from '@angular/forms';
-        import {TuiDataList, TuiRoot, TuiTextfield} from '@taiga-ui/core';
-        import {TuiChevron, TuiDataListWrapper, TuiSelect} from '@taiga-ui/kit';
-        @Component({
-            imports: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper, TuiDataList],
-            template: \`${template}\`,
-        })
-        export class App {
-            readonly person = new FormControl<string | null>(null);
-            readonly items = ['Ada', 'Lin'];
-            readonly flag = true;
-        }
-    `;
-}
 
 test('modern Select resolves the installed dropdown and wrapper', (t) => {
     for (const includeNew of v5 ? [false] : [false, true]) {
@@ -266,32 +260,12 @@ test('two consumers of the same option template resolve their own installed inpu
 });
 
 test('generated Select compiles against the installed exports', (t) => {
-    const path =
-        process.env.TAIGA_SELECT_TEMPLATE ??
-        new URL('../../src/main/resources/templates/person-select.ts', import.meta.url);
-    const source = readFileSync(path, 'utf8');
-    const generated = v5 ? source.replace('*tuiTextfieldDropdown new', '*tuiDropdown') : source;
+    const generated = recipes.get('select').source;
     assert.deepEqual(compile(t, generated).errors, []);
 });
 
 test('installed control families compile with valid inputs and reject missing bindings', (t) => {
-    const sample = (bad) => `
-        import {Component} from '@angular/core';
-        import {TuiDialog,TuiTextfield${v5 ? ',TuiInput' : ''}} from '@taiga-ui/core';
-        import {TuiComboBox,TuiMultiSelect,TuiTree} from '@taiga-ui/kit';
-        import {TuiTable} from '@taiga-ui/addon-table';
-        @Component({
-            imports:[TuiDialog,TuiTextfield,TuiComboBox,TuiMultiSelect,TuiTree,TuiTable${v5 ? ',TuiInput' : ''}],
-            template:\`
-                <tui-textfield><input ${v5 ? 'tuiInput' : 'tuiTextfield'} ${bad ? '[badName]="true"' : ''}/></tui-textfield>
-                <tui-textfield><input tuiComboBox ${bad ? '[badCity]="true"' : ''}/></tui-textfield>
-                <tui-textfield multi><select tuiMultiSelect ${bad ? '[badList]="[]"' : '[items]="[]"'}></select></tui-textfield>
-                ${bad ? '<button [tuiDialog]="true">Settings</button>' : '<ng-template [tuiDialog]="true">Settings</ng-template>'}
-                <table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd ${bad ? '[badCell]="true"' : ''}>Ada</td></tr></tbody></table>
-                <tui-tree ${bad ? '' : '[value]="1"'}/>
-            \`
-        }) export class Controls {}
-    `;
+    const sample = controls;
     assert.deepEqual(compile(t, sample(false)).errors, []);
     const broken = compile(t, sample(true)).errors;
     for (const key of ['badName', 'badCity', 'badList', 'tuiDialog', 'badCell', 'value']) {
@@ -307,9 +281,11 @@ test('installed public exports distinguish a Tree alias from a fabricated compon
     assert.deepEqual(compile(t, valid).errors, []);
     const invalid = valid.replace('TuiTree', 'TuiTreeItemComponent');
     const errors = compile(t, invalid).errors;
-    assert.ok(errors.some(({ code, message }) =>
-        [2305, 2724].includes(code) && String(message).includes('TuiTreeItemComponent'),
-    ));
+    assert.ok(
+        errors.some(
+            ({ code, message }) => [2305, 2724].includes(code) && String(message).includes('TuiTreeItemComponent'),
+        ),
+    );
 });
 
 test('installed public exports resolve TuiButton through the canonical core entry', (t) => {
@@ -335,11 +311,41 @@ test('offline MCP button fixtures resolve direct and host inputs through install
             const checker = compiler.getTemplateTypeChecker();
             const [button] = checker.getTemplate(component);
             const directives = checker.getDirectivesOfNode(component, button) ?? [];
-            const owners = (name) => directives
-                .filter(({ inputs }) => inputs.getByBindingPropertyName(name)?.length)
-                .map(({ ref }) => ref.node.name.text);
+            const owners = (name) =>
+                directives
+                    .filter(({ inputs }) => inputs.getByBindingPropertyName(name)?.length)
+                    .map(({ ref }) => ref.node.name.text);
             assert.deepEqual(owners('size'), contents === control ? [] : ['TuiButton']);
             assert.deepEqual(owners('appearance'), contents === control ? [] : ['TuiAppearance']);
         }
     }
+});
+
+test('recipe registry compiles each distinct installed source without claiming runtime success', (t) => {
+    const checked = new Set();
+    for (const recipe of recipes.values()) {
+        assert.match(recipe.taiga, /^[45]\./);
+        assert.equal(recipe.recommended, false);
+        if (checked.has(recipe.source)) continue;
+        checked.add(recipe.source);
+        assert.deepEqual(compile(t, recipe.source).errors, []);
+    }
+});
+
+test('recipe registry bounds compiler repair and rejects cycles and unverified checks', (t) => {
+    const check = (source) => compile(t, source).errors;
+    const valid = recipes.get('button').source;
+    const broken = valid.replace('tuiButton>', 'tuiButton [badInput]="true">');
+    const result = validateRecipe(broken, check, (source, errors) => {
+        assert.equal(errors[0].code, -998002);
+        assert.ok(errors[0].location.line >= 0 && errors[0].location.character > 0);
+        return source.replace(' [badInput]="true"', '');
+    });
+    assert.equal(result.compilation, 'pass');
+    assert.equal(result.attempts, 1);
+    assert.equal(result.status, 'partial');
+    const errors = () => [{ code: 1, message: 'unchanged' }];
+    assert.equal(validateRecipe(broken, errors, (s) => s).attempts, 0);
+    assert.equal(validateRecipe(broken, errors, (s) => s + ' ').status, 'failed');
+    assert.equal(validateRecipe(broken, () => null).status, 'blocked');
 });
