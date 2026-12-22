@@ -237,8 +237,10 @@ jobs:
               id: learning
               if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
               run: |
-                  python3 -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
-                  python3 scripts/test_skill_learning.py -v
+                  python3 -m venv "$RUNNER_TEMP/learning"
+                  "$RUNNER_TEMP/learning/bin/python" -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
+                  "$RUNNER_TEMP/learning/bin/python" -c 'import harness2'
+                  "$RUNNER_TEMP/learning/bin/python" scripts/test_skill_learning.py -v
 
             - name: Verify MCP contracts and permissions
               id: contracts

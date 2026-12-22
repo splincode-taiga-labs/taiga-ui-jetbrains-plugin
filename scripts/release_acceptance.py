@@ -9,12 +9,21 @@ from pathlib import Path
 
 CHECKS = ('build_verify', 'signature', 'installed', 'angular_recipes', 'learning', 'contracts', 'performance')
 REQUIRED = {
-    'TemplateChangesTest': {'testSaveFailureRestoresPriorFiles', 'testRollbackFailureIsReported'},
-    'TaigaFolderColorBatchTest': set(),
-    'TaigaMigrationCommandTest': {'testCancellingMigrationTerminatesTheRunningProcess', 'testMigrationDeadline'},
+    'TemplateChangesTest': {'testSaveFailureRestoresPriorFiles', 'testRollbackFailureIsReported',
+                            'testThirdSaveFailureCompensatesBothPriorSaves',
+                            'testConcurrentEditAfterFirstSaveIsPreserved',
+                            'testCancelledPreviewAndGuardedSecondDocumentLeaveBothFilesUnchanged',
+                            'testStaleBatchIsRejectedAndFreshBatchHasOneUndo'},
+    'TaigaFolderColorBatchTest': {'testSameTextReplacementAndDeletionInvalidatePreview',
+                                  'testExternalDiskEditDoesNotGetOverwritten',
+                                  'testFolderColorApprovalAndGlobalUndoAffectAllFilesTogether'},
+    'TaigaMigrationCommandTest': {'testCancellingMigrationTerminatesTheRunningProcess', 'testMigrationDeadline',
+                                  'testRecursiveNxEntryIsStoppedBeforeSecondExecution',
+                                  'testFailureAfterACompletedStepIsPartial'},
     'TaigaMcpDescriptorTest': {'testAllTaigaToolsHaveAnExplicitEffectAndNativeHints'},
     'TaigaMcpAccessTest': {'testDisablingChangesKeepsPreviewAndRejectsCachedMutationTools'},
-    'TaigaNetworkAccessTest': set(),
+    'TaigaNetworkAccessTest': {'onlyUserInitiatedRequestsRunInCacheFirstMode'},
+    'TaigaOfflineMcpTest': {'testOfflineGenerationResolvesExportsFromBothInstalledTaigaVersions'},
 }
 
 
