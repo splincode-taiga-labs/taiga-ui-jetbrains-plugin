@@ -91,6 +91,13 @@ class TaigaMigrationCommandTest : BasePlatformTestCase() {
         }
     }
 
+    fun testFailureAfterACompletedStepIsPartial() {
+        val output = MigrationOutput()
+        assertEquals("failed", output.failureStatus())
+        output.commandCompleted()
+        assertEquals("partial", output.failureStatus())
+    }
+
     fun testMigrationDeadline() {
         withScript("setInterval(() => {}, 1000)") { plan ->
             val error =
