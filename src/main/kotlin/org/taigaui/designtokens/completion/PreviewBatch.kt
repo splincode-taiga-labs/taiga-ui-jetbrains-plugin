@@ -59,14 +59,20 @@ private class PendingEdit(
     private var editedStamp: Long? = null
 
     private fun writable(): Boolean =
-        file.isValid && file.isWritable && file.path == original.path &&
-            manager.getFile(document) === file && document.isWritable &&
+        file.isValid &&
+            file.isWritable &&
+            file.path == original.path &&
+            manager.getFile(document) === file &&
+            document.isWritable &&
             document.getRangeGuard(0, document.textLength) == null
 
     fun ready(): Boolean =
-        writable() && document.modificationStamp == change.stamp &&
-            !manager.isDocumentUnsaved(document) && document.text == before &&
-            original.text.replace("\r\n", "\n") == before && file.revision() == original
+        writable() &&
+            document.modificationStamp == change.stamp &&
+            !manager.isDocumentUnsaved(document) &&
+            document.text == before &&
+            original.text.replace("\r\n", "\n") == before &&
+            file.revision() == original
 
     fun persist(save: (Document) -> Unit) {
         check(ready())
@@ -82,8 +88,11 @@ private class PendingEdit(
     }
 
     fun verified(): Boolean =
-        writable() && document.text == after && document.modificationStamp == editedStamp &&
-            !manager.isDocumentUnsaved(document) && file.revision() == written
+        writable() &&
+            document.text == after &&
+            document.modificationStamp == editedStamp &&
+            !manager.isDocumentUnsaved(document) &&
+            file.revision() == written
 
     fun restore(save: (Document) -> Unit): Boolean {
         if (document.text == before) return ready()
@@ -125,14 +134,20 @@ internal fun persistBatch(
                 }
                 check(edits.all { it.verified() })
                 BatchResult.APPLIED
-            } catch (failure: Exception) {
-                val restored = attempted.asReversed().map { runCatching { it.restore(save) }.getOrDefault(false) }
-                when {
-                    false in restored -> BatchResult.PARTIAL
-                    failure is ProcessCanceledException -> throw failure
-                    attempted.isEmpty() -> BatchResult.REJECTED
-                    else -> BatchResult.RECOVERED
-                }
+            } catch (cancelled: ProcessCanceledException) {
+                if (recover(attempted, save) != BatchResult.PARTIAL) throw cancelled
+                BatchResult.PARTIAL
+            } catch (_: Exception) {
+                recover(attempted, save)
             }
         }
+}
+
+private fun recover(
+    attempted: List<PendingEdit>,
+    save: (Document) -> Unit,
+): BatchResult {
+    if (attempted.isEmpty()) return BatchResult.REJECTED
+    val restored = attempted.asReversed().map { runCatching { it.restore(save) }.getOrDefault(false) }
+    return if (false in restored) BatchResult.PARTIAL else BatchResult.RECOVERED
 }

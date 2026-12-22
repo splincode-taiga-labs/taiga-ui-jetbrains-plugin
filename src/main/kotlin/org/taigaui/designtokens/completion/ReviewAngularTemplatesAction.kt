@@ -191,8 +191,7 @@ internal fun applyChanges(
     owner: Project,
     revision: Long,
     plan: List<TemplateChange>,
-): Boolean =
-    saveTemplates(owner, revision, plan) == BatchResult.APPLIED
+): Boolean = saveTemplates(owner, revision, plan) == BatchResult.APPLIED
 
 private fun saveTemplates(
     owner: Project,
