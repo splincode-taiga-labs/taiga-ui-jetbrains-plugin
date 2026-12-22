@@ -8,6 +8,8 @@ import re
 import subprocess
 import sys
 
+from release_acceptance import evidence, verify
+
 VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
 TAG_MARKER = 'taiga-release-v1'
 STATES = ('ready', 'attempted', 'accepted')
@@ -142,6 +144,12 @@ def commit_release(publish):
     checkpoint = marker(sha, channel, previous)
     if not VERSION.fullmatch(version) or not re.fullmatch(r'[a-f0-9]{40}', sha) or channel not in ('default', 'beta'):
         raise ValueError('Invalid release transaction')
+    signed, = Path('build/distributions').glob('*-signed.zip')
+    attempt = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+    if run('git', 'rev-parse', 'HEAD') != sha:
+        raise ValueError('Unexpected publication checkout')
+    report = Path('build/acceptance.json').read_text()
+    verify(report, evidence(sha, signed, attempt))
     run('git', 'fetch', 'origin', 'main', '--tags')
     run('git', 'merge-base', '--is-ancestor', sha, 'origin/main')
     releases = run(
@@ -152,7 +160,6 @@ def commit_release(publish):
     if len(matches) > 1:
         raise ValueError('Multiple releases already use this tag')
     release = matches[0] if matches else None
-    signed, = Path('build/distributions').glob('*-signed.zip')
     cli = Path(f'cli/build/distributions/taiga-{version}.zip')
     if not cli.is_file():
         raise ValueError('Missing versioned CLI distribution')
@@ -212,6 +219,7 @@ def commit_release(publish):
         if {asset['name']: asset.get('digest') for asset in assets} != expected:
             raise ValueError('Uploaded GitHub release assets do not match the local verified archives')
         edit('attempted')
+        verify(report, evidence(sha, signed, attempt))
         publish(signed, channel)
     else:
         assets = api(f'releases/{release["id"]}/assets')

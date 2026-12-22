@@ -25,3 +25,7 @@ Only set `marketplace_confirmed=true` on a manual run after confirming the exist
 ## December 2026 incident
 
 The [Dec 20 scheduled run](https://github.com/splincode-taiga-labs/taiga-ui-jetbrains-plugin/actions/runs/50609356289) selected v0.16.0, then failed before tagging or signing: Maven Central returned HTTP 429 for Detekt's dependencies. The build step now retries only temporary Maven Central responses with bounded backoff; normal build failures and write operations are not retried. Other runs intentionally stopped for an unverified main commit; the older annotated-tag identity failure was already corrected. The old publisher also had a separate release event path and did not recover an orphan tag. The single checkpointed flow replaces both upload paths.
+
+## Mandatory publication evidence
+
+The publication job requires the selected commit, exact signed ZIP SHA-256, workflow run and attempt, and successful checks from the same run. A partial job rerun with older evidence requires a full rerun. The release job preserves JUnit XML before the benchmark replaces it. The required suites in release_acceptance.py reject skipped cases. Missing batch rollback or migration deadline regressions block publication until their respective fixes land. The isolated WebStorm inspection must find the synthetic migration TODO. Dialog focus is mandatory across the fixture matrix. An unresolved failure blocks publication even when the ordinary build is green. The daily minor schedule and unsigned planning runs remain separate from publishing.

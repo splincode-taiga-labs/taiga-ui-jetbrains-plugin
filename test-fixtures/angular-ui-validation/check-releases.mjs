@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, renameSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, copyFileSync, renameSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import manifest from './package.json' with { type: 'json' };
@@ -32,6 +33,7 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             'package-lock.json',
             'browser.ts',
             'select-template.mjs',
+            'recipes.mjs',
             'compile.test.mjs',
             'runtime.test.mjs',
         ]) {
@@ -61,7 +63,7 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             process.execPath,
             [
                 '--test',
-                process.argv.includes('--dialog') ? '--test-name-pattern=dialog focus returns' : '--test-name-pattern=modern Select|attribute-bound new|installed public exports|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires|installed control families|named fields|row rendering',
+                process.argv.includes('--dialog') ? '--test-name-pattern=dialog focus returns' : '--test-name-pattern=recipe registry|modern Select|attribute-bound new|installed public exports|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires|installed control families|named fields|row rendering',
                 'compile.test.mjs',
                 'runtime.test.mjs',
             ],
@@ -70,6 +72,11 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
     } catch (error) {
         console.error(error);
         failed.push(version);
+        if (process.argv.includes('--dialog') && process.env.TAIGA_COLLECT_REGRESSIONS === '1' &&
+            existsSync(join(cwd, 'focus-lost.flag'))) {
+            const helper = fileURLToPath(new URL('../../skills/taiga-ui/scripts/learn.py', import.meta.url));
+            execFileSync('python3', ['-I', helper, 'collect', version.split('.')[0], '--signature', 'dialog-focus']);
+        }
     } finally {
         rmSync(cwd, { recursive: true, force: true });
     }

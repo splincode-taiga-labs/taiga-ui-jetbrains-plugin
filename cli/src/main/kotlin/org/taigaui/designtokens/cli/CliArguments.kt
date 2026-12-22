@@ -36,6 +36,7 @@ internal data class CliArguments(
     val offline: Boolean,
     val cdn: Boolean,
     val cacheDirectory: Path?,
+    val compact: Boolean,
 ) {
     companion object {
         fun parse(args: List<String>): CliArguments {
@@ -83,6 +84,7 @@ internal data class CliArguments(
                 "--offline" in flags,
                 "--cdn" in flags,
                 flags["--cache-dir"]?.let(Path::of),
+                "--compact" in flags,
             )
         }
 
@@ -113,11 +115,12 @@ internal data class CliArguments(
             require(command != CliCommand.VALIDATE || values.isEmpty() || values == listOf("packages")) {
                 "Usage: taiga validate [packages]"
             }
+            require("--compact" !in flags || command == CliCommand.CONTEXT) { "Use --compact with context." }
             require("--cdn" !in flags || command == CliCommand.ICONS) { "Use --cdn with icons search." }
         }
 
         private val VALUE_FLAGS = setOf("--project", "--version", "--limit", "--cache-dir")
-        private val SWITCH_FLAGS = setOf("--json", "--offline", "--cdn")
+        private val SWITCH_FLAGS = setOf("--json", "--offline", "--cdn", "--compact")
         private val VERSION = Regex("[45](?:\\.\\d{1,8}\\.\\d{1,8}(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?)?")
     }
 }

@@ -6,6 +6,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.StandardFileSystems
 import com.intellij.openapi.vfs.VirtualFile
 import java.io.IOException
 import java.nio.file.Files
@@ -22,7 +23,7 @@ internal data class DiskRevision(
 )
 
 private fun VirtualFile.revision(): DiskRevision {
-    if (!isInLocalFileSystem) {
+    if (fileSystem.protocol != StandardFileSystems.FILE_PROTOCOL) {
         return DiskRevision(path, this, modificationStamp, String(contentsToByteArray(), charset))
     }
     val local = toNioPath()

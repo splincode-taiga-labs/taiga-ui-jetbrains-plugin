@@ -91,6 +91,45 @@ class TaigaMigrationCommandTest : BasePlatformTestCase() {
         }
     }
 
+    fun testFailureAfterACompletedStepIsPartial() {
+        val output = MigrationOutput()
+        assertEquals("failed", output.failureStatus())
+        output.commandCompleted()
+        assertEquals("partial", output.failureStatus())
+    }
+
+    fun testMigrationDeadline() {
+        withScript("setInterval(() => {}, 1000)") { plan ->
+            val error =
+                org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                    runBlocking(Dispatchers.IO) {
+                        runMigrationCommand(node(), plan, listOf("update"), 250) { _, _ -> }
+                    }
+                }
+            assertTrue(error.message.orEmpty().contains("timed out"))
+        }
+    }
+
+    fun testRecursiveNxEntryIsStoppedBeforeSecondExecution() {
+        withScript(
+            """
+            if (process.env.ALREADY_STARTED) process.exit(9);
+            process.env.ALREADY_STARTED = "1";
+            const child = require("node:child_process").spawnSync(process.execPath, process.argv.slice(1));
+            process.exit(child.status ?? 8);
+            """.trimIndent(),
+        ) { original ->
+            val plan = original.copy(cli = TaigaMigrationCli.NX)
+            val error =
+                org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                    runBlocking(Dispatchers.IO) {
+                        runMigrationCommand(node(), plan, listOf("migrate"), 10_000) { _, _ -> }
+                    }
+                }
+            assertEquals("nx migrate failed (exit code 70).", error.message)
+        }
+    }
+
     private fun node() =
         requireNotNull(PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS("node")) {
             "Node.js is required for the migration command tests."

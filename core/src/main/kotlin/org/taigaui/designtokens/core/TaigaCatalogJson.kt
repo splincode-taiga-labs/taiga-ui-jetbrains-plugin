@@ -85,6 +85,7 @@ internal fun catalogApiResult(
 internal fun generationContextResult(
     context: TaigaUiProjectContext?,
     index: TaigaDocsIndex?,
+    compact: Boolean = false,
 ): kotlinx.serialization.json.JsonObject {
     val checklist = index?.guides?.get(TaigaDocsGuide.GENERATION_CHECKLIST)
     val commonMistakes = index?.guides?.get(TaigaDocsGuide.COMMON_MISTAKES)
@@ -100,8 +101,12 @@ internal fun generationContextResult(
                 .jsonStrings(),
         )
         putDocumentation(index)
-        put("checklist", checklist?.take(4_000))
-        put("commonMistakes", commonMistakes?.take(4_000))
+        if (compact) {
+            put("guidanceOmitted", checklist != null || commonMistakes != null)
+        } else {
+            put("checklist", checklist?.take(4_000))
+            put("commonMistakes", commonMistakes?.take(4_000))
+        }
     }
 }
 

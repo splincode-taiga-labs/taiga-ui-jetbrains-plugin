@@ -132,6 +132,10 @@ imports from string literals, and the stylesheet inspection also recognizes the 
 plain CSS. Existing deprecated-token and wrong-package inspections provide their usual fixes from local package data.
 The migration inspections link to the official guide and report locations for manual review.
 
+### Migration process lifetime
+
+Each command has a ten minute monotonic deadline. Set the IDE system property `taiga.migration.timeoutMillis` to adjust it between 100 and 3600000 milliseconds. Nx inherits a Node preload that rejects repeated arguments for the same real CLI entry in an ancestor chain. Workers are excluded and the Nx daemon is disabled. A completed step followed by failure yields partial status. Timeouts and cancellation may also leave workspace changes. The guard is for accidental recursion and cannot contain arbitrary detached programs.
+
 ## WebStorm MCP
 
 The optional MCP adapters use the Project Doctor, versioned documentation, installed-API resolver, token resolver,
@@ -593,3 +597,7 @@ The CLI templates command, Project View review and the templates mode of the exi
 The Angular compiler handles escaped strings, structural directives and block syntax. Named imports and static namespace members such as `core.TuiButton` use the same installed public export table. TypeScript resolves public re-exports and standalone tuples. Only local declaration files within the resolved packages are admitted. Resolution lasts for one scan, with at most six package sets, 3,500 declarations and 16 million declaration characters per set. Scans stop at 5,000 directory entries, 32 levels, 1 MiB per source, 32 million source characters, 50 findings or a 60-second subprocess deadline. Incomplete results suppress batch edits. Each proposed insertion has an independent file offset so an input diagnostic can target its enclosing tag. The preview checks the directive and insertion anchor and rejects overlaps before writing. The IDE verifies saved content hashes and rechecks every document and the VFS revision before one global undoable command.
 
 The optional browser helpers ship with the CLI. Detection reads package metadata and public exports independently for each consumer. Only an explicit consumer test can import the Playwright helper or provide a connected WebMCP read tool. Neither adapter registers a server, launches a browser, installs packages or discovers a remote endpoint. See the [usage and coverage matrix](angular-templates.md).
+
+### Imported package identity
+
+The template worker resolves declared npm aliases in the component workspace before building its per-scan TypeScript program. The installed manifest must identify the canonical package. Importing two specifiers for that package in one component is inconclusive. Contract metadata describes declaration-level output aliases, generic parameters, projection slots, deprecation tags and exposed host mappings. A null mapping means unknown. This does not prove runtime attachment or full type correctness.

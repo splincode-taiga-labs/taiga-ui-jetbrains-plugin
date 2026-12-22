@@ -282,6 +282,15 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 .callInProject(buildJsonObject { put("source", source) })
                 .successData()
         assertEquals(version, context["installedVersion"]?.jsonPrimitive?.content)
+        val brief =
+            tool("taiga_ui_get_generation_context")
+                .callInProject(
+                    buildJsonObject {
+                        put("source", source)
+                        put("compact", true)
+                    },
+                ).successData()
+        assertEquals(context - setOf("checklist", "commonMistakes"), brief - "guidanceOmitted")
         val documentation = requireNotNull(context["documentation"]).jsonObject
         assertEquals("BUNDLED", documentation["origin"]?.jsonPrimitive?.content)
         assertEquals(version.substringBefore('.'), documentation["major"]?.jsonPrimitive?.content)

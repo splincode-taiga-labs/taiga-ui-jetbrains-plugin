@@ -67,6 +67,7 @@ class ReleaseTransactionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with patch.dict(os.environ, {
                 'GITHUB_REPOSITORY': 'owner/name',
+                'GITHUB_RUN_ID': '17', 'GITHUB_RUN_ATTEMPT': '2',
                 'VERSION': '0.16.0',
                 'CHANNEL': 'default',
                 'SHA': 'a' * 40,
@@ -121,6 +122,15 @@ class ReleaseTransactionTest(unittest.TestCase):
         with patch.object(release_state, 'run', side_effect=command) as command_mock, \
                 patch.object(release_state, 'api', side_effect=api), \
                 patch.object(release_state, 'checkout_tag', return_value=True):
+            report = Path('build/acceptance.json')
+            with self.assertRaises(FileNotFoundError):
+                release_state.commit_release(upload)
+            report.write_text(json.dumps(release_state.evidence('a' * 40, signed, '17-1')))
+            with self.assertRaisesRegex(ValueError, 'stale'):
+                release_state.commit_release(upload)
+            upload.assert_not_called()
+            self.assertFalse(any(c.args[:2] == ('git', 'fetch') for c in command_mock.call_args_list))
+            report.write_text(json.dumps(release_state.evidence('a' * 40, signed, '17-2')))
             with self.assertRaisesRegex(ValueError, 'lost response'):
                 release_state.commit_release(upload)
             self.assertTrue(release['draft'])

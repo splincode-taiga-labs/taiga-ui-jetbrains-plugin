@@ -109,6 +109,7 @@ private val help =
         appendLine("  --project PATH     Angular/Nx app directory or source file (default: current directory)")
         appendLine("  --version VERSION Documentation version (4, 5 or an exact release); alone prints CLI version")
         appendLine("  --json             Output one JSON object, including structured errors")
+        appendLine("  --compact          Omit generic guides from context")
         appendLine("  --offline          Block network requests, including cache update")
         appendLine("  --cdn              Search the cached CDN catalog with icons search")
         appendLine("  --limit COUNT      Search result limit (1–50, default: 20)")
