@@ -1,0 +1,27 @@
+name: Daily release clock
+
+on:
+    push:
+        branches: [automation/release-clock]
+        paths: [.github/release-date]
+
+permissions: {}
+
+jobs:
+    dispatch:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: write
+            contents: read
+        steps:
+            - name: Dispatch the daily release on main only
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TZ: Europe/Moscow
+              run: |
+                  set -euo pipefail
+                  # Never check out or execute code from the clock branch.
+                  day="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/release-date?ref=$GITHUB_SHA" --jq .content | base64 -d)"
+                  [[ "$day" == "$(date +%F)" && "$(date +%H)" > 05 ]]
+                  gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f daily=true -f plan_only=false
