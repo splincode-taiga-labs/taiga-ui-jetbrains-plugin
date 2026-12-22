@@ -19,7 +19,26 @@ function owner(dir, root) {
 }
 
 const prop = (obj, key) => obj.properties?.find((p) => p.name?.text === key)?.initializer;
-function components(source, skip) {
+function aliases(dir, boundary) {
+    const result = new Map();
+    for (let path = dir; within(boundary, path); path = dirname(path)) {
+        const manifest = join(path, 'package.json');
+        if (existsSync(manifest)) {
+            const pkg = JSON.parse(read(manifest));
+            for (const [name, value] of Object.entries({ ...pkg.devDependencies, ...pkg.dependencies })) {
+                if (!/^(?:@[a-z0-9_-]+\/)?[a-z0-9_-][a-z0-9_.-]*$/i.test(name) || packages.includes(name)) continue;
+                const canonical = packages.find(
+                    (p) => typeof value === 'string' && (value === 'npm:' + p || value.startsWith('npm:' + p + '@')),
+                );
+                if (canonical && !result.has(name)) result.set(name, canonical);
+            }
+        }
+        if (path === boundary) break;
+    }
+    return result;
+}
+
+function components(source, skip, aliases) {
     const imports = new Map();
     const namespaces = new Map();
     for (const stmt of source.statements) {
@@ -67,7 +86,8 @@ function components(source, skip) {
             ts.isIdentifier(node.name)
         ) {
             const pkg = namespaces.get(node.expression.text);
-            if (packages.includes(pkg)) return [pkg, node.name.text, node.name.getStart(source), node.name.end];
+            if (packages.includes(pkg) || aliases.has(pkg))
+                return [pkg, node.name.text, node.name.getStart(source), node.name.end];
         }
         return null;
     }
@@ -104,7 +124,7 @@ function components(source, skip) {
                 continue;
             }
             result.push({
-                deps: dependencies.filter((d) => d && packages.includes(d[0])),
+                deps: dependencies.filter((d) => d && (packages.includes(d[0]) || aliases.has(d[0]))),
                 inline: Boolean(inline),
                 value,
             });
@@ -118,6 +138,7 @@ export function scan(path, limit = 50, signal) {
     const root = realpathSync(path);
     const boundary = workspace(root);
     const checked = new Set();
+    const aliasCache = new Map();
     const findings = [],
         skipped = [],
         cache = new Map(),
@@ -169,7 +190,13 @@ export function scan(path, limit = 50, signal) {
                     skip(file, 'malformed_source');
                     continue;
                 }
-                for (const { deps, inline, value } of components(src, (reason, detail) => skip(file, reason, detail))) {
+                if (!aliasCache.has(dir)) aliasCache.set(dir, aliases(dir, boundary));
+                const mapping = aliasCache.get(dir);
+                for (const { deps, inline, value } of components(
+                    src,
+                    (reason, detail) => skip(file, reason, detail),
+                    mapping,
+                )) {
                     const target = inline ? file : resolve(dir, value.text);
                     if (!within(root, target)) {
                         skip(file, 'outside_scope');
@@ -189,6 +216,7 @@ export function scan(path, limit = 50, signal) {
                         file,
                         dir,
                         deps,
+                        mapping,
                         target,
                         inline,
                         source: inline ? text : load(target),
@@ -221,17 +249,20 @@ export function scan(path, limit = 50, signal) {
                 }
                 checked.add(dir);
             }
-            const { contracts, hasValue, versions, key } = resolver(dir, boundary, cache);
+            const selected = new Map();
+            const canonical = (name) => descriptor.mapping.get(name) ?? name;
+            for (const [name] of deps) selected.set(canonical(name), name);
+            const { contracts, hasValue, versions, key } = resolver(dir, boundary, cache, selected);
             const version = versions['@taiga-ui/core'];
             if (
                 !/^[45]\./.test(version) ||
-                deps.some(([pkg]) => versions[pkg] !== version) ||
-                (!inline && resolver(dirname(target), boundary, cache).key !== key)
+                deps.some(([pkg]) => selected.get(canonical(pkg)) !== pkg || versions[canonical(pkg)] !== version) ||
+                (!inline && resolver(dirname(target), boundary, cache, selected).key !== key)
             ) {
                 reject('ambiguous_version');
                 continue;
             }
-            const groups = deps.map(([pkg, name]) => contracts(pkg, name));
+            const groups = deps.map(([pkg, name]) => contracts(canonical(pkg), name));
             const scope = groups.flat();
             let unresolved = false;
             for (const [i, [specifier, symbol, start, end]] of deps.entries()) {
@@ -239,7 +270,7 @@ export function scan(path, limit = 50, signal) {
                 const knownFamily = /^Tui(Input|ComboBox|MultiSelect|Tree|Table|Select|Textfield|Dialog|DataList)/.test(
                     symbol,
                 );
-                if (!knownFamily && hasValue(specifier, symbol)) continue;
+                if (!knownFamily && hasValue(canonical(specifier), symbol)) continue;
                 unresolved = true;
                 skip(descriptor.file, 'missing_exports', {
                     specifier,

@@ -38,6 +38,8 @@ import org.taigaui.designtokens.requireLocalNode
 import java.io.File
 import java.io.IOException
 import java.nio.file.Path
+import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 @Service(Service.Level.PROJECT)
 internal class TaigaMigrationRunner(
@@ -106,14 +108,16 @@ internal class TaigaMigrationRunner(
         } catch (_: CancellationException) {
             currentCoroutineContext().ensureActive()
             output.result("cancelled", "Migration cancelled. Review changes already written to the workspace.")
+        } catch (error: MigrationDeadline) {
+            output.result("timeout", error.message)
         } catch (error: MigrationCommandFailed) {
-            output.result("failed", error.message, error.exitCode)
+            output.result(output.failureStatus(), error.message, error.exitCode)
         } catch (error: IllegalStateException) {
-            output.result("failed", error.message)
+            output.result(output.failureStatus(), error.message)
         } catch (error: IOException) {
-            output.result("failed", error.message)
+            output.result(output.failureStatus(), error.message)
         } catch (error: ExecutionException) {
-            output.result("failed", error.message)
+            output.result(output.failureStatus(), error.message)
         } finally {
             migration.unlock()
         }
@@ -154,7 +158,9 @@ internal class TaigaMigrationRunner(
                 checkPermission()
                 try {
                     plan.run { arguments ->
+                        checkPermission()
                         runMigrationCommand(node, plan.workspace, arguments) { text, _ -> output.append(text) }
+                        output.commandCompleted()
                     }
                 } finally {
                     VirtualFileManager.getInstance().asyncRefresh()
@@ -304,21 +310,24 @@ internal suspend fun runMigrationCommand(
     node: File,
     plan: TaigaMigrationPlan,
     arguments: List<String>,
+    timeoutMillis: Long = migrationTimeout(),
     onOutput: (String, Key<*>) -> Unit,
 ) {
     currentCoroutineContext().ensureActive()
 
+    require(timeoutMillis > 0)
+    val started = System.nanoTime()
     val command =
         GeneralCommandLine(listOf(node.absolutePath, plan.script.toString()) + arguments)
             .withWorkDirectory(plan.root.toFile())
             .withEnvironment("NO_COLOR", "1")
+    if (plan.cli == TaigaMigrationCli.NX) command.guardNx(plan.script)
     val path = PathEnvironmentVariableUtil.getPathVariableValue()
 
     command.withEnvironment("PATH", listOfNotNull(node.absoluteFile.parent, path).joinToString(File.pathSeparator))
     val display = (listOf(plan.cli.command) + arguments).joinToString(" ")
-    val handler = OSProcessHandler(command).apply { setShouldDestroyProcessRecursively(true) }
-
     onOutput("> $display\n", ProcessOutputTypes.SYSTEM)
+    val handler = OSProcessHandler(command).apply { setShouldDestroyProcessRecursively(true) }
     handler.addProcessListener(
         object : ProcessListener {
             override fun onTextAvailable(
@@ -334,14 +343,17 @@ internal suspend fun runMigrationCommand(
     try {
         handler.processInput.close()
 
-        while (!handler.waitFor(200)) {
+        while (!handler.waitFor(100)) {
+            if (TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) >= timeoutMillis) {
+                throw MigrationDeadline()
+            }
             currentCoroutineContext().ensureActive()
+            check(handler.process.descendants().use { it.limit(65).count() <= 64 }) {
+                "Too many migration subprocesses. Review the workspace."
+            }
         }
     } finally {
-        if (!handler.isProcessTerminated) {
-            handler.destroyProcess()
-            handler.waitFor(5_000)
-        }
+        handler.stopOwnedTree()
     }
 
     val exitCode = checkNotNull(handler.exitCode)
@@ -349,6 +361,35 @@ internal suspend fun runMigrationCommand(
     if (exitCode != 0) {
         throw MigrationCommandFailed(display, exitCode)
     }
+}
+
+private fun OSProcessHandler.stopOwnedTree() {
+    if (isProcessTerminated) return
+    val children = process.descendants().use { it.toList() }
+    destroyProcess()
+    val stopped = waitFor(5_000)
+    children.filter { it.isAlive }.forEach { it.destroyForcibly() }
+    if (!stopped) {
+        process.destroyForcibly()
+        check(waitFor(5_000)) { "Migration cleanup incomplete. Check the workspace." }
+    }
+}
+
+private fun migrationTimeout(): Long =
+    System.getProperty("taiga.migration.timeoutMillis")?.toLongOrNull()?.coerceIn(100, 3_600_000) ?: 600_000
+
+private class MigrationDeadline : IllegalStateException("Migration timed out. Review any workspace changes.")
+
+private fun GeneralCommandLine.guardNx(script: Path) {
+    val guard =
+        checkNotNull(TaigaMigrationRunner::class.java.getResourceAsStream("/migration-guard.mjs")).use {
+            Base64.getEncoder().encodeToString(it.readBytes())
+        }
+    val preload = "--import=data:text/javascript;base64,$guard"
+    withEnvironment("NODE_OPTIONS", listOfNotNull(System.getenv("NODE_OPTIONS"), preload).joinToString(" "))
+    withEnvironment("TAIGA_MIGRATION_ENTRY", script.toRealPath().toString())
+    withEnvironment("TAIGA_MIGRATION_CHAIN", "[]")
+    withEnvironment("NX_DAEMON", "false")
 }
 
 private class MigrationCommandFailed(

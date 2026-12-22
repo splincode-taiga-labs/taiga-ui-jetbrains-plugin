@@ -30,8 +30,10 @@ class TaigaCopyReviewPromptActionTest : BasePlatformTestCase() {
             assertTrue(copied.contains("even when MCP write operations are enabled."))
             val review = exportedSkillFile("taiga-ui-review/SKILL.md")
             val body = review.substringAfter("\n---\n", missingDelimiterValue = "").trim()
+            val details = exportedSkillFile("taiga-ui-review/references/review.md")
+            val tools = exportedSkillFile("taiga-ui/references/tools.md")
             val gate = exportedSkillFile("taiga-ui/references/angular-ui-validation.md")
-            assertEquals("$body\n\n$gate", copied)
+            assertEquals("$body\n\n$details\n\n$tools\n\n$gate", copied)
         } finally {
             clipboard.setContents(original ?: StringSelection(""))
         }

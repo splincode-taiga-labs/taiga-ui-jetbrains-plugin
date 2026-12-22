@@ -12,4 +12,6 @@ description: Inspect or plan a Taiga UI 4 to 5 migration in Angular or Nx, revie
 
 When tools are unavailable, read local manifests, workspace configuration and the saved `migrations.json`, along with the locally available official guide.
 
-After resolving the app and installed major, follow [local learning](../taiga-ui/references/learning.md) once per app when permitted. Use recall before deciding. In writable tasks, record confirmed corrections only when authorized. Never train during read-only work.
+Read [shared evidence rules](../taiga-ui/references/tools.md) once per task. Use [local learning](../taiga-ui/references/learning.md) only when authorized. Review permits isolated recall only.
+
+On timeout, partial completion or cancellation, inspect the diff and saved plan. Never automatically rerun a migration.

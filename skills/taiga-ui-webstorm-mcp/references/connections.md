@@ -1,0 +1,3 @@
+## Check open WebStorm connections
+
+When asked to check WebStorm connections, call `taiga_ui_inspect_project` with `source: "."` through each configured Taiga WebStorm connection exposed to this agent session. With a multiplexed tool, inspect its advertised schema and select the target project for each call. Report the server name, `webStormConnection`, and `webStormSession` for each successful response. Compare the returned connection ID with the intended server when known. Distinct session IDs confirm distinct open projects or windows. If the client omits a connection or a call fails, report that entry as unverified, blocked only on an explicit denial. A local lookup cannot verify an agent's MCP access.

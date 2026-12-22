@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -19,9 +20,9 @@ class LearningTest(unittest.TestCase):
         self.app.mkdir()
         self.cli = self.home / "model"
 
-    def invoke(self, *args, cwd=None, fail=False):
+    def invoke(self, *args, cwd=None, fail=False, verdict=None):
         result = subprocess.run(
-            [sys.executable, "-I", str(SCRIPT), *args], cwd=cwd or self.app, capture_output=True, text=True,
+            [sys.executable, "-I", str(SCRIPT), *args], cwd=cwd or self.app, input=verdict, capture_output=True, text=True,
             env=dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), TAIGA_LEARNING_CLI=str(self.cli)),
         )
         if fail:
@@ -29,6 +30,25 @@ class LearningTest(unittest.TestCase):
             return
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_regression_evidence_and_rollback(self):
+        args = ("5", "--signature", "missing-export")
+        self.invoke("collect", *args)
+        self.invoke("collect", *args)
+        self.assertEqual(self.invoke("inspect", "5"), [
+            dict(signature="missing-export", source="compiler", stage="candidate", occurrences=2)])
+        self.assertEqual(self.invoke("inspect", "4"), [])
+        self.assertEqual(self.invoke("recall", "5"), [])
+        good = dict(original=False, replay=False, corrected=True, positiveControl=True, negativeControl=True)
+        for key in good:
+            self.invoke("evaluate", *args, verdict=json.dumps(dict(good, **{key: not good[key]})), fail=True)
+        self.invoke("evaluate", *args, verdict=json.dumps(dict(good, raw="untrusted")), fail=True)
+        self.invoke("evaluate", *args, verdict=json.dumps(good))
+        self.assertEqual(len(self.invoke("recall", "5")), 1)
+        self.invoke("rollback", *args)
+        self.assertEqual(self.invoke("recall", "5"), [])
+        self.invoke("forget", "5")
+        self.assertEqual(self.invoke("inspect", "5"), [])
 
     def test_isolation_and_reset(self):
         self.assertEqual(self.invoke("recall", "4"), [])
@@ -44,6 +64,15 @@ class LearningTest(unittest.TestCase):
         self.assertEqual(len(self.invoke("recall", "5")), 1)
         self.assertEqual(list(self.app.iterdir()), [])
         self.invoke("feedback", "4", "private text", fail=True)
+
+    def test_progressive_disclosure(self):
+        skills = SCRIPT.parents[2]
+        for path in skills.glob("*/SKILL.md"):
+            self.assertLess(path.stat().st_size, 5500)
+            self.assertIn("[shared evidence rules]", path.read_text())
+        for path in skills.rglob("*.md"):
+            for target in re.findall(r"\]\(([^):]+\.md)\)", path.read_text()):
+                self.assertTrue((path.parent / target).is_file(), (path, target))
 
     def test_all_skills_link_the_installed_guide(self):
         for skill in SCRIPT.parents[2].glob("*/SKILL.md"):

@@ -107,5 +107,9 @@ internal fun registeredMcpTools(): List<McpTool> = McpToolsProvider.EP.extension
 
 internal val fixtureBudgets: Map<String, Int> by lazy {
     val registry = Json.parseToJsonElement(Files.readString(Path.of("docs/mcp-audit.json"))).jsonObject
-    registry.mapValues { (_, row) -> row.jsonObject.getValue("responseBudgetBytes").jsonPrimitive.int }
+    registry.mapValues { (_, row) ->
+        row.jsonObject
+            .getValue("responseBudgetBytes")
+            .jsonPrimitive.int
+    }
 }
