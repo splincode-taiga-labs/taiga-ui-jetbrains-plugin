@@ -398,6 +398,16 @@ jobs:
             - name: Smoke test POSIX launcher
               if: runner.os != 'Windows'
               run: cli/build/install/taiga/bin/taiga --offline search button --version 5 --limit 1
+            - name: Compare offline context bytes
+              if: runner.os == 'Linux'
+              run: |
+                  for major in 4 5; do
+                      cli=cli/build/install/taiga/bin/taiga
+                      full=$("$cli" --offline --json context --version "$major" | wc -c)
+                      compact=$("$cli" --offline --json context --version "$major" --compact | wc -c)
+                      echo "Context v$major full=$full compact=$compact"
+                      test "$compact" -lt "$full"
+                  done
             - name: Smoke test Windows launcher
               if: runner.os == 'Windows'
               run: .\cli\build\install\taiga\bin\taiga.bat --offline search button --version 5 --limit 1

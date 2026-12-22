@@ -26,13 +26,15 @@ class TaigaGuideToolset : McpToolset {
     )
     suspend fun taiga_ui_get_generation_context(
         @McpDescription(TAIGA_SOURCE) source: String,
+        @McpDescription("Omit generic guides. Keep installed packages and documentation provenance.")
+        compact: Boolean = false,
     ): McpToolCallResult =
         taigaSourceResult(source) { project, file ->
             val docs = project.service<TaigaDocsService>()
             val path = file.toNioPath()
             val context = docs.detectContext(path)
             val index = context?.let { docs.indexForMajor(it.majorVersion) }
-            generationContextResult(context, index)
+            generationContextResult(context, index, compact)
         }
 
     @McpTool
