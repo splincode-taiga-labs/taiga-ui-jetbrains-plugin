@@ -33,6 +33,10 @@ class TaigaFolderColorBatchTest : TaigaMcpTestCase() {
         assertEquals("applied", approve(replacement, true)["status"]?.jsonPrimitive?.content)
         assertEquals(after, documents.map { it.text })
 
+        val root = getOrCreateProjectBaseDir().toNioPath()
+        assertEquals(after, listOf("a.css", "b.css").map { Files.readString(root.resolve(it)) })
+        assertFalse(replacement.apply(project).applied)
+
         val undoManager = UndoManager.getInstance(project)
         val previousDialog = TestDialogManager.setTestDialog(TestDialog.OK)
         try {
@@ -58,6 +62,32 @@ class TaigaFolderColorBatchTest : TaigaMcpTestCase() {
         assertFalse(result.applied)
         assertTrue(result.message.contains("changed since the scan"))
         assertEquals(before, documents.map { it.text })
+    }
+
+    fun testExternalDiskEditDoesNotGetOverwritten() {
+        val (documents, replacement) = createBatch()
+        val path = getOrCreateProjectBaseDir().toNioPath()
+        val original = documents.map { it.text }
+        Files.writeString(path.resolve("b.css"), "external")
+        assertFalse(replacement.apply(project).applied)
+        assertEquals("external", Files.readString(path.resolve("b.css")))
+        assertEquals(original.first(), Files.readString(path.resolve("a.css")))
+        assertEquals(original, documents.map { it.text })
+    }
+
+    fun testSameTextReplacementAndDeletionInvalidatePreview() {
+        val (documents, replacement) = createBatch()
+        val path = getOrCreateProjectBaseDir().toNioPath()
+        val original = documents.map { it.text }
+        val target = path.resolve("b.css")
+        Files.move(target, path.resolve("old.css"))
+        Files.writeString(target, original.last())
+        assertFalse(replacement.apply(project).applied)
+        Files.delete(target)
+        assertFalse(replacement.apply(project).applied)
+        assertTrue(Files.notExists(target))
+        assertEquals(original.first(), Files.readString(path.resolve("a.css")))
+        assertEquals(original, documents.map { it.text })
     }
 
     private fun createBatch(): Pair<List<Document>, FolderColorReplacement> {
