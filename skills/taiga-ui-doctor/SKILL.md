@@ -12,4 +12,4 @@ description: Diagnose Taiga UI versions, package mismatches, missing docs, local
 
 Use local manifests and configuration when tools are unavailable. Keep source code and credentials local.
 
-After resolving the app and installed major, follow [local learning](../taiga-ui/references/learning.md) once per app when permitted. Use recall before deciding. In writable tasks, record confirmed corrections only when authorized. Never train during read-only work.
+Read [shared evidence rules](../taiga-ui/references/tools.md) once per task. Use [local learning](../taiga-ui/references/learning.md) only when authorized. Review permits isolated recall only.
