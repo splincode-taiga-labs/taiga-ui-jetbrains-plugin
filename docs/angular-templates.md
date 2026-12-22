@@ -76,3 +76,9 @@ Run `npm ci --prefix tools/angular --ignore-scripts`, install the repository fix
 ### Scope of a clean report
 
 Schema 1 adds `coverage.scope` and `coverage.excluded` to describe the static check. Older workers can omit them. Consumers must tolerate additive exclusion identifiers (including `psi`) without changing schema version. A clean result covers supported standalone composition only. Keep strict compilation, PSI, accessibility, icons and runtime checks separate. Severity is left to the consumer. Native Review Angular Templates always displays the scope and separate checks, including on clean or incomplete reports. Its findings and skipped import evidence display the same file and half-open ranges as CLI and MCP. A skipped `missing_exports` with `verification: "unconfirmed"` identifies unresolved named imports from supported entry points in the component imports array, up to the report limit, using the TypeScript file, package specifier, original symbol and half-open UTF-16 range after LF normalization. Check the installed public entry and compiler before concluding that a symbol is absent.
+
+## Executable recipe candidates
+
+The public validation fixture loads `recipes.mjs` from the exact installed Angular and Taiga UI packages. The registry reuses the control family fixture, generated Select, forms and composition sources. The migration case covers the Select dropdown change only. It does not execute a workspace migration. Each entry names a separate interaction check. A compile pass remains partial and cannot promote an example. Dialog recommendations remain blocked where the focus check fails.
+
+The fixture validator accepts an in-memory proposal callback and recompiles only that fixture. It stops after two edits, a cycle, a new diagnostic or no reduction in errors. Source positions use zero-based lines and UTF-16 columns. It never writes a consumer project or executes a suggested command.

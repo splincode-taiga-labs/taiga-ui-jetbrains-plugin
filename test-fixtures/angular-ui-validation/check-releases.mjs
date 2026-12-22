@@ -32,6 +32,7 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             'package-lock.json',
             'browser.ts',
             'select-template.mjs',
+            'recipes.mjs',
             'compile.test.mjs',
             'runtime.test.mjs',
         ]) {
@@ -61,7 +62,7 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             process.execPath,
             [
                 '--test',
-                process.argv.includes('--dialog') ? '--test-name-pattern=dialog focus returns' : '--test-name-pattern=modern Select|attribute-bound new|installed public exports|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires|installed control families|named fields|row rendering',
+                process.argv.includes('--dialog') ? '--test-name-pattern=dialog focus returns' : '--test-name-pattern=recipe registry|modern Select|attribute-bound new|installed public exports|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires|installed control families|named fields|row rendering',
                 'compile.test.mjs',
                 'runtime.test.mjs',
             ],
