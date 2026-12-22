@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.taigaui.designtokens.completion.FolderColorReplacement
+import org.taigaui.designtokens.completion.previewRevision
 import java.nio.file.Files
 import java.util.concurrent.Callable
 
@@ -30,6 +31,14 @@ class TaigaFolderColorBatchTest : TaigaMcpTestCase() {
 
         assertEquals("cancelled", approve(replacement, false)["status"]?.jsonPrimitive?.content)
         assertEquals(before, documents.map { it.text })
+        val manager = FileDocumentManager.getInstance()
+        documents.forEach { document ->
+            val file = requireNotNull(manager.getFile(document))
+            val revision = requireNotNull(previewRevision(file))
+            assertFalse(manager.isDocumentUnsaved(document))
+            assertEquals(document.text, revision.text)
+            assertEquals(revision, previewRevision(file))
+        }
         assertEquals("applied", approve(replacement, true)["status"]?.jsonPrimitive?.content)
         assertEquals(after, documents.map { it.text })
 

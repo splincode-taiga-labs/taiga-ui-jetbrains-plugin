@@ -63,7 +63,7 @@ private class PendingEdit(
         file.isValid &&
             file.isWritable &&
             file.path == original.path &&
-            manager.getFile(document) === file &&
+            manager.getFile(document) == file &&
             document.isWritable &&
             document.getRangeGuard(0, document.textLength) == null
 
