@@ -1,0 +1,37 @@
+name: Repair v0.16.0 release metadata
+on:
+    push:
+        branches: [maintenance/repair-v0160-tag]
+        paths: [.github/workflows/repair-v0160.yml]
+permissions:
+    contents: write
+jobs:
+    repair:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Reassociate the existing release without uploading artifacts
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  set -euo pipefail
+                  repo="repos/$GITHUB_REPOSITORY"
+                  sha=f595d175ec664affb43133839cecc47ef972ec9d
+                  old=untagged-19739ae1a46f303a494c
+                  tag=v0.16.0
+                  gh api "$repo/releases/latest" > before.json
+                  jq -e --arg old "$old" --arg sha "$sha" '
+                    .tag_name == $old and .name == "v0.16.0" and
+                    .draft == false and .prerelease == false and
+                    (.body | contains("<!-- taiga-release-v1 " + $sha + " default v0.15.0 accepted -->")) and
+                    (.assets | length == 2 and all(.state == "uploaded"))' before.json
+                  for ref in "$old" "$tag"; do
+                    test "$(gh api "$repo/commits/$ref" --jq .sha)" = "$sha"
+                  done
+                  id=$(jq -r .id before.json)
+                  gh api -X PATCH "$repo/releases/$id" -f tag_name="$tag" --jq .html_url
+                  gh api "$repo/releases/tags/$tag" > after.json
+                  jq -e --slurpfile before before.json '
+                    def record: [.id, .body, .name, .draft, .prerelease, [.assets[] | [.id, .digest, .size]]];
+                    .tag_name == "v0.16.0" and (record == ($before[0] | record))' after.json
+                  test "$(gh api "$repo/releases/latest" --jq .tag_name)" = "$tag"
