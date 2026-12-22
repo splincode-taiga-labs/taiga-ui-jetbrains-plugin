@@ -27,8 +27,10 @@ private val reviewPrompt: String by lazy {
             "taiga-ui-review/SKILL.md",
         ).substringAfter("\n---\n", missingDelimiterValue = "").trim()
     check(review.isNotBlank()) { "The bundled Taiga UI review skill has no instructions." }
+    val details = bundledInstructions("taiga-ui-review/references/review.md")
+    val tools = bundledInstructions("taiga-ui/references/tools.md")
     val gate = bundledInstructions("taiga-ui/references/angular-ui-validation.md")
-    "$review\n\n$gate"
+    "$review\n\n$details\n\n$tools\n\n$gate"
 }
 
 private fun bundledInstructions(path: String): String =

@@ -93,7 +93,12 @@ apply(from = "gradle/angular.gradle.kts")
 tasks.processResources {
     from(agentSkillsZip)
     from("skills") {
-        include("taiga-ui-review/SKILL.md", "taiga-ui/references/angular-ui-validation.md")
+        include(
+            "taiga-ui-review/SKILL.md",
+            "taiga-ui-review/references/review.md",
+            "taiga-ui/references/tools.md",
+            "taiga-ui/references/angular-ui-validation.md",
+        )
         into("agent-skills")
     }
 }

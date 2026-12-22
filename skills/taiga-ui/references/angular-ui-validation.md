@@ -16,3 +16,7 @@ After the last Angular edit, run `taiga --offline --project APP validate --json`
 Run the affected app's existing strict Angular build and relevant interaction tests within the task's permissions. Fix regressions introduced by your changes and rerun affected checks. Report commands, outcomes and remaining gaps before calling the work verified. During read-only review, preserve the workspace and report defects without edits.
 
 Record the app, installed version and evidence for each changed import or receiver. Separate static findings, strict compiler results and interaction outcomes. Mark a required check as blocked, failed or skipped when appropriate. Only claim verification when all required checks passed on the final revision.
+
+## Bounded repair
+
+Capture the affected compiler diagnostics by code, path, line and column. Fix only confirmed causes within the authorized scope. Revalidate after each change, at most twice. Stop on repeated diagnostics, new regressions or no decrease in failures. Never change expectations to obtain a pass. Report failed for remaining errors, blocked for unavailable checks, partial for incomplete coverage and verified only for checks that ran successfully.
