@@ -52,6 +52,44 @@ def paired_median_ratio(matched, metric):
     return estimate, [draws[49], draws[1949]]
 
 
+COUNTS = ("invalidImports", "fabricatedApis", "wrongBindings", "repairs", "responseBytes",
+          "descriptorTokens", "skillTokens", "responseTokens", "diagnosticTokens", "repairTokens")
+FLAGS = ("compiled", "runtime", "evidenceFirst")
+
+
+def quality(groups, repeats):
+    rows = [r for g in groups.values() for r in g.values()]
+    if not any("quality" in row for row in rows):
+        return {"status": "BLOCKED"}
+    for row in rows:
+        q = row.get("quality")
+        if not isinstance(q, dict) or set(q) != set(COUNTS + FLAGS):
+            raise ValueError("Incomplete or unexpected quality fields")
+        if any(type(q[k]) is not int or q[k] < 0 for k in COUNTS) or any(type(q[k]) is not bool for k in FLAGS):
+            raise ValueError("Invalid quality measurements")
+        if row["status"] == "pass" and (not q["compiled"] or not q["runtime"] or any(q[k] for k in COUNTS[:3])):
+            raise ValueError("Accepted result contradicts validation")
+    result = {}
+    for arm in ARMS:
+        runs = [g[arm] for g in groups.values()]
+        result[arm] = {
+            "rates": {k: sum(r["quality"][k] for r in runs) / len(runs) for k in FLAGS},
+            "totals": {k: sum(r["quality"][k] for r in runs) for k in COUNTS},
+            "tokens": sum(r["tokens"] for r in runs),
+        }
+    base, candidate = result["baseline"], result["candidate"]
+    if repeats < 5 or not base["tokens"] or any(r["status"] in ("blocked", "unverified") for r in rows):
+        return dict(result, status="BLOCKED")
+    checks = {
+        "compilation": candidate["rates"]["compiled"] >= .95,
+        "runtime": all(not g["baseline"]["quality"]["runtime"] or g["candidate"]["quality"]["runtime"]
+                       for g in groups.values()),
+        "tokens": candidate["tokens"] * 2 <= base["tokens"],
+        "accepted": any(g["candidate"]["status"] == "pass" for g in groups.values()),
+    }
+    return dict(result, checks=checks, status="PASS" if all(checks.values()) else "FAIL")
+
+
 def summarize(rows, expected_repeats=None):
     groups = {}
     for row in rows:
@@ -115,6 +153,7 @@ def summarize(rows, expected_repeats=None):
             details[metric + "Ratio"] = ratio
             details[metric + "Ratio95CI"] = interval
         report["tasks"][task] = details
+    report["quality"] = quality(groups, repeats)
     return report
 
 
