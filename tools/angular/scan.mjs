@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { packages, resolver } from './contracts.mjs';
-import { capabilities } from './integrations.mjs';
+import { integrationReport } from './integrations.mjs';
 import { inspect } from './rules.mjs';
 import { within, workspace, read, installed } from './packages.mjs';
 
@@ -321,7 +321,7 @@ export function scan(path, limit = 50, signal) {
             scope: 'standalone_template_composition',
             excluded: ['strict_compilation', 'general_binding_types', 'accessibility', 'icons', 'runtime', 'psi'],
         },
-        integrations: capabilities(root),
+        ...integrationReport(root),
     };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

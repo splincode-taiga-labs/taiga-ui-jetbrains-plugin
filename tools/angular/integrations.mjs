@@ -5,9 +5,9 @@ import ts from 'typescript';
 import { entry, installed, read, workspace } from './packages.mjs';
 
 // The supported FESM packages expose local functions either directly or via named exports.
-function exposesFunctions(file, required) {
+function exportedFunctions(file) {
     const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest);
-    if (source.parseDiagnostics.length) return false;
+    if (source.parseDiagnostics.length) return new Set();
     const functions = new Set();
     const names = new Map();
     for (const node of source.statements) {
@@ -23,7 +23,7 @@ function exposesFunctions(file, required) {
             }
         }
     }
-    return required.every((name) => functions.has(names.get(name)));
+    return new Set([...names.keys()].filter((name) => functions.has(names.get(name))));
 }
 
 function capability(app, name, versions, required) {
@@ -31,8 +31,11 @@ function capability(app, name, versions, required) {
         const pack = installed(app, '@taiga-ui-labs/' + name);
         const file = entry(pack, 'default');
         if (!file || !versions.test(pack.pkg.version)) return;
-        if (!exposesFunctions(entry(pack, 'types'), required) || !exposesFunctions(file, required)) return;
-        return { file, version: pack.pkg.version };
+        const types = exportedFunctions(entry(pack, 'types'));
+        if (!required.every((symbol) => types.has(symbol))) return;
+        const runtime = exportedFunctions(file);
+        if (!required.every((symbol) => runtime.has(symbol))) return;
+        return { file, version: pack.pkg.version, exports: types.intersection(runtime) };
     } catch {
         return;
     }
@@ -50,8 +53,26 @@ function playwright(app) {
 }
 const webmcp = (app) => capability(app, 'webmcp', /^0\.1\./, ['tuiWebMcpReadTool']);
 
+const publicHelpers = [
+    'tuiWebMcpFilterTool',
+    'tuiWebMcpMultiSelectionTool',
+    'tuiWebMcpPaginationTool',
+    'tuiWebMcpReadTool',
+    'tuiWebMcpSelectionTool',
+    'tuiWebMcpSortTool',
+    'tuiWebMcpTextResult',
+];
+
+export function integrationReport(app) {
+    const web = webmcp(app);
+    return {
+        integrations: { playwright: playwright(app)?.version ?? null, webmcp: web?.version ?? null },
+        ...(web && { webmcpExports: publicHelpers.filter((name) => web.exports.has(name)) }),
+    };
+}
+
 export function capabilities(app) {
-    return { playwright: playwright(app)?.version ?? null, webmcp: webmcp(app)?.version ?? null };
+    return integrationReport(app).integrations;
 }
 
 // The caller owns a dedicated test page and explicitly supplies its expected state.
