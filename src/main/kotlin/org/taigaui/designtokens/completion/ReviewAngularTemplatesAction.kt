@@ -131,7 +131,8 @@ internal fun templateReviewSummary(report: JsonObject): String {
     val integrations = report["integrations"]?.jsonObject
     val helpers =
         listOf("webmcp" to "WebMCP", "playwright" to "Playwright").mapNotNull { (key, label) ->
-            integrations?.get(key)?.jsonPrimitive?.contentOrNull?.let { version -> "$label $version" }
+            val version = integrations?.get(key)?.jsonPrimitive?.contentOrNull
+            version?.let { "$label $it" }
         }
     val browser =
         if (helpers.isEmpty()) {
