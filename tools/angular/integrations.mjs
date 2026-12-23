@@ -89,18 +89,58 @@ export async function checkSelection(app, { host, kind = 'select', label, select
 // Only an explicitly connected host can supply a read tool. Do not retain it across calls.
 export async function readControl(app, bridge, signal) {
     const root = realpathSync(app);
-    const connected = () =>
-        bridge?.project === root && bridge.connected === true && bridge.tool?.annotations?.readOnlyHint === true;
     const helper = webmcp(root);
-    if (!helper || !connected()) return { status: 'skipped' };
+    if (!helper || bridge?.project !== root || bridge.connected !== true) return { status: 'skipped' };
     signal?.throwIfAborted();
+    const { tool, page, name, url } = bridge;
+    const native = !tool && page?.webmcp;
+    if (native && (typeof name !== 'string' || !name.trim() || typeof url !== 'string')) return { status: 'skipped' };
+    let navigated = false;
+    const onNavigation = (frame) => {
+        if (frame === page.mainFrame()) navigated = true;
+    };
+    const connected = () =>
+        bridge.project === root &&
+        bridge.connected === true &&
+        bridge.tool === tool &&
+        (native
+            ? bridge.page === page &&
+              bridge.name === name &&
+              bridge.url === url &&
+              !navigated &&
+              !page.isClosed() &&
+              page.url() === url
+            : tool?.annotations?.readOnlyHint === true);
+    const current = () => {
+        const pack = webmcp(root);
+        return connected() && pack?.file === helper.file && pack.version === helper.version;
+    };
     try {
-        const tool = bridge.tool;
-        const result = await boundedRead(tool, signal);
+        if (!connected()) return { status: 'skipped' };
+        if (native) page.on('framenavigated', onNavigation);
+        const result = await boundedRead(async (deadline) => {
+            if (!native) return tool.execute();
+            const tools = await native.tools({ timeout: 5000 });
+            deadline.throwIfAborted();
+            if (!current()) return null;
+            const matches = tools.filter((item) => item.name === name);
+            const [descriptor] = matches;
+            const schema = descriptor?.inputSchema;
+            if (
+                matches.length !== 1 ||
+                descriptor.annotations?.readOnly !== true ||
+                schema?.type !== 'object' ||
+                schema.additionalProperties !== false ||
+                !schema.properties ||
+                Object.keys(schema.properties).length ||
+                schema.required?.length
+            ) {
+                throw Error('Expected one read-only snapshot tool');
+            }
+            return native.callTool(name, {}, { timeout: 5000 });
+        }, signal);
         signal?.throwIfAborted();
-        if (!connected() || bridge.tool !== tool) return { status: 'skipped' };
-        const current = webmcp(root);
-        if (current?.file !== helper.file || current.version !== helper.version) return { status: 'skipped' };
+        if (result === null || !current()) return { status: 'skipped' };
         const text = result.content[0]?.text;
         if (result.isError || typeof text !== 'string' || Buffer.byteLength(text) > 4096) return { status: 'failed' };
         const state = JSON.parse(text);
@@ -111,21 +151,23 @@ export async function readControl(app, bridge, signal) {
     } catch {
         signal?.throwIfAborted();
         return { status: 'failed' };
+    } finally {
+        if (native) page.off('framenavigated', onNavigation);
     }
 }
 
-async function boundedRead(tool, signal) {
-    let cancel;
-    const stop = new Promise((_, reject) => {
-        cancel = () => reject(Error('Read cancelled'));
-    });
-    const timer = setTimeout(cancel, 5000);
-    signal?.addEventListener('abort', cancel, { once: true });
+async function boundedRead(execute, signal) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const deadline = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+    const stop = Promise.withResolvers();
+    const cancel = () => stop.reject(deadline.reason);
+    deadline.addEventListener('abort', cancel, { once: true });
     try {
-        return await Promise.race([stop, tool.execute()]);
+        return await Promise.race([stop.promise, execute(deadline)]);
     } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', cancel);
+        clearTimeout(timeout);
+        deadline.removeEventListener('abort', cancel);
     }
 }
 

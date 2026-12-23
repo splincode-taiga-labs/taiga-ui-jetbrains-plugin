@@ -1,7 +1,17 @@
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { runtimeGap } from './worker.mjs';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, symlinkSync, cpSync } from 'node:fs';
+import {
+    mkdtempSync,
+    mkdirSync,
+    realpathSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+    symlinkSync,
+    cpSync,
+} from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -419,6 +429,57 @@ test('valid controls, dynamic ownership and option templates follow installed di
     );
     assert.ok(result.partial);
     assert.ok(result.skipped.some((s) => s.reason === 'projection'));
+});
+
+test('native WebMCP only invokes an authorized read on the original page', async () => {
+    const url = 'https://taiga-ui.test/';
+    const name = 'readSelection';
+    const read = {
+        name,
+        annotations: { readOnly: true },
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    };
+    const frame = {};
+    let calls = 0;
+    const page = Object.assign(new EventEmitter(), {
+        url: () => url,
+        isClosed: () => false,
+        mainFrame: () => frame,
+        webmcp: {
+            tools: async () => [read],
+            callTool: async () => {
+                calls++;
+                throw Error('unexpected write');
+            },
+        },
+    });
+    const project = realpathSync(fixture);
+    const bridge = { project, connected: true, page, url, name };
+    assert.deepEqual(await readControl(project, { ...bridge, url: url + 'other' }), { status: 'skipped' });
+    for (const tools of [
+        [],
+        [read, read],
+        [{ ...read, name: 'other' }],
+        [{ ...read, annotations: { readOnly: false } }],
+        [{ ...read, inputSchema: { ...read.inputSchema, properties: { id: { type: 'string' } } } }],
+    ]) {
+        page.webmcp.tools = async () => tools;
+        assert.deepEqual(await readControl(project, bridge), { status: 'failed' });
+    }
+    const discovery = Promise.withResolvers();
+    page.webmcp.tools = () => discovery.promise;
+    const controller = new AbortController();
+    const pending = readControl(project, bridge, controller.signal);
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    discovery.resolve([read]);
+    await discovery.promise;
+    page.webmcp.tools = async () => [read];
+    const reload = readControl(project, bridge);
+    page.emit('framenavigated', frame);
+    assert.deepEqual(await reload, { status: 'skipped' });
+    assert.equal(calls, 0);
+    assert.equal(page.listenerCount('framenavigated'), 0);
 });
 
 test('WebMCP discards evidence after a consumer switch or compatible package replacement', async (t) => {

@@ -43,7 +43,7 @@ before(async () => {
         logLevel: 'error',
     });
     bundle = artifact.outputFiles[0].text;
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    browser = await chromium.launch({ args: ['--enable-features=WebMCP'], executablePath: process.env.CHROMIUM_PATH });
 });
 
 after(async () => browser?.close());
@@ -63,7 +63,7 @@ async function fixture(t, expectedError) {
             assert.deepEqual(errors, []);
         }
     });
-    const url = 'http://taiga-ui.test/';
+    const url = 'https://taiga-ui.test/';
     await page.route('**/*', (route) =>
         route.request().url() === url
             ? route.fulfill({
@@ -241,7 +241,6 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         : new URL('../../tools/angular/integrations.mjs', import.meta.url);
     const { verifyApplication } = await import(adapter);
     const { scan } = await import('../../tools/angular/scan.mjs');
-    const { tuiWebMcpReadTool } = await import('@taiga-ui-labs/webmcp');
     const root = mkdtempSync(join(tmpdir(), 'taiga-agent-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     writeFileSync(join(root, 'nx.json'), '{}');
@@ -298,24 +297,14 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         await assert.rejects(verifyApplication(app, { report: { ...report, status: 'incomplete' } }), /template report/);
         const page = await fixture(t);
         page.setDefaultTimeout(5000);
-        await page.evaluate((value) => window.mount('option', value).then(() => null), good);
+        await page.evaluate(([value, expose]) => window.mount('option', value, true, undefined, expose).then(() => null), [good, web]);
         const selected = async () => (await page.locator('output').textContent()) === 'Ada';
-        let value = false;
-        const tool = tuiWebMcpReadTool({
-            name: 'readSelection',
-            description: 'Selection state',
-            read: () => ({ selected: value }),
-        });
         const bridge = {
             project: app,
             connected: true,
-            tool: {
-                ...tool,
-                execute: async () => {
-                    value = await selected();
-                    return tool.execute();
-                },
-            },
+            page,
+            url: page.url(),
+            name: 'readSelection',
         };
         await assert.rejects(verifyApplication(app, { report, bridge, signal: AbortSignal.abort() }), { name: 'AbortError' });
         const result = await verifyApplication(app, {
@@ -335,6 +324,12 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         assert.equal(result.compiler, 'skipped');
         assert.deepEqual(result.webmcp, web ? { status: 'passed', data: { selected: pw && good } } : { status: 'skipped' });
         assert.equal(await selected(), pw && good);
+        if (web) {
+            await page.evaluate(() => window.mount('button', true).then(() => null));
+            assert.equal((await page.webmcp.tools()).some(({ name }) => name === bridge.name), false);
+            const stale = await verifyApplication(app, { report, bridge });
+            assert.equal(stale.webmcp.status, 'failed');
+        }
         assert.equal(scan(app).status, report.status);
         assert.equal(readFileSync(path, 'utf8'), source);
     }

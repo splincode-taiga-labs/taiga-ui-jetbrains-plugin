@@ -32,7 +32,7 @@ The IDE verifies the original content and applies approved file changes together
 
 ## Optional browser evidence
 
-Use the CLI distribution's `angular/integrations.mjs` from an authorized application test. Resolve the real app directory first. Pass only a dedicated test page and the expected state of a known fixture. Cancellation closes that page. The caller controls navigation, authentication and test data.
+Use the CLI distribution's `angular/integrations.mjs` from an authorized application test. Resolve the real app directory first. Pass only a dedicated test page and the expected state of a known fixture. Cancelling a Playwright selection closes that page. Cancelling a WebMCP read stops waiting and leaves the page with its owner. The caller controls navigation, authentication and test data.
 
 ```js
 import { verifyApplication } from './angular/integrations.mjs';
@@ -52,6 +52,36 @@ const result = await verifyApplication(appDirectory, {
 ```
 
 Omit selection and bridge by default. An installed `@taiga-ui-labs/playwright` 1.x with matching public helpers and a local compatible `@playwright/test` is needed for interaction. For a live WebMCP read, supply a host-owned object with the canonical app path in `project`, a live `connected` boolean and an explicitly authorized `tool` from `tuiWebMcpReadTool`. The app needs `@taiga-ui-labs/webmcp` 0.1.x with that public export. A reachable endpoint alone never enables it. Only boolean selected, disabled and expanded states are returned. The five-second read deadline stops waiting and cannot revoke a host operation already started.
+
+For native browser evidence, register a snapshot with Angular in the component that owns the control. Use a dedicated test page. This example uses Angular 22.2.6, WebMCP 0.1.1 and Playwright 1.65.2.
+
+```ts
+import { declareExperimentalWebMcpTool } from '@angular/core';
+import { tuiWebMcpReadTool } from '@taiga-ui-labs/webmcp';
+
+// In the component constructor, with person bound to the Select
+void declareExperimentalWebMcpTool(
+    tuiWebMcpReadTool({
+        name: 'readSelection',
+        description: 'Check the fixture selection',
+        read: () => ({ selected: this.person.value === 'Ada' }),
+    }),
+);
+```
+
+Launch the test Chromium with `--enable-features=WebMCP` on a secure origin. After Angular mounts, pass this bridge to `verifyApplication` in place of a direct tool. The Taiga Playwright helper is optional for this read.
+
+```js
+const bridge = {
+    project: appDirectory, // canonical path
+    connected: true,
+    page,
+    url: 'https://taiga-ui.test/', // authorized fixture URL
+    name: 'readSelection',
+};
+```
+
+The adapter lists main-frame tools on the supplied page, checks the exact name, read-only annotation and empty input schema, then calls the tool with `{}`. A missing or incompatible registration fails the requested read. Navigation invalidates the result. A passed read can contain `selected: false`. Assert the expected value separately. Only use trusted fixtures because a page controls its own annotations.
 
 Discovery parses the local function declarations and named exports in both the type definitions and the JavaScript entry point with the bundled TypeScript parser. Re-exported modules and other unrecognized packaging shapes stay disabled. Discovery never imports either helper.
 

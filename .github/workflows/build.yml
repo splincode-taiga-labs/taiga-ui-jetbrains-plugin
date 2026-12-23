@@ -402,6 +402,21 @@ jobs:
             - name: Verify standalone build and coverage
               shell: bash
               run: ./gradlew -p cli check installDist distZip jacocoTestReport
+            - name: Set up Node for installed consumer checks
+              if: runner.os == 'Linux'
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - name: Verify installed CLI with native WebMCP and Playwright consumers
+              if: runner.os == 'Linux'
+              working-directory: test-fixtures/angular-ui-validation
+              env:
+                  TAIGA_CANDIDATE_CLI: ${{ github.workspace }}/cli/build/install/taiga/bin/taiga
+              run: |
+                  npm ci --no-audit --no-fund
+                  npm ci --prefix ../../tools/angular --ignore-scripts --no-audit --no-fund
+                  node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+                  node --test --test-name-pattern="installed Playwright helper" runtime.test.mjs
             - name: Smoke test POSIX launcher
               if: runner.os != 'Windows'
               run: cli/build/install/taiga/bin/taiga --offline search button --version 5 --limit 1
