@@ -18,14 +18,10 @@ cat > "$sandbox/profile.xml" <<'XML'
   <inspection_tool class="TaigaV5MigrationTodo" enabled="true" level="WARNING" enabled_by_default="true"/>
 </profile>
 XML
-cat > "$sandbox/idea.properties" <<PROPERTIES
-idea.config.path=$sandbox/config
-idea.system.path=$sandbox/system
-idea.plugins.path=$sandbox/plugins
-idea.log.path=$sandbox/log
-PROPERTIES
-export WEBSTORM_PROPERTIES="$sandbox/idea.properties"
-export IDEA_PROPERTIES="$WEBSTORM_PROPERTIES"
+# Pass isolated paths directly to the inspection JVM, including on IDEs
+# whose shell launcher does not read WEBSTORM_PROPERTIES.
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Didea.config.path=$sandbox/config -Didea.system.path=$sandbox/system -Didea.plugins.path=$sandbox/plugins -Didea.log.path=$sandbox/log"
+
 # Prefer the newest WebStorm downloaded by Plugin Verifier over Gradle caches.
 shopt -s nullglob
 launchers=(.intellijPlatform/ides/WS-*/bin/inspect.sh .intellijPlatform/ides/[Ww]eb[Ss]torm*/bin/inspect.sh)
@@ -47,6 +43,8 @@ timeout 300 bash "$launcher" "$sandbox/app" "$sandbox/profile.xml" "$sandbox/out
 report="$sandbox/out/TaigaV5MigrationTodo.xml"
 if ! grep -Fq 'Review this Taiga UI migration TODO' "$report"; then
     echo "Expected TaigaV5MigrationTodo finding missing from $report" >&2
-    ls -la "$sandbox/out" >&2 || true
+    ls -la "$sandbox/out" "$sandbox/plugins" >&2 || true
+    grep -ioE '.{0,80}TaigaV5MigrationTodo.{0,100}' "$sandbox/out/.descriptions.xml" >&2 || true
+    grep -Ei 'taiga|loaded custom plugins|cannot load plugin|pluginexception' "$sandbox/log/idea.log" | cut -c1-400 | tail -30 >&2 || true
     exit 1
 fi
