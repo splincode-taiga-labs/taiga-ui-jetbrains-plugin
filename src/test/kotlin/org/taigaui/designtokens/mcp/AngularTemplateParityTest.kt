@@ -27,6 +27,24 @@ import java.security.MessageDigest
 import java.util.HexFormat
 
 class AngularTemplateParityTest : TaigaMcpTestCase() {
+    fun testTemplateReviewSeparatesInstalledHelpersFromRuntimeEvidence() {
+        fun summary(helpers: String): String {
+            val report =
+                Json.parseToJsonElement(
+                    """{"status":"clean","findings":[],"skipped":[],"integrations":$helpers}""",
+                )
+            return templateReviewSummary(report.jsonObject)
+        }
+
+        val none = summary("""{"webmcp":null,"playwright":null}""")
+        assertTrue(none.contains("No supported browser helpers detected"))
+        val web = summary("""{"webmcp":"0.1.1","playwright":null}""")
+        assertTrue(web.contains("Detected WebMCP 0.1.1. Browser checks were not run."))
+        assertFalse(web.contains("Playwright"))
+        val both = summary("""{"webmcp":"0.1.1","playwright":"1.2.0"}""")
+        assertTrue(both.contains("Detected WebMCP 0.1.1, Playwright 1.2.0. Browser checks were not run."))
+    }
+
     fun testProjectNodeTakesPriorityOnlyWhileExecutable() {
         val root = getOrCreateProjectBaseDir()
         assumeTrue(Files.getFileStore(root.toNioPath()).supportsFileAttributeView("posix"))
