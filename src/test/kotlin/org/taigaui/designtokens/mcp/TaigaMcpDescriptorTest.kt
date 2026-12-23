@@ -39,6 +39,8 @@ class TaigaMcpDescriptorTest : TaigaMcpTestCase() {
     fun testAllTaigaToolsHaveAnExplicitEffectAndNativeHints() {
         val tools = registeredMcpTools().filter { it.descriptor.name.startsWith("taiga_ui_") }
 
+        assertEquals(taigaMcpEffects.keys, fixtureBudgets.keys)
+        assertTrue(fixtureBudgets.values.all { it > 0 })
         assertEquals(taigaMcpEffects.keys, tools.map { it.descriptor.name }.toSet())
         for (tool in tools) {
             val descriptor = tool.descriptor

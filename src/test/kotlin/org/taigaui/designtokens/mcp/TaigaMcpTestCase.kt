@@ -15,8 +15,12 @@ import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.concurrency.AppExecutorUtil
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Callable
@@ -79,12 +83,33 @@ abstract class TaigaMcpTestCase : HeavyPlatformTestCase() {
                 headers = emptyMap(),
             )
 
-        return PlatformTestUtil.waitForFuture(
-            AppExecutorUtil.getAppExecutorService().submit(
-                Callable { runBlocking(McpCallAdditionalDataElement(info)) { call(args) } },
-            ),
-        )
+        val start = System.nanoTime()
+        val response =
+            PlatformTestUtil.waitForFuture(
+                AppExecutorUtil.getAppExecutorService().submit(
+                    Callable { runBlocking(McpCallAdditionalDataElement(info)) { call(args) } },
+                ),
+            )
+        val elapsed = System.nanoTime() - start
+        val name = descriptor.name
+        if (!response.isError && name in taigaMcpEffects) {
+            val size = requireNotNull(response.structuredContent).toString().toByteArray().size
+            val budget = fixtureBudgets.getValue(name)
+            assertTrue("$name returned $size structured bytes, budget $budget", size <= budget)
+            val reports = Files.createDirectories(Path.of("build/reports/mcp-fixtures"))
+            Files.writeString(Files.createTempFile(reports, "sample-", ".tsv"), "$name\t$size\t$elapsed\n")
+        }
+        return response
     }
 }
 
 internal fun registeredMcpTools(): List<McpTool> = McpToolsProvider.EP.extensionList.flatMap { it.getTools() }
+
+internal val fixtureBudgets: Map<String, Int> by lazy {
+    val registry = Json.parseToJsonElement(Files.readString(Path.of("docs/mcp-audit.json"))).jsonObject
+    registry.mapValues { (_, row) ->
+        row.jsonObject
+            .getValue("responseBudgetBytes")
+            .jsonPrimitive.int
+    }
+}
