@@ -164,6 +164,68 @@ class TemplateChangesTest : BasePlatformTestCase() {
         }
     }
 
+    fun testSaveFailureRestoresPriorFiles() {
+        val plan = templatePlan()
+        val manager = FileDocumentManager.getInstance()
+        var calls = 0
+        val result =
+            persistBatch(project, "Save test", plan, {
+                if (++calls == 2) error("Injected failure")
+                manager.saveDocument(it)
+            }) { true }
+        assertEquals(BatchResult.RECOVERED, result)
+        for (edit in plan) {
+            assertEquals("before", edit.document.text)
+            assertEquals("before", String(edit.file.contentsToByteArray(), edit.file.charset))
+        }
+    }
+
+    fun testRollbackFailureIsReported() {
+        val plan = templatePlan()
+        var calls = 0
+        val result =
+            persistBatch(project, "Rollback test", plan, {
+                if (++calls >= 2) error("Unavailable")
+                FileDocumentManager.getInstance().saveDocument(it)
+            }) { true }
+        assertEquals(BatchResult.PARTIAL, result)
+    }
+
+    fun testSaveVetoAndRepeatedExecutionCannotReportSuccess() {
+        val plan = templatePlan()
+        assertEquals(BatchResult.RECOVERED, persistBatch(project, "Veto", plan, {}) { true })
+        assertEquals(BatchResult.REJECTED, persistBatch(project, "Retry", plan) { true })
+        assertTrue(plan.all { it.document.text == "before" })
+    }
+
+    fun testConcurrentEditAfterFirstSaveIsPreserved() {
+        val plan = templatePlan()
+        val manager = FileDocumentManager.getInstance()
+        val result =
+            persistBatch(project, "Conflict", plan, {
+                manager.saveDocument(it)
+                if (it.text == "after") plan.last().document.setText("unrelated")
+            }) { true }
+        assertEquals(BatchResult.PARTIAL, result)
+        assertEquals("unrelated", plan.last().document.text)
+        assertEquals("before", plan.first().document.text)
+    }
+
+    fun testThirdSaveFailureCompensatesBothPriorSaves() {
+        val pair = templatePlan()
+        val file = myFixture.addFileToProject("third.html", "before").virtualFile
+        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
+        val plan = pair + TemplateChange(file, document, document.modificationStamp, pair.first().preview)
+        val result =
+            persistBatch(project, "Third", plan, {
+                if (it === document) error("Unavailable")
+                FileDocumentManager.getInstance().saveDocument(it)
+            }) { true }
+        assertEquals(BatchResult.RECOVERED, result)
+        assertTrue(plan.all { it.document.text == "before" })
+        assertTrue(plan.all { String(it.file.contentsToByteArray(), it.file.charset) == "before" })
+    }
+
     private fun templatePlan(): List<TemplateChange> =
         listOf("first.html", "second.html").map { name ->
             val file = myFixture.addFileToProject(name, "before")

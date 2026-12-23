@@ -308,6 +308,10 @@ The preview displays that snapshot in the IDE diff viewer. On confirmation, one 
 if the project roots, token index, and affected documents still match the scan. Ambiguous matches produce a CSS comment
 beside the literal.
 
+### Confirmed batch edits
+
+Template and folder color previews share one global IDE command. Only saved documents with matching identity, revision and contents are eligible. Each save is checked against the backing file. Failure triggers reverse compensation limited to recognized versions. Partial recovery requires manual inspection. External writers can still race the final check and IDE save. This is not a filesystem transaction. Undo and Redo remain IDE document operations.
+
 ## Taiga UI documentation subsystem
 
 The documentation subsystem provides a structured, version-aware enrichment index for native IDE documentation and discovery features.

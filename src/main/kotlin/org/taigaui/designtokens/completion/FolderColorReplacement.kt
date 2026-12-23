@@ -1,7 +1,6 @@
 package org.taigaui.designtokens.completion
 
 import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -33,22 +32,16 @@ internal class FolderColorReplacement private constructor(
     fun apply(project: Project): FolderColorApplyResult {
         if (files.isEmpty()) return FolderColorApplyResult(true, "No stylesheet colors to update.")
 
-        val applied =
-            WriteCommandAction
-                .writeCommandAction(project)
-                .withName(FOLDER_COLOR_REPLACEMENT_TITLE)
-                .withGlobalUndo()
-                .compute<Boolean, RuntimeException> {
-                    isCurrent(project).also { current ->
-                        if (current) files.forEach(FileColorEdits::apply)
-                    }
-                }
-
-        return if (applied) {
-            FolderColorApplyResult(true, summary())
-        } else {
-            FolderColorApplyResult(false, "Stylesheets or tokens changed since the scan started. Run the action again.")
-        }
+        val plan = files.map { TemplateChange(it.virtualFile, it.document, it.stamp, it.preview, it.disk) }
+        val result = persistBatch(project, FOLDER_COLOR_REPLACEMENT_TITLE, plan) { isCurrent(project) }
+        val message =
+            when (result) {
+                BatchResult.APPLIED -> summary()
+                BatchResult.REJECTED -> "Stylesheets or tokens changed since the scan started. Save and scan again."
+                BatchResult.RECOVERED -> "Save failed. Original contents restored."
+                BatchResult.PARTIAL -> "Partial recovery. Inspect documents and disk before saving."
+            }
+        return FolderColorApplyResult(result == BatchResult.APPLIED, message)
     }
 
     private fun summary(): String {
@@ -233,12 +226,7 @@ private data class FileColorEdits(
     val stamp: Long,
     val edits: List<ColorEdit>,
     val preview: FolderColorPreview,
-) {
-    fun apply() {
-        edits.forEach { edit ->
-            document.replaceString(edit.range.startOffset, edit.range.endOffset, edit.replacement)
-        }
-    }
-}
+    val disk: DiskRevision? = previewRevision(virtualFile),
+)
 
 private val COLOR_SUGGESTION = Regex(""" /\* Taiga UI: consider var\(--tui-[\w-]+\)(?: or var\(--tui-[\w-]+\))* \*/""")
