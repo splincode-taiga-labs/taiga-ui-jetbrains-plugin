@@ -8,6 +8,10 @@ Save the application first. Template checks support Node.js 22.22.3 or later in 
 
 The adapter ships with Angular compiler 22 and TypeScript 6. The TypeScript parser locates component metadata and follows exported declarations. Angular parses the actual template with its escaped-string mode for inline literals. This avoids separate parsers for Java and WebStorm. The application's own strict build remains the authority for syntax and type checking, especially on older Angular versions.
 
+## WebMCP export evidence
+
+CLI and MCP template reports include `webmcpExports` when the selected app has a supported `@taiga-ui-labs/webmcp` read helper. This list contains known public function names present in both declarations and JavaScript. For example, check for `tuiWebMcpMultiSelectionTool` before generating a MultiSelect integration. Verify its arguments against the installed declarations. Application tool names and browser registration require separate runtime evidence.
+
 ## Run and interpret
 
 - CLI and CI run `taiga --offline --project apps/store templates --json --limit 50`. Exit 0 means no findings within supported checks, 1 means findings and 4 means incomplete. Preserve findings on exit 4. Other nonzero exits indicate command or environment errors.

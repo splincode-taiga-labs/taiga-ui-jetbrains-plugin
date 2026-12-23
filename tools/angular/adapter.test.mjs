@@ -365,6 +365,45 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
     assert.equal(calls, 2);
 });
 
+test('template inspection lists only WebMCP helpers exported by both public entries', (t) => {
+    const app = directory(t, tmpdir());
+    const pack = 'node_modules/@taiga-ui-labs/webmcp';
+    const target = join(app, pack);
+    assert.equal(scan(app).webmcpExports, undefined);
+    cpSync(join(fixture, pack), target, { recursive: true });
+    assert.deepEqual(scan(app).webmcpExports, [
+        'tuiWebMcpFilterTool',
+        'tuiWebMcpMultiSelectionTool',
+        'tuiWebMcpPaginationTool',
+        'tuiWebMcpReadTool',
+        'tuiWebMcpSelectionTool',
+        'tuiWebMcpSortTool',
+        'tuiWebMcpTextResult',
+    ]);
+    const entry = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8')).exports['.'];
+    write(
+        join(target, entry.types),
+        `
+        export declare function tuiWebMcpReadTool(): void;
+        export declare function tuiWebMcpSortTool(): void;
+        export declare function tuiWebMcpInternal(): void;
+    `,
+    );
+    write(
+        join(target, entry.default),
+        `
+        throw Error('discovery must never load this module');
+        function snapshot() {}
+        export {snapshot as tuiWebMcpReadTool};
+        export function tuiWebMcpFilterTool() {}
+        export function tuiWebMcpInternal() {}
+    `,
+    );
+    assert.deepEqual(scan(app).webmcpExports, ['tuiWebMcpReadTool']);
+    rmSync(target, { recursive: true });
+    assert.equal(scan(app).webmcpExports, undefined);
+});
+
 test('discovery ignores commented, renamed and type-only helper exports without running the module', (t) => {
     const dir = directory(t, tmpdir());
     const app = join(dir, 'consumer');
