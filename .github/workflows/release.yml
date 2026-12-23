@@ -198,6 +198,10 @@ jobs:
                   ./gradlew -p cli check distZip
                   -PpluginVersion=${{ needs.plan.outputs.version }}
 
+            - name: Inspect the unsigned plugin on pull requests
+              if: github.event_name == 'pull_request'
+              run: bash ../release-tools/scripts/smoke_distribution.sh build/distributions/*.zip
+
             - name: Sign and verify release candidate
               id: signature
               if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
