@@ -324,6 +324,12 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         assert.equal(result.compiler, 'skipped');
         assert.deepEqual(result.webmcp, web ? { status: 'passed', data: { selected: pw && good } } : { status: 'skipped' });
         assert.equal(await selected(), pw && good);
+        if (web) {
+            await page.evaluate(() => window.mount('button', true).then(() => null));
+            assert.equal((await page.webmcp.tools()).some(({ name }) => name === bridge.name), false);
+            const stale = await verifyApplication(app, { report, bridge });
+            assert.equal(stale.webmcp.status, 'failed');
+        }
         assert.equal(scan(app).status, report.status);
         assert.equal(readFileSync(path, 'utf8'), source);
     }
