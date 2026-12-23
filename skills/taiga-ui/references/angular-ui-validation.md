@@ -9,6 +9,12 @@ Use this workflow for development, migration, refactoring, and review. Work from
 
 Local package metadata, declarations, project sources, and the project's existing commands are enough to use this workflow. CLI and MCP can supply evidence when available. For read-only review, run only checks that preserve the project and its Git state. Keep generated output in an authorized disposable location or skip the check. Report the app, versions, commands or evidence, and which of composition, compilation, directive attachment, and runtime remain unverified.
 
+## WebMCP changes
+
+For a WebMCP task, check `integrations.webmcp` in the affected app's `templates --json` report or `taiga_ui_inspect_app` templates mode. Verify the specific helper in the installed public declarations. The reported version confirms support for the read helper only. Check Angular registration in the owning injector and trace the snapshot to the same state as the control.
+
+Use only an authorized isolated browser test. Check the exact tool name and schema through `page.webmcp.tools()`, compare the read result with the visible state, and verify cleanup when the owning component or route is destroyed. Report missing native evidence separately. A direct tool call, DOM assertion or installed version alone cannot establish browser registration.
+
 ## Before finishing
 
 After the last Angular edit, run `taiga --offline --project APP validate --json` for each affected app when available. Read findings even on a nonzero exit. Exit 4 or partial coverage leaves checks open. Use `taiga_ui_inspect_app` in app mode for Angular PSI when connected. Record unavailable checks explicitly. Package alignment alone cannot verify a template.

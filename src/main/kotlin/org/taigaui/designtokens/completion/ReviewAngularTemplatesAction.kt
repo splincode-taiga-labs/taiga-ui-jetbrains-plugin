@@ -13,6 +13,7 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -127,7 +128,19 @@ internal fun templateReviewSummary(report: JsonObject): String {
     val scope =
         "Scope: standalone template composition. Strict compilation, general binding types, " +
             "PSI, accessibility, icons and runtime checks are separate."
-    return (listOf(status, scope) + issues + gaps).joinToString("\n")
+    val integrations = report["integrations"]?.jsonObject
+    val helpers =
+        listOf("webmcp" to "WebMCP", "playwright" to "Playwright").mapNotNull { (key, label) ->
+            val version = integrations?.get(key)?.jsonPrimitive?.contentOrNull
+            version?.let { "$label $it" }
+        }
+    val browser =
+        if (helpers.isEmpty()) {
+            "No supported browser helpers detected. Browser checks were not run."
+        } else {
+            "Detected ${helpers.joinToString()}. Browser checks were not run."
+        }
+    return (listOf(status, scope, browser) + issues + gaps).joinToString("\n")
 }
 
 private fun JsonObject.text(name: String): String = getValue(name).jsonPrimitive.content
