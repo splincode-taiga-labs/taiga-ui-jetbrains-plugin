@@ -1,10 +1,12 @@
 import '@angular/compiler';
+import { tuiWebMcpReadTool } from '@taiga-ui-labs/webmcp';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import {
     Component,
     computed,
     Directive,
     DestroyRef,
+    declareExperimentalWebMcpTool,
     EventEmitter,
     inject,
     Output,
@@ -44,6 +46,7 @@ async function mount(
     correct: boolean,
     includeNew = true,
     attributeNew?: boolean,
+    exposeRead = false,
 ) {
     TestBed.resetTestingModule();
     const updates = new Subject<number>();
@@ -76,6 +79,16 @@ async function mount(
     };
 
     class Fixture {
+        constructor() {
+            if (scenario === 'option' && exposeRead) {
+                void declareExperimentalWebMcpTool(tuiWebMcpReadTool({
+                    name: 'readSelection',
+                    description: 'Read the current selection',
+                    read: () => ({ selected: this.person.value === 'Ada', privateValue: this.person.value }),
+                }));
+            }
+        }
+
         readonly destroyRef = inject(DestroyRef);
         readonly person = new FormControl<string | null>(null);
         readonly items = ['Ada', 'Lin'];
