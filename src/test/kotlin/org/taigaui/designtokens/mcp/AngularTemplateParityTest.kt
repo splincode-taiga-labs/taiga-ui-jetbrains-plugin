@@ -163,6 +163,27 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         assertFalse(report.toString().contains(root.toString()))
     }
 
+    fun testInvalidWorkspaceManifestReportsPackageMetadataError() {
+        val root = getOrCreateProjectBaseDir().toNioPath()
+        val manifest = root.resolve("package.json")
+        Files.writeString(manifest, """{"workspaces":""")
+
+        val report = scanAngularTemplates(root, 1)
+        val gap = report.getValue("skipped").jsonArray.single().jsonObject
+        assertEquals("incomplete", report.getValue("status").jsonPrimitive.content)
+        assertEquals("unavailable_workspace", gap.getValue("reason").jsonPrimitive.content)
+        assertTrue(report.getValue("findings").jsonArray.isEmpty())
+        val summary = templateReviewSummary(report)
+        assertTrue(summary.contains("package.json"))
+        assertFalse(summary.contains("JavaScript Runtime"))
+        assertFalse(report.toString().contains(root.toString()))
+
+        Files.writeString(manifest, "{}")
+        val repaired = scanAngularTemplates(root, 1)
+        val repairedGap = repaired.getValue("skipped").jsonArray.single().jsonObject
+        assertEquals("no_supported_templates", repairedGap.getValue("reason").jsonPrimitive.content)
+    }
+
     fun testIdenticalTemplateRangesAcrossConsumers() {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)
