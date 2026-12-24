@@ -147,6 +147,20 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
+            - name: Set up Python for Harness²
+              uses: actions/setup-python@v5
+              with:
+                  python-version: '3.12'
+
+            - name: Verify learning on synthetic feedback
+              id: learning
+              if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
+              run: |
+                  python -m venv "$RUNNER_TEMP/learning"
+                  "$RUNNER_TEMP/learning/bin/python" -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
+                  "$RUNNER_TEMP/learning/bin/python" -c 'import harness2'
+                  "$RUNNER_TEMP/learning/bin/python" scripts/test_skill_learning.py -v
+
             - name: Set up Node.js
               uses: actions/setup-node@v6
               with:
@@ -247,15 +261,6 @@ jobs:
                   node node_modules/playwright/cli.js install --with-deps chromium --only-shell
                   npm test
                   npm run test:releases
-
-            - name: Verify learning on synthetic feedback
-              id: learning
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
-              run: |
-                  python3 -m venv "$RUNNER_TEMP/learning"
-                  "$RUNNER_TEMP/learning/bin/python" -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
-                  "$RUNNER_TEMP/learning/bin/python" -c 'import harness2'
-                  "$RUNNER_TEMP/learning/bin/python" scripts/test_skill_learning.py -v
 
             - name: Verify MCP contracts and permissions
               id: contracts
