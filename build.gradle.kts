@@ -181,6 +181,8 @@ dependencies {
         bundledPlugin("com.intellij.css")
         bundledPlugin("com.intellij.modules.json")
         bundledPlugin("com.intellij.mcpServer")
+        // Use the last verified CLI version instead of resolving latest metadata on every build.
+        pluginVerifier("1.411")
         zipSigner()
         testFramework(TestFrameworkType.Platform)
     }

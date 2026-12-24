@@ -52,6 +52,55 @@ class ReleasePlanTest(unittest.TestCase):
         self.assertIsNone(choose(['running', 'newest'], runs))
         self.assertIsNone(choose([], runs))
 
+    def test_unmanaged_public_release_blocks_new_version(self):
+        latest = dict(id=42, tag_name='v0.18.0', body='manual release', assets=[])
+        with patch.dict(os.environ, {'GITHUB_EVENT_NAME': 'schedule', 'GITHUB_REF': 'refs/heads/main'}), \
+                patch.object(release_state, 'run', return_value='a' * 40), \
+                patch.object(release_state, 'api', return_value=latest), \
+                patch.object(release_state, 'output') as output:
+            with self.assertRaisesRegex(ValueError, 'no Marketplace acceptance receipt'):
+                release_state.plan()
+            output.assert_not_called()
+
+    def test_receipt_without_public_approval_blocks_next_release(self):
+        sha = 'a' * 40
+        latest = dict(tag_name='v0.18.0', assets=[{'name': 'signed.zip'}],
+                      body=f'notes\n\n<!-- {release_state.marker(sha, "default", "v0.17.0")} accepted -->')
+        with patch.object(release_state, 'run', return_value=sha), \
+                patch.object(release_state, 'marketplace_listed', return_value=False) as readback:
+            with self.assertRaisesRegex(ValueError, 'not publicly approved'):
+                release_state.require_receipt(latest)
+            readback.assert_called_once_with('0.18.0', approved=True)
+            readback.return_value = True
+            release_state.require_receipt(latest)
+
+    def test_recovery_plan_uses_existing_green_tag_and_explicit_confirmation(self):
+        sha = 'a' * 40
+        latest = dict(id=42, tag_name='v0.18.0', draft=False, prerelease=False, body='manual', assets=[])
+        env = dict(INPUT_VERSION='0.18.0', PLAN_ONLY='false', MARKETPLACE_CONFIRMED='false',
+                   MARKETPLACE_ABSENT_CONFIRMED='false')
+        with patch.dict(os.environ, env), \
+                patch.object(release_state, 'run', side_effect=[sha, 'v0.17.0'] * 2), \
+                patch.object(release_state, 'api', return_value={'workflow_runs': [dict(id=1, head_sha=sha, conclusion='success')]}), \
+                patch.object(release_state, 'output') as output:
+            with self.assertRaisesRegex(ValueError, 'including pending'):
+                release_state.repair_plan(latest, 'v0.18.0')
+            output.assert_not_called()
+            os.environ['MARKETPLACE_ABSENT_CONFIRMED'] = 'true'
+            release_state.repair_plan(latest, 'v0.18.0')
+            output.assert_called_once_with(version='0.18.0', channel='default', sha=sha, previous_tag='v0.17.0')
+
+    def test_marketplace_readback_detects_existing_version(self):
+        with patch.object(release_state, 'run', return_value='[{"version":"0.18.0"}]'):
+            self.assertTrue(release_state.marketplace_listed('0.18.0'))
+            self.assertFalse(release_state.marketplace_listed('0.19.0'))
+            self.assertFalse(release_state.marketplace_listed('0.18.0', approved=True))
+        with patch.object(release_state, 'run', return_value='[{"version":"0.18.0","approve":true,"listed":true,"hidden":false,"channel":""}]'):
+            self.assertTrue(release_state.marketplace_listed('0.18.0', approved=True))
+        with patch.object(release_state, 'run', return_value='{}'):
+            with self.assertRaisesRegex(ValueError, 'Unexpected Marketplace'):
+                release_state.marketplace_listed('0.18.0')
+
     def test_recovery_never_replays_an_attempted_upload(self):
         self.assertEqual(advance('ready'), 'upload')
         with self.assertRaisesRegex(ValueError, 'unknown'):
@@ -146,6 +195,81 @@ class ReleaseTransactionTest(unittest.TestCase):
             upload.assert_called_once_with(signed, 'default')
             self.assertEqual(sum(call.args[:3] == ('gh', 'release', 'upload')
                                  for call in command_mock.call_args_list), 1)
+
+
+class PublishedReleaseRecoveryTest(unittest.TestCase):
+    def test_recovers_public_release_without_retagging_or_duplicate_upload(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {
+                'GITHUB_REPOSITORY': 'owner/name', 'GITHUB_RUN_ID': '17', 'GITHUB_RUN_ATTEMPT': '2',
+                'VERSION': '0.18.0', 'CHANNEL': 'default', 'SHA': 'a' * 40, 'PREVIOUS': 'v0.17.0',
+                'REPAIR_EXISTING': 'true', 'MARKETPLACE_CONFIRMED': 'false',
+                'MARKETPLACE_ABSENT_CONFIRMED': 'false'}):
+            old = Path.cwd()
+            os.chdir(folder)
+            try:
+                self.simulate_recovery()
+            finally:
+                os.chdir(old)
+
+    def simulate_recovery(self):
+        signed = Path('build/distributions/taiga-0.18.0-signed.zip')
+        cli = Path('cli/build/distributions/taiga-0.18.0.zip')
+        for path in (signed, cli):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(path.name.encode())
+        Path('release-notes.md').write_text('Generated notes')
+        Path('build/acceptance.json').write_text(json.dumps(release_state.evidence('a' * 40, signed, '17-2')))
+        release = dict(id=42, tag_name='v0.18.0', prerelease=False, draft=False,
+                       body='Original public notes', published_at='2026-12-23T11:11:40Z')
+        assets = []
+
+        def command(*args):
+            if args[:2] == ('gh', 'api'):
+                return json.dumps(release)
+            if args[:2] == ('git', 'rev-parse'):
+                return 'a' * 40
+            if args[:3] == ('gh', 'release', 'upload'):
+                assets[:] = [dict(name=p.name, digest=release_state.digest(p), state='uploaded') for p in (signed, cli)]
+            return ''
+
+        def api(endpoint, *args):
+            if endpoint.endswith('/assets'):
+                return assets
+            if args:
+                self.assertIn('draft=false', args)
+                self.assertIn('tag_name=v0.18.0', args)
+                release['body'] = next(arg.removeprefix('body=') for arg in args if arg.startswith('body='))
+            return release
+
+        publish = Mock(side_effect=ValueError('lost response'))
+        with patch.object(release_state, 'run', side_effect=command) as commands, \
+                patch.object(release_state, 'api', side_effect=api), \
+                patch.object(release_state, 'checkout_tag', return_value=True), \
+                patch.object(release_state, 'marketplace_listed', return_value=False) as listed:
+            with self.assertRaisesRegex(ValueError, 'checkpoint'):
+                release_state.commit_release(publish)
+            publish.assert_not_called()
+            self.assertEqual(release['body'], 'Original public notes')
+            os.environ['MARKETPLACE_ABSENT_CONFIRMED'] = 'true'
+            listed.return_value = True
+            with self.assertRaisesRegex(ValueError, 'already lists'):
+                release_state.commit_release(publish)
+            publish.assert_not_called()
+            listed.return_value = False
+            with self.assertRaisesRegex(ValueError, 'lost response'):
+                release_state.commit_release(publish)
+            self.assertIn('attempted -->', release['body'])
+            with self.assertRaisesRegex(ValueError, 'outcome is unknown'):
+                release_state.commit_release(publish)
+            with patch.dict(os.environ, {'MARKETPLACE_CONFIRMED': 'true', 'MARKETPLACE_ABSENT_CONFIRMED': 'false'}):
+                release_state.commit_release(publish)
+            release_state.commit_release(publish)
+            publish.assert_called_once_with(signed, 'default')
+            self.assertTrue(release['body'].startswith('Original public notes'))
+            self.assertTrue(release['body'].endswith('accepted -->'))
+            self.assertFalse(release['draft'])
+            self.assertFalse(any(c.args[:2] == ('git', 'push') for c in commands.call_args_list))
+            self.assertEqual(sum(c.args[:3] == ('gh', 'release', 'upload') for c in commands.call_args_list), 1)
 
 
 class ReleaseBuildRetryTest(unittest.TestCase):
