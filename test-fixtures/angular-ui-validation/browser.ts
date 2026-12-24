@@ -24,6 +24,7 @@ import { TuiButton, TuiDialog, TuiDataList, TuiRoot, TuiTextfield, TuiWithAppear
 import { provideEventPlugins } from '@taiga-ui/event-plugins';
 import { TuiButtonLoading, TuiChevron, TuiInputChip, TuiComboBox, TuiTree, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import { PersonSelectComponent } from 'generated-select';
+import { DialogFocusCompatibilityExample } from 'dialog-compatibility-recipe';
 import { Observable, Subject } from 'rxjs';
 import { optionTemplate, selectTemplate } from './select-template.mjs';
 
@@ -226,6 +227,22 @@ async function mountControls() {
     await fixture.whenStable();
 }
 Object.assign(window, { mountControls });
+
+async function mountDialogCompatibility() {
+    TestBed.resetTestingModule();
+    @Component({
+        imports: [TuiRoot, DialogFocusCompatibilityExample],
+        template: '<tui-root><app-dialog-focus-compat contentId="settings-content" /></tui-root>',
+    })
+    class Host {}
+    TestBed.configureTestingModule({
+        providers: [provideNoopAnimations(), 'provideTaiga' in core ? core.provideTaiga() : provideEventPlugins()],
+    });
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+}
+Object.assign(window, { mountDialogCompatibility });
 
 async function mountMulti(template: string) {
     TestBed.resetTestingModule();

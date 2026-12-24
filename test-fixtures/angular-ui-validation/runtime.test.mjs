@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import core from './node_modules/@taiga-ui/core/package.json' with { type: 'json' };
 import { v5, optionTemplate } from './select-template.mjs';
+import { dialogCompatibilitySource } from './recipes.mjs';
 
 let browser;
 let bundle;
@@ -29,6 +30,20 @@ before(async () => {
                     }));
                     builder.onLoad({ filter: /.*/, namespace: 'generated' }, () => ({
                         contents: v5 ? source.replace('*tuiTextfieldDropdown new', '*tuiDropdown') : source,
+                        loader: 'ts',
+                        resolveDir: fileURLToPath(new URL('.', import.meta.url)),
+                    }));
+                },
+            },
+            {
+                name: 'dialog-compatibility-recipe',
+                setup(builder) {
+                    builder.onResolve({ filter: /^dialog-compatibility-recipe$/ }, () => ({
+                        path: 'component.ts',
+                        namespace: 'dialog-compatibility',
+                    }));
+                    builder.onLoad({ filter: /.*/, namespace: 'dialog-compatibility' }, () => ({
+                        contents: dialogCompatibilitySource,
                         loader: 'ts',
                         resolveDir: fileURLToPath(new URL('.', import.meta.url)),
                     }));
@@ -402,6 +417,36 @@ test('dialog focus returns to its trigger', async (t) => {
             writeFileSync('focus-lost.flag', '', {flag: 'wx'});
         }
         throw error;
+    }
+});
+
+test('dialog compatibility recipe restores focus for Done and Escape', async (t) => {
+    const page = await fixture(t);
+    page.setDefaultTimeout(3500);
+    const errors = [];
+    page.on('console', (message) => {
+        // The offline fixture intentionally blocks external fonts and icons.
+        if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) {
+            errors.push(message.text());
+        }
+    });
+    t.after(() => assert.deepEqual(errors, []));
+    await page.evaluate(() => window.mountDialogCompatibility());
+    const trigger = page.getByRole('button', { name: 'Open settings' });
+    const button = await trigger.elementHandle();
+
+    for (const [name, close] of [
+        ['Done', () => page.getByRole('button', { name: 'Done' }).click()],
+        ['Escape', () => page.keyboard.press('Escape')],
+    ]) {
+        t.diagnostic(name);
+        await trigger.press('Enter');
+        const dialog = page.getByRole('dialog', { name: 'Settings' });
+        await dialog.getByRole('button', { name: 'Done' }).waitFor();
+        await page.waitForFunction(() => document.activeElement?.closest('[role=dialog]'));
+        await close();
+        await dialog.waitFor({ state: 'detached' });
+        await page.waitForFunction((node) => document.activeElement === node && !node.closest('[inert]'), button);
     }
 });
 

@@ -6,6 +6,14 @@
 - After closing, verify that focus returns to the opener or moves to a logical successor if the opener was removed. When the dialog contains a select or another overlay, verify that dismissing the inner overlay leaves the dialog open and restores focus within it.
 - Use an existing browser or component test with rendered roles, accessible names, keyboard input, and focused-element assertions. A template check verifies compile-time bindings. It cannot establish focus order, dismissal behavior, or accessible names in the rendered UI. If you cannot run an interaction check, report the paths that remain unverified.
 
+## Older Taiga UI 5 dialog focus loss
+
+The unmodified declarative dialog fixture loses focus on close in Taiga UI 5.18.0, 5.36.0 and 5.37.0. This is an upstream failure, not a missing Angular import. Prefer an installed upstream version whose raw interaction test passes. See [the upstream dialog fix](https://github.com/taiga-family/taiga-ui/pull/15595).
+
+If the application is pinned to an affected release and reproduces the failure, the [single-dialog compatibility example](dialog-focus-compat.ts) is an opt-in application pattern. Use it inside the existing `TuiRoot` with a unique `contentId`. It remembers the actual opener, waits for its own modal to detach and the page to stop being inert, and restores focus only when nothing else has received it. It disconnects its observer on successful close, reopen or component destruction. It does not remove `inert`, modify the portal, or use a fixed delay. Do not copy it into working dialogs by default, use it for overlapping or nested modals without further validation, or use it when the application intentionally transfers focus to a different target. If the opener disappears, the application must choose its logical successor.
+
+Test the exact installed version using explicit confirmation and Escape. Keep the unmodified dialog regression separate: the app workaround does not establish that the upstream defect is fixed.
+
 ## Check focus restoration with Playwright
 
 Use the application's route and accessible names. This example assumes that `Escape` dismisses the modal and that Cancel is its intended initial focus.

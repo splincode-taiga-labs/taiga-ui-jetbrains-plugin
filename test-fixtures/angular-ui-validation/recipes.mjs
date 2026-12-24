@@ -45,6 +45,11 @@ const template = readFileSync(
     'utf8',
 );
 const generated = v5 ? template.replace('*tuiTextfieldDropdown new', '*tuiDropdown') : template;
+export const dialogCompatibilitySource = readFileSync(
+    process.env.TAIGA_DIALOG_COMPAT_TEMPLATE ??
+        new URL('../../skills/taiga-ui-webstorm-mcp/references/dialog-focus-compat.ts', import.meta.url),
+    'utf8',
+);
 const families = controls(false);
 const basic = `import {Component} from '@angular/core';
 import {TuiButton} from '@taiga-ui/core';
@@ -62,6 +67,7 @@ export const recipes = new Map(
         ['table', families, 'row rendering and tree expansion'],
         ['tree', families, 'row rendering and tree expansion'],
         ['dialog', families, 'dialog focus returns'],
+        ['dialogCompatibility', dialogCompatibilitySource, 'dialog compatibility recipe'],
         ['migration', generated, 'generated Select writes'],
     ].map(([name, source, runtime]) => [
         name,
