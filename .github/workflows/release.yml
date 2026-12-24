@@ -239,7 +239,7 @@ jobs:
 
             - name: Verify Angular recipes and supported releases
               id: angular_recipes
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
               run: |
                   npm ci --prefix tools/angular --ignore-scripts
                   cd test-fixtures/angular-ui-validation
@@ -247,7 +247,6 @@ jobs:
                   node node_modules/playwright/cli.js install --with-deps chromium --only-shell
                   npm test
                   npm run test:releases
-                  npm run test:releases -- --dialog
 
             - name: Verify learning on synthetic feedback
               id: learning

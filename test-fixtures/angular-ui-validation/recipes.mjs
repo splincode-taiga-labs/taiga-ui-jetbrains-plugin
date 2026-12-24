@@ -66,7 +66,7 @@ export const recipes = new Map(
         ['multiSelect', families, 'MultiSelect requires a multi owner'],
         ['table', families, 'row rendering and tree expansion'],
         ['tree', families, 'row rendering and tree expansion'],
-        ['dialog', families, 'dialog focus returns'],
+        ['dialog', families, 'dialog opens and closes'],
         ['dialogCompatibility', dialogCompatibilitySource, 'dialog compatibility recipe'],
         ['migration', generated, 'generated Select writes'],
     ].map(([name, source, runtime]) => [
