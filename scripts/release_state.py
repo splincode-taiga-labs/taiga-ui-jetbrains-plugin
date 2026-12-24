@@ -52,14 +52,59 @@ def marker(sha, channel, previous):
     return f'{TAG_MARKER} {sha} {channel} {previous}'
 
 
-def stable_tag():
-    release = api('releases/latest')
+def stable_tag(release=None):
+    if release is None:
+        release = api('releases/latest')
     tag = release['tag_name']
     if tag.startswith('untagged-'):
         raise ValueError(f'Latest GitHub Release {release["id"]} has no version tag; reconcile it before releasing')
     minor(tag)
     run('git', 'merge-base', '--is-ancestor', tag, 'HEAD')
     return tag
+
+
+def require_receipt(release):
+    tag = release['tag_name']
+    sha = run('git', 'rev-parse', f'{tag}^{{commit}}')
+    if not re.search(rf'<!-- {TAG_MARKER} {re.escape(sha)} default v[0-9.]+ accepted -->\s*$',
+                     release.get('body') or ''):
+        raise ValueError(f'{tag} has no Marketplace acceptance receipt; reconcile it before releasing a newer version')
+    if not release.get('assets'):
+        raise ValueError(f'{tag} has no release artifacts; reconcile it before releasing a newer version')
+    if not marketplace_listed(tag[1:], approved=True):
+        raise ValueError(f'{tag} has an upload receipt but is not publicly approved in Marketplace; wait for review')
+
+
+def repair_plan(release, tag):
+    if os.environ.get('INPUT_VERSION', '').removeprefix('v') != tag[1:]:
+        raise ValueError('Recovery requires the exact latest stable release version')
+    if release.get('draft') or release.get('prerelease'):
+        raise ValueError('Only an existing public stable GitHub Release can be reconciled')
+    sha = run('git', 'rev-parse', f'{tag}^{{commit}}')
+    baseline = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', f'{sha}^')
+    minor(baseline)
+    checkpoint = marker(sha, 'default', baseline)
+    body = release.get('body') or ''
+    existing = re.search(rf'<!-- {re.escape(checkpoint)} ({"|".join(STATES)}) -->\s*$', body)
+    if existing is None and (TAG_MARKER in body or release.get('assets')):
+        raise ValueError('Existing artifacts or receipt need manual reconciliation')
+    if existing and existing[1] == 'accepted':
+        require_receipt(release)
+        print(f'{tag} already has a Marketplace acceptance receipt.')
+        return
+    if os.environ.get('PLAN_ONLY') == 'false':
+        confirmed = os.environ.get('MARKETPLACE_CONFIRMED') == 'true'
+        absent = os.environ.get('MARKETPLACE_ABSENT_CONFIRMED') == 'true'
+        if existing and existing[1] == 'attempted':
+            if not confirmed or absent:
+                raise ValueError('Confirm the previous Marketplace attempt; never upload twice')
+        elif not absent or confirmed:
+            raise ValueError('Confirm that the exact version is absent including pending Marketplace updates')
+    runs = api('actions/workflows/build.yml/runs?branch=main&event=push&per_page=100')['workflow_runs']
+    if choose([sha], runs) != sha:
+        raise ValueError('Existing release tag must point to a successful main Build')
+    print(f'Reconcile {tag} at {sha}; previous release {baseline}')
+    output(version=tag[1:], channel='default', sha=sha, previous_tag=baseline)
 
 
 def preview_tag():
@@ -77,7 +122,16 @@ def plan():
     tip = run('git', 'rev-parse', 'HEAD')
     if event != 'pull_request' and os.environ['GITHUB_REF'] != 'refs/heads/main':
         raise ValueError('Release must run from main')
-    previous = preview_tag() if event == 'pull_request' else stable_tag()
+    repair = event == 'workflow_dispatch' and os.environ.get('REPAIR_EXISTING') == 'true'
+    if event == 'pull_request':
+        previous = preview_tag()
+    else:
+        latest = api('releases/latest')
+        previous = stable_tag(latest)
+        if repair:
+            repair_plan(latest, previous)
+            return
+        require_receipt(latest)
     version = os.environ['INPUT_VERSION'].removeprefix('v') or minor(previous)
     channel = os.environ['INPUT_CHANNEL'] if os.environ['INPUT_VERSION'] else 'default'
     if not VERSION.fullmatch(version) or channel not in ('default', 'beta'):
@@ -141,6 +195,7 @@ def commit_release(publish):
     repo = os.environ['GITHUB_REPOSITORY']
     version, channel, sha, previous = (os.environ[key] for key in ('VERSION', 'CHANNEL', 'SHA', 'PREVIOUS'))
     tag = f'v{version}'
+    repair = os.environ.get('REPAIR_EXISTING') == 'true'
     checkpoint = marker(sha, channel, previous)
     if not VERSION.fullmatch(version) or not re.fullmatch(r'[a-f0-9]{40}', sha) or channel not in ('default', 'beta'):
         raise ValueError('Invalid release transaction')
@@ -164,7 +219,14 @@ def commit_release(publish):
     if not cli.is_file():
         raise ValueError('Missing versioned CLI distribution')
     artifacts = (signed, cli)
-    if checkout_tag(tag):
+    if repair:
+        latest = api('releases/latest')
+        if (channel != 'default' or not release or release['draft'] or release['prerelease']
+                or latest['id'] != release['id'] or latest['tag_name'] != tag
+                or not checkout_tag(tag) or run('git', 'rev-parse', f'{tag}^{{commit}}') != sha):
+            raise ValueError('Recovery requires the exact existing latest stable release and tag')
+        run('git', 'merge-base', '--is-ancestor', previous, f'{sha}^')
+    elif checkout_tag(tag):
         if run('git', 'rev-parse', f'{tag}^{{commit}}') != sha or run(
             'git', 'for-each-ref', '--format=%(contents:subject)', f'refs/tags/{tag}'
         ) != checkpoint:
@@ -180,11 +242,17 @@ def commit_release(publish):
         run('git', 'push', 'origin', f'refs/tags/{tag}')
 
     notes = Path('release-notes.md').read_text().strip()
+    if repair:
+        # Preserve the notes from the already-public release, stripping only our own marker.
+        original = release['body'] or ''
+        notes = re.sub(rf'\s*<!-- {re.escape(checkpoint)} (?:{"|".join(STATES)}) -->\s*$', '', original).strip()
 
     def body(state):
         return f'{notes}\n\n<!-- {checkpoint} {state} -->'
 
     def edit(state, draft=True):
+        if repair:
+            draft = False  # Never turn the existing public release back into a draft.
         args = ['-X', 'PATCH', '-f', f'body={body(state)}', '-F', f'draft={str(draft).lower()}']
         if not draft:
             # GitHub can retain an untagged placeholder even for a draft created
@@ -204,15 +272,31 @@ def commit_release(publish):
         rf'<!-- {re.escape(checkpoint)} ({"|".join(STATES)}) -->\s*$', release['body'] or ''
     )
     if not state_match:
-        raise ValueError('Missing or mismatched release checkpoint')
-    state = state_match[1]
-    if not release['draft']:
+        if (not repair or TAG_MARKER in (release['body'] or '')
+                or api(f'releases/{release["id"]}/assets')
+                or os.environ.get('MARKETPLACE_ABSENT_CONFIRMED') != 'true'
+                or os.environ.get('MARKETPLACE_CONFIRMED') == 'true'):
+            raise ValueError('Missing or mismatched release checkpoint')
+        if marketplace_listed(version):
+            raise ValueError('Marketplace already lists this version; do not upload again')
+        edit('ready')
+        state = 'ready'
+    else:
+        state = state_match[1]
+    if not release['draft'] and (not repair or state == 'accepted'):
         if state != 'accepted':
             raise ValueError('Published GitHub Release has no Marketplace receipt')
         print(f'{tag} is already published.')
         return
+    if repair and state == 'attempted' and os.environ.get('MARKETPLACE_ABSENT_CONFIRMED') == 'true' and os.environ['MARKETPLACE_CONFIRMED'] == 'true':
+        raise ValueError('Conflicting Marketplace recovery confirmations')
     action = advance(state, os.environ['MARKETPLACE_CONFIRMED'] == 'true')
     if action == 'upload':
+        if repair:
+            if os.environ.get('MARKETPLACE_ABSENT_CONFIRMED') != 'true':
+                raise ValueError('Confirm absence of the version in Marketplace, including pending updates')
+            if marketplace_listed(version):
+                raise ValueError('Marketplace already lists this version; do not upload again')
         run('gh', 'release', 'upload', tag, *(str(path) for path in artifacts), '--clobber')
         assets = api(f'releases/{release["id"]}/assets')
         expected = {path.name: digest(path) for path in artifacts}
@@ -233,6 +317,17 @@ def commit_release(publish):
     if published.get('id') != release['id'] or published.get('draft') is not False or not published.get('published_at'):
         raise ValueError(f'GitHub release {release["id"]} is not publicly associated with {tag}')
     print(f'Published {tag} on GitHub; Marketplace upload accepted (approval may still be pending).')
+
+
+def marketplace_listed(version, *, approved=False):
+    # Public readback is a second guard, not proof that no pending update exists.
+    updates = json.loads(run('curl', '--fail', '--silent', '--show-error', '--max-time', '30',
+                             'https://plugins.jetbrains.com/api/plugins/34582/updates?size=100'))
+    if not isinstance(updates, list) or any(not isinstance(row, dict) or 'version' not in row for row in updates):
+        raise ValueError('Unexpected Marketplace updates response; do not upload')
+    return any(row['version'] == version and (not approved or (row.get('approve') is True
+               and row.get('listed') is True and row.get('hidden') is False
+               and row.get('channel') in ('', 'default'))) for row in updates)
 
 
 def marketplace(path, channel):

@@ -25,6 +25,14 @@ on:
                 description: Verify the candidate without creating a tag or uploading a release
                 type: boolean
                 default: true
+            repair_existing:
+                description: Reconcile the exact latest public GitHub release with Marketplace (no new tag)
+                type: boolean
+                default: false
+            marketplace_absent_confirmed:
+                description: Confirm the exact version is absent from Marketplace including pending updates
+                type: boolean
+                default: false
             marketplace_confirmed:
                 description: Recover an attempted upload only after checking its exact version and channel in Marketplace
                 type: boolean
@@ -75,6 +83,9 @@ jobs:
                   INPUT_CHANNEL: ${{ inputs.channel }}
                   PUBLISH_ENABLED: ${{ vars.TAIGA_MARKETPLACE_PUBLISH_ENABLED }}
                   PLAN_ONLY: ${{ inputs.plan_only }}
+                  REPAIR_EXISTING: ${{ github.event_name == 'workflow_dispatch' && inputs.repair_existing }}
+                  MARKETPLACE_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_confirmed }}
+                  MARKETPLACE_ABSENT_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_absent_confirmed }}
               run: |
                   set -euo pipefail
                   if [[ "$DAILY" == true ]]; then
@@ -97,7 +108,7 @@ jobs:
 
     label:
         needs: plan
-        if: github.ref == 'refs/heads/main' && needs.plan.outputs.version != '' && needs.plan.outputs.publish == 'true'
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.version != '' && needs.plan.outputs.publish == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.repair_existing)
         permissions:
             contents: read
             pull-requests: write
@@ -111,7 +122,8 @@ jobs:
         needs: [plan, label]
         if: |
             !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.version != '' &&
-            (needs.label.result == 'success' || (needs.label.result == 'skipped' && needs.plan.outputs.publish != 'true'))
+            (needs.label.result == 'success' || (needs.label.result == 'skipped' &&
+            (needs.plan.outputs.publish != 'true' || (github.event_name == 'workflow_dispatch' && inputs.repair_existing))))
         name: Verify release candidate
         runs-on: ubuntu-latest
         timeout-minutes: 120
@@ -351,7 +363,9 @@ jobs:
                   CHANNEL: ${{ needs.plan.outputs.channel }}
                   SHA: ${{ needs.plan.outputs.sha }}
                   PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
+                  REPAIR_EXISTING: ${{ github.event_name == 'workflow_dispatch' && inputs.repair_existing }}
                   MARKETPLACE_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_confirmed }}
+                  MARKETPLACE_ABSENT_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_absent_confirmed }}
               run: |
                   set -euo pipefail
                   test -n "$PUBLISH_TOKEN"
