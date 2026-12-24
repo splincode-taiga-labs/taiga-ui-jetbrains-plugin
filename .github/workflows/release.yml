@@ -310,7 +310,10 @@ jobs:
 
     publish:
         needs: [plan, release]
-        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true' && needs.plan.outputs.version != ''
+        # Recovery intentionally skips label. Check both direct dependencies explicitly.
+        if: |
+            !cancelled() && needs.plan.result == 'success' && needs.release.result == 'success' &&
+            github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true' && needs.plan.outputs.version != ''
         name: Publish signed release
         runs-on: ubuntu-latest
         timeout-minutes: 20
