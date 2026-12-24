@@ -5,6 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import manifest from './package.json' with { type: 'json' };
 
+// The original raw upstream gate and its regression evidence remain independent of the app recipe.
+const rawDialog = process.argv.includes('--dialog');
+const compatibilityDialog = process.argv.includes('--dialog-compatibility');
+const testPattern = rawDialog
+    ? 'dialog focus returns'
+    : compatibilityDialog
+        ? 'recipe registry|dialog compatibility recipe'
+        : 'recipe registry|dialog compatibility recipe|modern Select|attribute-bound new|installed public exports|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires|installed control families|named fields|row rendering';
+
 // Run via npm so the temporary install uses the caller's npm CLI on all platforms.
 const failed = [];
 for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37.0']) {
@@ -16,6 +25,7 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             ...process.env,
             TAIGA_SCAN_URL: new URL('../../tools/angular/scan.mjs', import.meta.url).href,
             TAIGA_SELECT_TEMPLATE: join(cwd, 'person-select.ts'),
+            TAIGA_DIALOG_COMPAT_TEMPLATE: join(cwd, 'dialog-focus-compat.ts'),
         },
     };
     try {
@@ -43,6 +53,10 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             new URL('../../src/main/resources/templates/person-select.ts', import.meta.url),
             join(cwd, 'person-select.ts'),
         );
+        copyFileSync(
+            new URL('../../skills/taiga-ui-webstorm-mcp/references/dialog-focus-compat.ts', import.meta.url),
+            join(cwd, 'dialog-focus-compat.ts'),
+        );
         execFileSync(process.execPath, [process.env.npm_execpath, 'install', '--no-audit', '--no-fund'], options);
         // Install the alias in isolation so opposite-major peers cannot replace the app's dependencies.
         const alias = '@taiga-ui/core-previous';
@@ -63,7 +77,7 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
             process.execPath,
             [
                 '--test',
-                process.argv.includes('--dialog') ? '--test-name-pattern=dialog focus returns' : '--test-name-pattern=recipe registry|modern Select|attribute-bound new|installed public exports|option value|generated Select|accessible names|only writes|complete select|MultiSelect requires|installed control families|named fields|row rendering',
+                '--test-name-pattern=' + testPattern,
                 'compile.test.mjs',
                 'runtime.test.mjs',
             ],
@@ -72,7 +86,7 @@ for (const version of ['4.93.0', '4.112.0', '4.113.0', '5.18.0', '5.36.0', '5.37
     } catch (error) {
         console.error(error);
         failed.push(version);
-        if (process.argv.includes('--dialog') && process.env.TAIGA_COLLECT_REGRESSIONS === '1' &&
+        if (rawDialog && process.env.TAIGA_COLLECT_REGRESSIONS === '1' &&
             existsSync(join(cwd, 'focus-lost.flag'))) {
             const helper = fileURLToPath(new URL('../../skills/taiga-ui/scripts/learn.py', import.meta.url));
             execFileSync('python3', ['-I', helper, 'collect', version.split('.')[0], '--signature', 'dialog-focus']);
