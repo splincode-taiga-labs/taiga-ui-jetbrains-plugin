@@ -601,7 +601,3 @@ The optional browser helpers ship with the CLI. Detection reads package metadata
 ### Imported package identity
 
 The template worker resolves declared npm aliases in the component workspace before building its per-scan TypeScript program. The installed manifest must identify the canonical package. Importing two specifiers for that package in one component is inconclusive. Contract metadata describes declaration-level output aliases, generic parameters, projection slots, deprecation tags and exposed host mappings. A null mapping means unknown. This does not prove runtime attachment or full type correctness.
-
-### Angular release acceptance
-
-Release acceptance requires the [bundled Angular recipes](angular-templates.md#executable-recipe-candidates) to compile and pass their interaction tests. The upstream dialog focus probe measures Taiga UI without the bundled compatibility example. It runs in a separate read-only workflow and cannot satisfy or veto the plugin's Angular acceptance check.

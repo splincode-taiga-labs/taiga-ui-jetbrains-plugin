@@ -40,7 +40,6 @@ on:
     pull_request:
         paths:
             - .github/workflows/release.yml
-            - .github/workflows/upstream-dialog.yml
             - .github/workflows/publish.yml
             - scripts/release_state.py
             - scripts/release_acceptance.py
@@ -246,7 +245,7 @@ jobs:
                   cd test-fixtures/angular-ui-validation
                   npm ci --no-audit --no-fund
                   node node_modules/playwright/cli.js install --with-deps chromium --only-shell
-                  node --test --test-skip-pattern="^dialog focus returns to its trigger$" compile.test.mjs runtime.test.mjs
+                  npm test
                   npm run test:releases
 
             - name: Verify learning on synthetic feedback

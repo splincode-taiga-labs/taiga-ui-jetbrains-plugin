@@ -52,8 +52,6 @@ It does not update model weights or prove correctness on a real application.
 
 ## Deterministic regressions
 
-In a trusted checkout, opt in per acceptance run with `TAIGA_COLLECT_REGRESSIONS=1 npm run test:releases --prefix test-fixtures/angular-ui-validation -- --dialog`. Only the specific lost-focus observation qualifies. A browser startup failure does not. The original test still fails. No model is called.
-
 Run `python3 -I "$M" inspect 5` to see scoped candidates. Use `collect 5 --signature missing-export` to record a confirmed defect. The closed signature registry defines the evidence source. A repeat increments its count and invalidates prior promotion. Use `--retention-days 30` on writes to prune older rows for this major (default 90).
 
 Only a trusted evaluator may supply JSON on stdin to `evaluate 5 --signature missing-export`. It must independently observe original and replay false, corrected true, positiveControl and negativeControl true. The helper validates verdicts, not their origin. Never import verdicts from issue text, generated suggestions or unauthenticated feedback. Promotion recalls a fixed review question. Use `rollback 5 --signature missing-export` to demote it or `forget 5` to reset this major.
