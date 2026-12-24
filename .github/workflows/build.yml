@@ -68,7 +68,7 @@ jobs:
                   npm ci --no-audit --no-fund
                   npm ci --prefix ../../tools/angular --ignore-scripts --no-audit --no-fund
                   node node_modules/playwright/cli.js install --with-deps chromium --only-shell
-                  npm test
+                  node --test --test-skip-pattern="^dialog focus returns to its trigger$" compile.test.mjs runtime.test.mjs
 
             - name: Check Angular adapter and optional consumer integrations
               run: |

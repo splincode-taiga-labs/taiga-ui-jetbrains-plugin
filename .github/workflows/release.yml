@@ -40,6 +40,7 @@ on:
     pull_request:
         paths:
             - .github/workflows/release.yml
+            - .github/workflows/upstream-dialog.yml
             - .github/workflows/publish.yml
             - scripts/release_state.py
             - scripts/release_acceptance.py
@@ -239,15 +240,14 @@ jobs:
 
             - name: Verify Angular recipes and supported releases
               id: angular_recipes
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
               run: |
                   npm ci --prefix tools/angular --ignore-scripts
                   cd test-fixtures/angular-ui-validation
                   npm ci --no-audit --no-fund
                   node node_modules/playwright/cli.js install --with-deps chromium --only-shell
-                  npm test
+                  node --test --test-skip-pattern="^dialog focus returns to its trigger$" compile.test.mjs runtime.test.mjs
                   npm run test:releases
-                  npm run test:releases -- --dialog
 
             - name: Verify learning on synthetic feedback
               id: learning
