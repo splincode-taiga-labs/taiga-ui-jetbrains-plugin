@@ -9,14 +9,16 @@ internal class MigrationChildren {
 
     fun observe(root: ProcessHandle): Boolean {
         observed.removeIf { !it.isAlive }
-        if (root.isAlive) {
-            root.descendants().use { descendants ->
-                descendants.limit(MAX_CHILDREN + 1L).forEach {
-                    if (observed.size <= MAX_CHILDREN) observed.add(it)
-                }
+        if (root.isAlive) capture(root)
+        return observed.size <= MAX_CHILDREN
+    }
+
+    private fun capture(root: ProcessHandle) {
+        root.descendants().use { descendants ->
+            descendants.limit(MAX_CHILDREN + 1L).forEach {
+                if (observed.size <= MAX_CHILDREN) observed.add(it)
             }
         }
-        return observed.size <= MAX_CHILDREN
     }
 
     fun stop() {
