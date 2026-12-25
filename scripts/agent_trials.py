@@ -82,6 +82,9 @@ def quality(groups, repeats):
         return dict(result, status="BLOCKED")
     checks = {
         "compilation": candidate["rates"]["compiled"] >= .95,
+        "fabricatedApis": candidate["totals"]["fabricatedApis"] == 0,
+        "failureRate": sum(g["candidate"]["status"] == "fail" for g in groups.values()) <=
+                       sum(g["baseline"]["status"] == "fail" for g in groups.values()),
         "runtime": all(not g["baseline"]["quality"]["runtime"] or g["candidate"]["quality"]["runtime"]
                        for g in groups.values()),
         "tokens": candidate["tokens"] * 2 <= base["tokens"],

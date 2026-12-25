@@ -1,6 +1,6 @@
 import unittest
 
-from agent_trials import ARMS, METRICS, schedule, summarize
+from agent_trials import ARMS, COUNTS, FLAGS, METRICS, schedule, summarize
 
 
 class AgentTrialsTest(unittest.TestCase):
@@ -18,6 +18,48 @@ class AgentTrialsTest(unittest.TestCase):
         for invalid in [rows[:-1], rows + rows[:1], [dict(rows[0], context="other"), *rows[1:]]]:
             with self.assertRaises(ValueError):
                 summarize(invalid)
+
+    def test_quality_gate_counts_failed_attempts(self):
+        rows = []
+        for trial in schedule(5, 42):
+            usage = dict.fromkeys(METRICS, 1)
+            if trial["arm"] != "candidate":
+                usage.update(input=2, output=2, cacheRead=2, cacheWrite=2)
+            rows.append(dict(trial, context=trial["task"], firstPass=True, status="pass",
+                             quality={**dict.fromkeys(COUNTS, 0), **dict.fromkeys(FLAGS, True)}, **usage))
+
+        # One failed candidate out of 30 is still above the 95% compile target.
+        # Baseline also fails runtime in the same block, so there is no paired regression.
+        candidate = next(row for row in rows if row["arm"] == "candidate")
+        baseline = next(row for row in rows if row["task"] == candidate["task"]
+                        and row["repeat"] == candidate["repeat"] and row["arm"] == "baseline")
+        candidate.update(status="fail", firstPass=False)
+        candidate["quality"].update(compiled=False, runtime=False)
+        baseline.update(status="fail", firstPass=False)
+        baseline["quality"]["runtime"] = False
+        control = summarize(rows, expected_repeats=5)["quality"]
+        self.assertEqual(control["status"], "PASS")
+        self.assertGreaterEqual(control["candidate"]["rates"]["compiled"], .95)
+
+        with self.subTest("fabricated API"):
+            candidate["quality"]["fabricatedApis"] = 1
+            result = summarize(rows, expected_repeats=5)["quality"]
+            self.assertEqual(result["status"], "FAIL")
+            self.assertFalse(result["checks"]["fabricatedApis"])
+            self.assertTrue(all(value for key, value in result["checks"].items() if key != "fabricatedApis"))
+            self.assertEqual(result["candidate"]["totals"]["fabricatedApis"], 1)
+
+        # A second failure violates the no-increase requirement independently
+        # of compilation, runtime and token savings.
+        with self.subTest("increased failures"):
+            candidate["quality"]["fabricatedApis"] = 0
+            second = next(row for row in rows if row["arm"] == "candidate" and row is not candidate)
+            second.update(status="fail", firstPass=False)
+            second["quality"]["wrongBindings"] = 1
+            result = summarize(rows, expected_repeats=5)["quality"]
+            self.assertEqual(result["status"], "FAIL")
+            self.assertFalse(result["checks"]["failureRate"])
+            self.assertTrue(all(value for key, value in result["checks"].items() if key != "failureRate"))
 
     def test_partial_matrix_and_context_drift_cannot_claim_savings(self):
         rows = [dict(trial, context=trial["task"], firstPass=True, status="pass", **dict.fromkeys(METRICS, 0))
