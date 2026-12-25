@@ -19,8 +19,9 @@ import { scan } from './scan.mjs';
 import { capabilities, readControl, checkSelection, verifyApplication } from './integrations.mjs';
 import { resolver } from './contracts.mjs';
 test('worker reports unsupported Node versions without a clean result', () => {
-    for (const version of ['22.22.3', '22.23.0', '24.15.0', '24.24.0']) assert.equal(runtimeGap(version), null);
-    for (const version of ['18.20.1', '22.22.2', '23.9.0', '24.14.9', '26.3.1']) {
+    for (const version of ['22.22.3', '22.23.0', '24.15.0', '24.24.0', '26.0.0', '26.3.1'])
+        assert.equal(runtimeGap(version), null);
+    for (const version of ['18.20.1', '22.22.2', '23.9.0', '24.14.9', '25.9.0', '27.0.0']) {
         const result = runtimeGap(version);
         assert.equal(result.status, 'incomplete');
         assert.equal(result.partial, true);

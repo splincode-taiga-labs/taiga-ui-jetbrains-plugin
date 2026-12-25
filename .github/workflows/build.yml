@@ -453,7 +453,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                node: [22, 24, 26]
+                node: [20, 22, 24, 26]
 
         steps:
             - uses: actions/checkout@v4
@@ -463,10 +463,10 @@ jobs:
                   cache: npm
                   cache-dependency-path: tools/angular/package-lock.json
             - run: npm ci --prefix tools/angular --ignore-scripts --no-audit --no-fund
-              if: matrix.node != 26
+              if: matrix.node != 20
             - run: node --test tools/angular/worker-runtime.test.mjs
               env:
-                  TAIGA_EXPECT_SUPPORTED: ${{ matrix.node != 26 }}
+                  TAIGA_EXPECT_SUPPORTED: ${{ matrix.node != 20 }}
 
     plugin-verifier:
         name: Plugin Verifier

@@ -1,6 +1,6 @@
 # Review Angular templates
 
-Save the application first. Template checks support Node.js 22.22.3 or later in the 22 line and 24.15.0 or later in the 24 line.
+Save the application first. Template checks support Node.js 22.22.3 or later in the 22 line, 24.15.0 or later in the 24 line, and Node.js 26.x.
 
 - In WebStorm, select a local Node.js executable under **Settings | Languages & Frameworks | JavaScript Runtime**. On macOS with nvm, select the full path printed by `node -p "process.execPath"` in a terminal running the desired version. Both Project View and MCP use this interpreter even when the GUI cannot find Node.js on its PATH.
 - If the configured file is missing or lacks execute permission, the plugin uses the first Node.js executable in an absolute directory among the first 128 entries of the IDE process PATH. The CLI uses its own PATH.

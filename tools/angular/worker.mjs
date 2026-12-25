@@ -3,7 +3,11 @@ import { pathToFileURL } from 'node:url';
 // Check the runtime before loading compiler modules that may require newer syntax.
 export function runtimeGap(version) {
     const [major, minor, patch] = version.split('.').map(Number);
-    if ((major === 22 && (minor > 22 || (minor === 22 && patch >= 3))) || (major === 24 && minor >= 15)) {
+    if (
+        (major === 22 && (minor > 22 || (minor === 22 && patch >= 3))) ||
+        (major === 24 && minor >= 15) ||
+        major === 26
+    ) {
         return null;
     }
     return {
@@ -17,7 +21,7 @@ export function runtimeGap(version) {
                 file: '.',
                 reason: 'unsupported_node',
                 version,
-                message: `Node.js ${version} is unsupported. Select 22.22.3+ (22.x) or 24.15+ (24.x) in WebStorm Settings | Languages & Frameworks | JavaScript Runtime or on the CLI PATH.`,
+                message: `Node.js ${version} is unsupported. Select 22.22.3+ (22.x), 24.15+ (24.x) or 26.x in WebStorm Settings | Languages & Frameworks | JavaScript Runtime or on the CLI PATH.`,
             },
         ],
         integrations: { playwright: null, webmcp: null },
