@@ -1,4 +1,4 @@
-"""Retry only local release verification after a transient Maven download failure."""
+"""Retry only allowlisted local Gradle verification after a transient Maven download failure."""
 import re
 import subprocess
 import sys
@@ -41,11 +41,22 @@ def run(command, execute=execute, sleep=time.sleep):
     raise AssertionError('retry loop exhausted')
 
 
-if __name__ == '__main__':
-    command = sys.argv[1:]
+def main(command, runner=run):
+    # Fixed local-only performance commands; never allow arbitrary Gradle tasks.
+    if command == ['--performance-benchmark']:
+        return runner(['./gradlew', 'test', '-PvalidationBenchmark', '-Djava.net.useSystemProxies=false',
+                       '--tests', '*testBenchmarkSelectHighlighting', '--tests', '*testBenchmarkDoctorApp',
+                       '--tests', '*testBenchmarkThousandComponents', '--stacktrace'])
+    if command == ['--performance-retention']:
+        return runner(['./gradlew', 'test', '--tests', '*testLeak*', '--rerun',
+                       '-Djava.net.useSystemProxies=false'])
     allowed = re.compile(r'(?:-PpluginVersion=\d+\.\d+\.\d+|-PmarketplaceChannel=(?:default|beta)|'
                          r'-Djava\.net\.useSystemProxies=false|--stacktrace)')
     prefix = ['./gradlew', *TASKS]
     if command[:len(prefix)] != prefix or any(not allowed.fullmatch(arg) for arg in command[len(prefix):]):
         sys.exit('Expected the local release verification command')
-    sys.exit(run(command))
+    return runner(command)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

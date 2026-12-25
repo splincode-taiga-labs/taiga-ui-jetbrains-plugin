@@ -46,6 +46,10 @@ jobs:
               with:
                   cache-read-only: true
 
+            - name: Verify performance retry policy
+              working-directory: candidate
+              run: python3 -m unittest discover -s scripts -p 'test_performance_retry.py'
+
             - name: Compile Angular and compare WebStorm fixtures
               id: summary
               working-directory: candidate
@@ -62,7 +66,7 @@ jobs:
               working-directory: candidate
               env:
                   JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: ./gradlew test --tests '*testLeak*' --rerun -Djava.net.useSystemProxies=false
+              run: python3 scripts/retry_release_build.py --performance-retention
 
             - name: Prepare comparison report
               id: comparison

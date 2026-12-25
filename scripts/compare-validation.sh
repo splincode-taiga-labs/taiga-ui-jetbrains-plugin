@@ -36,9 +36,9 @@ run_validation() (
         cp "$candidate/$helper" "$helper"
     fi
     cp "$fixture/TaigaLoadBenchmarkTest.kt" "$test_file"
-    ./gradlew test -PvalidationBenchmark -Djava.net.useSystemProxies=false \
-        --tests '*testBenchmarkSelectHighlighting' --tests '*testBenchmarkDoctorApp' \
-        --tests '*testBenchmarkThousandComponents' --stacktrace
+    # Use the candidate's retry helper for both checkouts. Only Maven download
+    # failures are retried; regression tests and exhausted retries still fail.
+    python3 "$candidate/scripts/retry_release_build.py" --performance-benchmark
     mkdir -p "$2"
     cp build/reports/validation/{doctor,editor,angular-1000}.json "$2/"
     git rev-parse HEAD > "$2/revision.txt"
