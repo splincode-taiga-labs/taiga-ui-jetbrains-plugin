@@ -172,7 +172,15 @@ export function scan(path, limit = 50, signal) {
             skip(dir, 'scan_limit');
             return;
         }
-        for (const item of readdirSync(dir, { withFileTypes: true })) {
+        let entries;
+        try {
+            entries = readdirSync(dir, { withFileTypes: true });
+        } catch (error) {
+            if (!['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+            skip(dir, 'unavailable_directory');
+            return;
+        }
+        for (const item of entries) {
             signal?.throwIfAborted();
             if (item.name.startsWith('.') || ['node_modules', 'dist', 'build', 'coverage', 'out'].includes(item.name))
                 continue;
