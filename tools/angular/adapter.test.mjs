@@ -789,6 +789,78 @@ test('WebMCP discards evidence after a consumer switch or compatible package rep
     finish();
 });
 
+for (const kind of ['default', 'types']) {
+    test(`WebMCP discards pending read after same-version ${kind} entry replacement`, async (t) => {
+        const dir = directory(t, tmpdir());
+        const pack = 'node_modules/@taiga-ui-labs/webmcp';
+        const target = join(dir, pack);
+        cpSync(join(fixture, pack), target, { recursive: true });
+        const pkg = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+        const pending = Promise.withResolvers();
+        const result = { content: [{ type: 'text', text: '{"selected":true}' }] };
+        const tool = { annotations: { readOnlyHint: true }, execute: () => pending.promise };
+        const bridge = { project: dir, connected: true, tool };
+        const read = readControl(dir, bridge);
+        const file = join(target, pkg.exports['.'][kind]);
+        const original = readFileSync(file, 'utf8');
+        write(
+            file,
+            kind === 'default'
+                ? 'export function tuiWebMcpReadTool() { return null; }'
+                : 'export declare function tuiWebMcpReadTool(): null;',
+        );
+        assert.equal(capabilities(dir).webmcp, pkg.version);
+        pending.resolve(result);
+        assert.deepEqual(await read, { status: 'skipped' });
+        write(file, original);
+        assert.deepEqual(await readControl(dir, bridge), { status: 'passed', data: { selected: true } });
+    });
+}
+
+test('native WebMCP never dispatches after a same-version entry replacement during discovery', async (t) => {
+    const project = directory(t, tmpdir());
+    const pack = 'node_modules/@taiga-ui-labs/webmcp';
+    const target = join(project, pack);
+    cpSync(join(fixture, pack), target, { recursive: true });
+    const pkg = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+    const entry = join(target, pkg.exports['.'].default);
+    const original = readFileSync(entry, 'utf8');
+    const discovery = Promise.withResolvers();
+    const url = 'https://taiga-ui.test/';
+    const name = 'readSelection';
+    const frame = {};
+    let calls = 0;
+    const page = Object.assign(new EventEmitter(), {
+        url: () => url,
+        isClosed: () => false,
+        mainFrame: () => frame,
+        webmcp: {
+            tools: () => discovery.promise,
+            callTool: async () => {
+                calls++;
+                return { content: [{ type: 'text', text: '{"selected":true}' }] };
+            },
+        },
+    });
+    const bridge = { project, connected: true, page, url, name };
+    const pending = readControl(project, bridge);
+    write(entry, 'export function tuiWebMcpReadTool() { return null; }');
+    assert.equal(capabilities(project).webmcp, pkg.version);
+    discovery.resolve([
+        {
+            name,
+            annotations: { readOnly: true },
+            inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        },
+    ]);
+    assert.deepEqual(await pending, { status: 'skipped' });
+    assert.equal(calls, 0);
+    assert.equal(page.listenerCount('framenavigated'), 0);
+    write(entry, original);
+    assert.deepEqual(await readControl(project, bridge), { status: 'passed', data: { selected: true } });
+    assert.equal(calls, 1);
+});
+
 test('workspace boundaries and sibling packages never authorize fixes', (t) => {
     const dir = directory(t, root);
     for (const [app, version] of [
