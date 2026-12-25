@@ -169,7 +169,12 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         Files.writeString(manifest, """{"workspaces":""")
 
         val report = scanAngularTemplates(root, 1)
-        val gap = report.getValue("skipped").jsonArray.single().jsonObject
+        val gap =
+            report
+                .getValue("skipped")
+                .jsonArray
+                .single()
+                .jsonObject
         assertEquals("incomplete", report.getValue("status").jsonPrimitive.content)
         assertEquals("unavailable_workspace", gap.getValue("reason").jsonPrimitive.content)
         assertTrue(report.getValue("findings").jsonArray.isEmpty())
@@ -180,7 +185,12 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
 
         Files.writeString(manifest, "{}")
         val repaired = scanAngularTemplates(root, 1)
-        val repairedGap = repaired.getValue("skipped").jsonArray.single().jsonObject
+        val repairedGap =
+            repaired
+                .getValue("skipped")
+                .jsonArray
+                .single()
+                .jsonObject
         assertEquals("no_supported_templates", repairedGap.getValue("reason").jsonPrimitive.content)
     }
 
