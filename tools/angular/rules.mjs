@@ -4,8 +4,11 @@ import {
     CssSelector,
     parseTemplate,
     SelectorMatcher,
+    TmplAstBoundText,
     TmplAstElement,
+    TmplAstLetDeclaration,
     TmplAstTemplate,
+    TmplAstText,
 } from '@angular/compiler';
 
 const attributes = (n) => [...n.attributes, ...n.inputs];
@@ -81,8 +84,9 @@ export function inspect(text, inline, scope, report, skip) {
     }
 
     function dropdown(owner, kind) {
-        if (!field || !owner || owner.name !== 'tui-textfield' || elements(owner).length !== 2) return;
-        const template = elements(owner).find((n) => n instanceof TmplAstTemplate);
+        if (!field || !owner || owner.name !== 'tui-textfield') return;
+        const children = elements(owner);
+        const template = children.find((n) => n instanceof TmplAstTemplate);
         const marker = template?.templateAttrs[0];
         const list = template?.children[0];
         if (!marker || template.templateAttrs.length !== 1 || !(list instanceof TmplAstElement)) return;
@@ -90,6 +94,24 @@ export function inspect(text, inline, scope, report, skip) {
         const modern = lookup('TuiDropdownContent');
         if (Boolean(legacy) === Boolean(modern) || marker.name !== (legacy ? 'tuiTextfieldDropdown' : 'tuiDropdown'))
             return;
+        // A control inside a block shares the enclosing parent during traversal,
+        // but is not part of the proven two-element static owner.
+        if (
+            owner.children.some(
+                (node) =>
+                    !(
+                        node instanceof TmplAstElement ||
+                        node instanceof TmplAstTemplate ||
+                        node instanceof TmplAstText ||
+                        node instanceof TmplAstBoundText ||
+                        node instanceof TmplAstLetDeclaration
+                    ),
+            )
+        ) {
+            skip('dynamic_dropdown_owner');
+            return;
+        }
+        if (children.length !== 2) return;
         const wrapper = lookup('TuiDataListWrapperComponent');
         if (
             kind === 'Select' &&

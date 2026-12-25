@@ -184,6 +184,62 @@ test('Select never proposes a new marker for a wrapper with only DOM items bindi
     assert.equal(scan(dir).status, 'clean');
 });
 
+test('Select never proposes duplicate edits across dynamic dropdown owners', { skip: !v4 }, (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'select.ts');
+    for (const branch of ['@if (flag) {<input tuiSelect/>}', '@for (i of items; track i) {<input tuiSelect/>}']) {
+        write(
+            file,
+            component('template:' + JSON.stringify(legacy.replace('</tui-textfield>', branch + '</tui-textfield>'))),
+        );
+        const report = scan(dir);
+        assert.equal(report.status, 'incomplete');
+        assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+        assert.deepEqual(report.findings, []);
+    }
+    write(
+        file,
+        component(
+            'template:' + JSON.stringify(legacy.replace('<input tuiSelect/>', '@if (flag) {<input tuiSelect/>}')),
+        ),
+    );
+    const conditional = scan(dir);
+    assert.equal(conditional.status, 'incomplete');
+    assert.ok(conditional.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+    assert.deepEqual(conditional.findings, []);
+    for (const html of [legacy, legacy.replace('<input tuiSelect/>', '@let available = items; <input tuiSelect/>')]) {
+        write(file, component('template:' + JSON.stringify(html)));
+        const normal = scan(dir);
+        assert.deepEqual(
+            normal.findings.map(({ id }) => id),
+            ['TaigaSelectMissingNew'],
+        );
+        assert.ok(normal.findings[0].edit);
+    }
+});
+
+test('ComboBox dynamic dropdown owners cannot duplicate option diagnostics', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'combo.ts');
+    const option = v4 ? 'tuiOption new' : 'tuiOption';
+    const dropdown = v4 ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+    const normal = `<tui-textfield><input tuiComboBox/><tui-data-list *${dropdown}>
+        <button ${option}>Missing</button><button ${option} [value]="item">Item</button></tui-data-list></tui-textfield>`;
+    const source = (html) => write(file, component('template:' + JSON.stringify(html)));
+    for (const branch of ['@if (flag) {<input tuiComboBox/>}', '@for (i of items; track i) {<input tuiComboBox/>}']) {
+        source(normal.replace('</tui-textfield>', branch + '</tui-textfield>'));
+        const report = scan(dir);
+        assert.equal(report.status, 'incomplete');
+        assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+        assert.deepEqual(report.findings, []);
+    }
+    source(normal);
+    assert.deepEqual(
+        scan(dir).findings.map(({ id }) => id),
+        ['TaigaComboBoxMissingOptionValue'],
+    );
+});
+
 test('option diagnostics require real Angular value binding evidence', (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'combo.ts');
