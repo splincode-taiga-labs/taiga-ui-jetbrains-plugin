@@ -179,6 +179,37 @@ class TaigaMigrationPlanTest {
     }
 
     @Test
+    fun rejectsSavedPlanApprovalWhenDependencyStateChanges() {
+        val root = workspace(temporaryFolder.root.toPath(), TaigaMigrationCli.NX)
+        val file = root.resolve("migrations.json")
+        val content = """{"migrations":[{"package":"@taiga-ui/cdk","name":"updateToV5","version":"5.0.0"}]}"""
+        write(file, content)
+
+        fun changeDependency(change: () -> Unit) {
+            val before = prepareExistingNxMigration(root, root)
+            val revision = before.revision
+            assertEquals(before, prepareExistingNxMigration(root, root))
+
+            change()
+            val after = prepareExistingNxMigration(root, root)
+
+            assertEquals(revision, before.revision)
+            assertNotEquals(before, after)
+            assertThrows(IllegalStateException::class.java) { after.requireRevision(revision) }
+            after.requireRevision(prepareExistingNxMigration(root, root).revision)
+            assertEquals(content, Files.readString(file))
+        }
+
+        changeDependency { write(root.resolve("package.json"), """{"dependencies":{"nx":"22.1.0"}}""") }
+        changeDependency { installCdk(root, "5.28.0") }
+        changeDependency {
+            write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"},"version":"22.1.0"}""")
+        }
+        changeDependency { Files.delete(root.resolve("node_modules/@taiga-ui/cdk/package.json")) }
+        changeDependency { installCdk(root, "5.28.0") }
+    }
+
+    @Test
     fun keepsOnlyTheTailOfMigrationOutput() {
         val output = MigrationOutput()
         output.append("early output")

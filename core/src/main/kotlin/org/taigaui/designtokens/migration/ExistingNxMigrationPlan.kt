@@ -11,12 +11,10 @@ internal data class ExistingNxMigrationPlan(
     val workspace: TaigaMigrationPlan,
     val snapshot: String,
     val entries: List<NxMigrationEntry>,
+    val revision: String,
 ) {
     val migrations: List<String>
         get() = entries.map { "${it.packageName}: ${it.name}" }
-
-    val revision: String
-        get() = migrationRevision(workspace.root.toString(), snapshot)
 
     fun requireRevision(expected: String) {
         check(revision == expected) { "The workspace or migration plan changed. Inspect the plan again." }
@@ -51,7 +49,20 @@ internal fun prepareExistingNxMigration(
         "migrations.json does not contain the Taiga UI v4 to v5 migration."
     }
 
-    return ExistingNxMigrationPlan(workspace, snapshot, entries)
+    val cdkManifest = workspace.root.resolve("node_modules/@taiga-ui/cdk/package.json")
+    // Capture the dependency state with the plan, rather than recalculating it
+    // on demand after the confirmation dialog has been shown.
+    val revision =
+        migrationRevision(
+            workspace.root.toString(),
+            snapshot,
+            Files.readString(workspace.root.resolve("package.json")),
+            Files.readString(workspace.root.resolve("node_modules/nx/package.json")),
+            workspace.script.toRealPath().toString(),
+            if (Files.notExists(cdkManifest)) "missing" else "present:" + Files.readString(cdkManifest),
+        )
+
+    return ExistingNxMigrationPlan(workspace, snapshot, entries, revision)
 }
 
 private fun readMigrationEntries(snapshot: String): List<NxMigrationEntry> {
