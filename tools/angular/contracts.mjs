@@ -3,6 +3,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { existsSync, realpathSync } from 'node:fs';
 import { entry, installed, read, within } from './packages.mjs';
 
+export class UnverifiedStandaloneError extends Error {}
+
 export const packages = ['@taiga-ui/core', '@taiga-ui/kit', '@taiga-ui/addon-table'];
 const field = (type, key) => type?.members?.find((m) => m.name?.text === key)?.type?.literal;
 function bindings(type) {
@@ -27,6 +29,10 @@ function hosts(type) {
 function declaration(node, pack, importName) {
     const args = node.members.find((m) => ['ɵdir', 'ɵcmp'].includes(m.name?.text))?.type?.typeArguments;
     if (typeof args?.[1]?.literal?.text !== 'string' || args[1].literal.text.length > 2048) return;
+    // Angular's ɵɵDirectiveDeclaration / ɵɵComponentDeclaration generic at
+    // position 7 defaults to false. Only a literal true establishes standalone
+    // membership. Reject the entire imported tuple when any directive is unverified.
+    if (args[7]?.literal?.kind !== ts.SyntaxKind.TrueKeyword) throw new UnverifiedStandaloneError();
     return {
         importName,
         package: pack.pkg.name,

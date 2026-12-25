@@ -288,7 +288,7 @@ test('type-only re-exports cannot supply runtime directives or authorize edits',
     );
     write(
         join(pack, 'field.d.ts'),
-        'export declare class TuiInput { static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{}>; }',
+        'export declare class TuiInput { static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{}, {}, never, never,true>; }',
     );
     write(
         join(dir, 'example.ts'),
@@ -334,13 +334,13 @@ test('missing export and version replacement invalidate evidence on the next sca
     );
     write(
         join(alias, 'index.d.ts'),
-        'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"[alias]",never,{}>; }',
+        'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"[alias]",never,{}, {}, never, never,true>; }',
     );
     write(join(file, 'index.d.ts'), 'export declare class Different {}');
     assert.deepEqual(lookup(), []);
     write(
         join(file, 'index.d.ts'),
-        'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"input[abc]",never,{"privateName":{"alias":"publicName";"required":true}}>; }',
+        'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"input[abc]",never,{"privateName":{"alias":"publicName";"required":true}}, {}, never, never,true>; }',
     );
     assert.equal(lookup()[0].inputs[0].alias, 'publicName');
     manifest('5.36.0');
@@ -979,7 +979,7 @@ test('only standalone tuple declarations can contribute directive contracts', (t
     write(join(pack, 'package.json'), JSON.stringify({ name: pkg, version: '4.69.0', typings: './index.d.ts' }));
     write(
         join(pack, 'field.d.ts'),
-        'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"input[tuiInput]",never,{}>; }',
+        'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"input[tuiInput]",never,{}, {}, never, never,true>; }',
     );
     write(
         join(pack, 'index.d.ts'),
@@ -1008,6 +1008,44 @@ class Page {}`;
         api.contracts(pkg, 'TuiInputAlias').map(({ symbol }) => symbol),
         ['Field'],
     );
+});
+
+test('non-standalone imports cannot establish a supported standalone template scope', (t) => {
+    const dir = directory(t, tmpdir());
+    const pkg = '@taiga-ui/core';
+    const pack = join(dir, 'node_modules', pkg);
+    write(join(pack, 'package.json'), JSON.stringify({ name: pkg, version: '4.69.0', typings: './index.d.ts' }));
+    const declaration = (standalone, other = true) => `export declare class TuiInput {
+ static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{}, {}, never, never${standalone}>;
+}
+export declare class TuiOther {
+ static ɵcmp: x.ɵɵComponentDeclaration<TuiOther,"tui-other",never,{}, {}, never, never,${other}>;
+}
+export declare const TuiMixed: readonly [typeof TuiOther, readonly [typeof TuiInput]];`;
+    const source = (name) => `import {Component} from '@angular/core';
+import {${name}} from '${pkg}';
+@Component({imports: [${name}], template: '<section><input tuiInput/></section>'})
+class Page {}`;
+    for (const name of ['TuiInput', 'TuiMixed']) {
+        write(join(dir, 'consumer.ts'), source(name));
+        for (const standalone of [',false', '', ',boolean']) {
+            write(join(pack, 'index.d.ts'), declaration(standalone));
+            const report = scan(dir);
+            assert.equal(report.status, 'incomplete', name + standalone);
+            assert.deepEqual(report.findings, []);
+            assert.ok(report.skipped.some(({ reason }) => reason === 'unverified_standalone'));
+        }
+        write(join(pack, 'index.d.ts'), declaration(',true'));
+        const report = scan(dir);
+        assert.equal(report.status, 'findings');
+        assert.deepEqual(
+            report.findings.map((finding) => finding.id),
+            ['TaigaInputTextfield'],
+        );
+    }
+    write(join(pack, 'index.d.ts'), declaration(',true', false));
+    assert.equal(scan(dir).status, 'incomplete');
+    assert.ok(scan(dir).skipped.some(({ reason }) => reason === 'unverified_standalone'));
 });
 
 test('declared npm alias selects the imported major and preserves Angular metadata', (t) => {

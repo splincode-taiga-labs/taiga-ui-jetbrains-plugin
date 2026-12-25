@@ -3,7 +3,7 @@ import { realpathSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { packages, resolver } from './contracts.mjs';
+import { packages, resolver, UnverifiedStandaloneError } from './contracts.mjs';
 import { integrationReport } from './integrations.mjs';
 import { inspect } from './rules.mjs';
 import { within, workspace, read, installed } from './packages.mjs';
@@ -319,8 +319,8 @@ export function scan(path, limit = 50, signal) {
             };
             inspect(text, inline, scope, report, reject);
             analyzed++;
-        } catch {
-            reject('unresolved_contract');
+        } catch (error) {
+            reject(error instanceof UnverifiedStandaloneError ? 'unverified_standalone' : 'unresolved_contract');
         }
     }
     if (boundary && !analyzed) skip(root, 'no_supported_templates');
