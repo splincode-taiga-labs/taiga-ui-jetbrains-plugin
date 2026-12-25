@@ -375,6 +375,35 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
     assert.equal(calls, 2);
 });
 
+test('published WebMCP versions retain discovery and authorized read compatibility', async (t) => {
+    for (const [name, version] of [
+        ['webmcp-legacy', '0.1.1'],
+        ['@taiga-ui-labs/webmcp', '0.5.0'],
+    ]) {
+        const app = directory(t, tmpdir());
+        const source = join(fixture, 'node_modules', name);
+        const target = join(app, 'node_modules/@taiga-ui-labs/webmcp');
+        cpSync(source, target, { recursive: true });
+        const report = scan(app);
+        assert.equal(report.integrations.webmcp, version);
+        assert.ok(report.webmcpExports.includes('tuiWebMcpReadTool'));
+        const manifest = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
+        const { tuiWebMcpReadTool } = await import(pathToFileURL(join(source, manifest.exports['.'].default)));
+        const tool = tuiWebMcpReadTool({
+            name: 'status',
+            description: 'Read selection',
+            read: () => ({ selected: true, internal: 'not returned' }),
+        });
+        assert.deepEqual(await readControl(app, { project: app, connected: true, tool }), {
+            status: 'passed',
+            data: { selected: true },
+        });
+        assert.deepEqual(await readControl(app, { project: app, connected: false, tool }), { status: 'skipped' });
+        write(join(target, 'package.json'), JSON.stringify({ ...manifest, version: '0.6.0' }));
+        assert.equal(capabilities(app).webmcp, null);
+    }
+});
+
 test('template inspection lists only WebMCP helpers exported by both public entries', (t) => {
     const app = directory(t, tmpdir());
     const pack = 'node_modules/@taiga-ui-labs/webmcp';

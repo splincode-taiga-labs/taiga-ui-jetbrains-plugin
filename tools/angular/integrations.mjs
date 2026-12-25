@@ -51,7 +51,7 @@ function playwright(app) {
         return;
     }
 }
-const webmcp = (app) => capability(app, 'webmcp', /^0\.1\./, ['tuiWebMcpReadTool']);
+const webmcp = (app) => capability(app, 'webmcp', /^0\.[1-5]\./, ['tuiWebMcpReadTool']);
 
 const publicHelpers = [
     'tuiWebMcpFilterTool',
