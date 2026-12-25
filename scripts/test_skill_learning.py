@@ -1,7 +1,9 @@
 import importlib.util
+from contextlib import closing
 import json
 import os
 import re
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -65,6 +67,26 @@ class LearningTest(unittest.TestCase):
         self.assertEqual(list(self.app.iterdir()), [])
         self.invoke("feedback", "4", "private text", fail=True)
 
+    def test_promoted_question_skips_repeated_training_without_provider(self):
+        self.invoke("feedback", "4", "exports")
+        database = next((self.home / ".taiga-ui-learning").glob("*.sqlite3"))
+        with closing(sqlite3.connect(database)) as db, db:
+            db.execute("UPDATE lessons SET variant=1 WHERE major=4 AND topic='exports'")
+        before = database.read_bytes()
+        self.assertIn("barrel", self.invoke("recall", "4")[0])
+        self.assertFalse(self.cli.exists())
+        self.assertEqual(self.invoke("feedback", "4", "exports", "--train"), {"stored": False})
+        self.assertEqual(database.read_bytes(), before)
+        self.assertIn("barrel", self.invoke("recall", "4")[0])
+
+        # An unrelated topic, major or checkout is not already promoted.
+        self.invoke("feedback", "4", "bindings", "--train", fail=True)
+        self.invoke("feedback", "5", "exports", "--train", fail=True)
+        self.invoke("feedback", "4", "exports", "--train", cwd=self.home, fail=True)
+
+        self.invoke("forget", "4")
+        self.invoke("feedback", "4", "exports", "--train", fail=True)
+
     def test_progressive_disclosure(self):
         skills = SCRIPT.parents[2]
         for path in skills.glob("*/SKILL.md"):
@@ -105,6 +127,7 @@ else:
         self.assertFalse(self.invoke("feedback", "4", "exports")["stored"])
         self.assertIn("barrel", self.invoke("recall", "4")[0])
         self.cli.write_text("#!/bin/sh\nexit 1\n")
+        self.assertEqual(self.invoke("feedback", "4", "exports", "--train"), {"stored": False})
         self.invoke("feedback", "4", "bindings", "--train", fail=True)
         self.assertEqual(len(self.invoke("recall", "4")), 1)
 

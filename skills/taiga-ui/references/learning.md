@@ -47,7 +47,7 @@ Each request times out after 120 seconds. A normal full run makes 17 calls.
 
 One sequential round compares two proposals and selects a question. Only a strict improvement over the default
 on three separate synthetic cases with all three answers correct can replace the default. Failed or tied runs leave
-memory unchanged. A promoted choice stays until reset. This optimizes question selection on a small fixed benchmark.
+memory unchanged. A promoted choice stays until reset. Repeating `feedback --train` for that same app, major and topic returns `{"stored": false}` without model calls. This optimizes question selection on a small fixed benchmark.
 It does not update model weights or prove correctness on a real application.
 
 ## Deterministic regressions
