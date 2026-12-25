@@ -1,4 +1,12 @@
-import { BindingType, parseTemplate, TmplAstElement, TmplAstTemplate } from '@angular/compiler';
+import {
+    BindingType,
+    createCssSelectorFromNode,
+    CssSelector,
+    parseTemplate,
+    SelectorMatcher,
+    TmplAstElement,
+    TmplAstTemplate,
+} from '@angular/compiler';
 
 const attributes = (n) => [...n.attributes, ...n.inputs];
 const has = (n, key) => attributes(n).some((a) => a.name === key);
@@ -18,6 +26,33 @@ export function inspect(text, inline, scope, report, skip) {
     if (tree.errors?.length) return skip('malformed_template');
     const lookup = (name) => scope.find((c) => c.symbol === name);
     const field = lookup('TuiTextfieldComponent');
+    const controlMatchers = new Map();
+    function controlContract(node, name) {
+        const key = node.name + '[' + name + ']';
+        if (!controlMatchers.has(key)) {
+            const matcher = new SelectorMatcher();
+            for (const contract of scope) {
+                if (!contract.selector.includes(key)) continue;
+                // Keep the existing supported control family, but match its full
+                // selector through Angular, including any :not() restrictions.
+                const selectors = CssSelector.parse(contract.selector).filter(
+                    (selector) =>
+                        selector.element === node.name &&
+                        selector.attrs.length === 2 &&
+                        selector.attrs[0] === name &&
+                        selector.attrs[1] === '' &&
+                        !selector.classNames.length,
+                );
+                matcher.addSelectables(selectors, contract);
+            }
+            controlMatchers.set(key, matcher);
+        }
+        let match;
+        controlMatchers.get(key).match(createCssSelectorFromNode(node), (_, contract) => {
+            match ??= contract;
+        });
+        return match;
+    }
     function multiEdit(owner, node, contract) {
         const tag = '<tui-textfield>';
         const start = owner.startSourceSpan.start.offset;
@@ -168,10 +203,8 @@ export function inspect(text, inline, scope, report, skip) {
             for (const attr of attributes(node)) {
                 const kind = controls.get(attr.name);
                 if (kind && ['input', 'select'].includes(node.name)) {
-                    const contract = scope.find((c) =>
-                        c.selector.split(',').some((s) => s.trim().split(':')[0] === node.name + '[' + attr.name + ']'),
-                    );
-                    if (!contract || !plain(node, attr.name)) {
+                    const contract = plain(node, attr.name) && controlContract(node, attr.name);
+                    if (!contract) {
                         skip('unresolved_control');
                         continue;
                     }

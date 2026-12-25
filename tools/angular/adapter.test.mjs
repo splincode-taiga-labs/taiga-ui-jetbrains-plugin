@@ -156,6 +156,53 @@ test('Select distinguishes the static new marker from attribute bindings', { ski
     assert.deepEqual(unresolved.findings, []);
 });
 
+test('installed v4 Textfield selector exclusions follow Angular binding semantics', { skip: !v4 }, (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'card.ts');
+    const template = (marker) =>
+        write(file, component('template:' + JSON.stringify('<section><input tuiTextfield ' + marker + '/></section>')));
+
+    for (const marker of ['tuiInputCard', 'tuiInputExpire', 'tuiInputCVC', '[tuiInputCard]="card"']) {
+        template(marker);
+        const result = scan(dir);
+        assert.equal(result.status, 'incomplete', marker);
+        assert.deepEqual(result.findings, [], marker);
+        assert.ok(
+            result.skipped.some((s) => s.reason === 'unresolved_control'),
+            marker,
+        );
+    }
+
+    // A runtime attribute binding does not match the Angular directive selector.
+    for (const marker of ['', '[attr.tuiInputCard]="card"']) {
+        template(marker);
+        const result = scan(dir);
+        assert.equal(result.status, 'findings', marker);
+        assert.deepEqual(
+            result.findings.map((f) => f.id),
+            ['TaigaInputTextfield'],
+        );
+        assert.deepEqual(result.skipped, []);
+    }
+
+    write(
+        file,
+        component(
+            'template:' +
+                JSON.stringify(
+                    '<tui-textfield><input tuiTextfield tuiInputCard/></tui-textfield><section><input tuiTextfield/></section>',
+                ),
+        ),
+    );
+    const mixed = scan(dir);
+    assert.equal(mixed.status, 'incomplete');
+    assert.deepEqual(
+        mixed.findings.map((f) => f.id),
+        ['TaigaInputTextfield'],
+    );
+    assert.ok(mixed.skipped.some((s) => s.reason === 'unresolved_control'));
+});
+
 test('dynamic rows, cells and unresolved dialogs make the scan incomplete', (t) => {
     const dir = directory(t, root);
     const table = '<table tuiTable><tbody tuiTbody><tr [tuiTr]="row"><td [tuiTd]="col">Ada</td></tr></tbody></table>';
