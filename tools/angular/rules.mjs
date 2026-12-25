@@ -198,6 +198,7 @@ export function inspect(text, inline, scope, report, skip) {
             if (projected) {
                 if (node.name.startsWith('tui-') || attributes(node).some((a) => a.name.startsWith('tui')))
                     skip('projection');
+                else walk(node.children, [...parents, node]);
                 continue;
             }
             for (const attr of attributes(node)) {
