@@ -235,6 +235,18 @@ def inspect_memory(db, major):
             and type(n) is int and n > 0]
 
 
+def has_promoted_question(path, major, topic):
+    if not path.exists():
+        return False
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        if db.execute("PRAGMA user_version").fetchone()[0] > 1:
+            raise ValueError("Unsupported memory version")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lessons'").fetchone():
+            return False
+        row = db.execute("SELECT variant FROM lessons WHERE major=? AND topic=?", (major, topic)).fetchone()
+        return row is not None and type(row[0]) is int and 0 < row[0] < len(QUESTIONS[topic])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["recall", "feedback", "forget", "collect", "evaluate", "inspect", "rollback"])
@@ -257,6 +269,9 @@ def main():
         return []
     choice = 0
     if args.train:
+        # A promoted variant cannot be replaced until reset; do not pay for an inert experiment.
+        if has_promoted_question(path, args.major, args.topic):
+            return {"stored": False}
         cli = os.environ.get("TAIGA_LEARNING_CLI", "")
         if not Path(cli).is_absolute():
             parser.error("Set TAIGA_LEARNING_CLI to a trusted absolute executable path")
