@@ -26,7 +26,7 @@ test('installed Node runtime executes the worker or reports unsupported explicit
     writeFileSync(declaration, standalone);
     writeFileSync(
         join(root, 'app.ts'),
-        "import {Component} from '@angular/core'; import {TuiButton} from '@taiga-ui/core'; @Component({imports: [TuiButton], template: '<button tuiButton>Save</button>'}) class App {}",
+        "import {Component} from '@angular/core'; import {TuiButton} from '@taiga-ui/core'; @Component({standalone: true, imports: [TuiButton], template: '<button tuiButton>Save</button>'}) class App {}",
     );
     const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
     const result = spawnSync(process.execPath, [worker, root, '20'], { encoding: 'utf8', timeout: 15000 });

@@ -250,6 +250,7 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             import {TuiInput, TuiTextfield} from '@taiga-ui/core';
             import {TuiComboBox, TuiMultiSelect, TuiTreeComponent, TuiInputChipDirective} from '@taiga-ui/kit';
             @Component({
+                standalone: true,
                 imports: [TuiTreeComponent, TuiInput, TuiComboBox, TuiMultiSelect, TuiTextfield, TuiInputChipDirective],
                 template: `@if (show) {<tui-tree/>}
                     <section><input tuiInput/><input tuiComboBox/><select tuiMultiSelect></select></section>
@@ -312,7 +313,7 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             """
             import {Component} from '@angular/core';
             import * as core from '@taiga-ui/core';
-            @Component({imports: [core.TuiInput], template: '<div></div>'})
+            @Component({standalone: true, imports: [core.TuiInput], template: '<div></div>'})
             class Variant {}
             """.trimIndent()
         Files.writeString(variant, namespace)
@@ -320,12 +321,13 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         assertEquals(expected.getValue("findings"), scanAngularTemplates(app, 20).getValue("findings"))
         val unsupported =
             listOf(
-                "core[key]" to "dynamic_scope",
-                "local.TuiInput" to "dynamic_scope",
-                "core.TuiUnknown" to "missing_exports",
+                namespace.replace("core.TuiInput", "core[key]") to "dynamic_scope",
+                namespace.replace("core.TuiInput", "local.TuiInput") to "dynamic_scope",
+                namespace.replace("core.TuiInput", "core.TuiUnknown") to "missing_exports",
+                namespace.replace("standalone: true", "standalone: false") to "unverified_component_standalone",
             )
-        for ((receiver, reason) in unsupported) {
-            Files.writeString(variant, namespace.replace("core.TuiInput", receiver))
+        for ((source, reason) in unsupported) {
+            Files.writeString(variant, source)
             root.refresh(false, true)
             val partial = scanAngularTemplates(app, 20)
             assertEquals("incomplete", partial.getValue("status").jsonPrimitive.content)

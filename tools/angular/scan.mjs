@@ -114,6 +114,12 @@ function components(source, skip, aliases) {
                 skip('dynamic_scope');
                 continue;
             }
+            // An explicit false, shorthand or dynamic standalone value does not establish a standalone scope.
+            const explicitStandalone = fields.includes('standalone');
+            if (explicitStandalone && prop(meta, 'standalone')?.kind !== ts.SyntaxKind.TrueKeyword) {
+                skip('unverified_component_standalone');
+                continue;
+            }
             // An unconfirmed identifier isn't an absent slot. Other verified imports
             // cannot make this component's standalone scope complete.
             if (dependencies.includes(undefined)) continue;
@@ -126,6 +132,7 @@ function components(source, skip, aliases) {
             result.push({
                 deps: dependencies.filter((d) => d && (packages.includes(d[0]) || aliases.has(d[0]))),
                 inline: Boolean(inline),
+                explicitStandalone,
                 value,
             });
         }
@@ -137,7 +144,7 @@ export function scan(path, limit = 50, signal) {
     signal?.throwIfAborted();
     const root = realpathSync(path);
     let boundary;
-    const checked = new Set();
+    const angularVersions = new Map();
     const aliasCache = new Map();
     const findings = [],
         skipped = [],
@@ -208,7 +215,7 @@ export function scan(path, limit = 50, signal) {
                 }
                 if (!aliasCache.has(dir)) aliasCache.set(dir, aliases(dir, boundary));
                 const mapping = aliasCache.get(dir);
-                for (const { deps, inline, value } of components(
+                for (const { deps, inline, value, explicitStandalone } of components(
                     src,
                     (reason, detail) => skip(file, reason, detail),
                     mapping,
@@ -235,6 +242,7 @@ export function scan(path, limit = 50, signal) {
                         mapping,
                         target,
                         inline,
+                        explicitStandalone,
                         source: inline ? text : load(target),
                         offset: inline ? value.getStart(src) + 1 : 0,
                         end: inline ? value.end - 1 : undefined,
@@ -257,13 +265,19 @@ export function scan(path, limit = 50, signal) {
                 if (/\btui[A-Z-]/.test(text)) reject('unknown_imports');
                 continue;
             }
-            if (!checked.has(dir)) {
-                const angular = installed(dir, '@angular/core', boundary);
-                if (angular && !/^(1[7-9]|2[0-2])\./.test(angular.pkg.version)) {
-                    reject('unsupported_angular');
-                    continue;
-                }
-                checked.add(dir);
+            if (!angularVersions.has(dir)) {
+                angularVersions.set(dir, installed(dir, '@angular/core', boundary)?.pkg.version);
+            }
+            const angularVersion = angularVersions.get(dir);
+            if (angularVersion && !/^(1[7-9]|2[0-2])\./.test(angularVersion)) {
+                reject('unsupported_angular');
+                continue;
+            }
+            // Angular 17/18 default to non-standalone; 19–22 default to standalone.
+            // If Angular is not resolved, only explicit standalone metadata is evidence.
+            if (!descriptor.explicitStandalone && !/^(19|2[0-2])\./.test(angularVersion)) {
+                reject('unverified_component_standalone');
+                continue;
             }
             const selected = new Map();
             const canonical = (name) => descriptor.mapping.get(name) ?? name;

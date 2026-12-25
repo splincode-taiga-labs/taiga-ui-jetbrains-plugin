@@ -69,7 +69,7 @@ function component(template) {
 import {TuiTextfield,TuiDialog,TuiDataList${v4 ? '' : ',TuiInput'}} from '@taiga-ui/core';
 import {TuiSelect,TuiComboBox,TuiMultiSelect,TuiTree,TuiDataListWrapper} from '@taiga-ui/kit';
 import {TuiTable} from '@taiga-ui/addon-table';
-@C({imports:[TuiTextfield,TuiDialog,TuiDataList,TuiSelect,TuiComboBox,TuiMultiSelect,TuiTree,TuiDataListWrapper,TuiTable${v4 ? '' : ',TuiInput'}],${template}})
+@C({standalone: true, imports:[TuiTextfield,TuiDialog,TuiDataList,TuiSelect,TuiComboBox,TuiMultiSelect,TuiTree,TuiDataListWrapper,TuiTable${v4 ? '' : ',TuiInput'}],${template}})
 class Page {}`;
 }
 function directory(t, base) {
@@ -294,7 +294,7 @@ test('type-only re-exports cannot supply runtime directives or authorize edits',
         join(dir, 'example.ts'),
         `import {Component} from '@angular/core';
         import {TuiInput} from '@taiga-ui/core';
-        @Component({imports: [TuiInput], template: '<section><input tuiInput/></section>'})
+        @Component({standalone: true, imports: [TuiInput], template: '<section><input tuiInput/></section>'})
         class Page {}`,
     );
     const index = join(pack, 'index.d.ts');
@@ -1067,7 +1067,7 @@ export {TuiInputs as TuiInputAlias};`,
         assert.deepEqual(api.contracts(pkg, name), [], name);
         const source = `import {Component} from '@angular/core';
 import {${name}} from '${pkg}';
-@Component({imports: [${name}], template: '<section><input tuiInput/></section>'})
+@Component({standalone: true, imports: [${name}], template: '<section><input tuiInput/></section>'})
 class Page {}`;
         write(join(dir, 'consumer.ts'), source);
         const report = scan(dir);
@@ -1096,7 +1096,7 @@ export declare class TuiOther {
 export declare const TuiMixed: readonly [typeof TuiOther, readonly [typeof TuiInput]];`;
     const source = (name) => `import {Component} from '@angular/core';
 import {${name}} from '${pkg}';
-@Component({imports: [${name}], template: '<section><input tuiInput/></section>'})
+@Component({standalone: true, imports: [${name}], template: '<section><input tuiInput/></section>'})
 class Page {}`;
     for (const name of ['TuiInput', 'TuiMixed']) {
         write(join(dir, 'consumer.ts'), source(name));
@@ -1118,6 +1118,48 @@ class Page {}`;
     write(join(pack, 'index.d.ts'), declaration(',true', false));
     assert.equal(scan(dir).status, 'incomplete');
     assert.ok(scan(dir).skipped.some(({ reason }) => reason === 'unverified_standalone'));
+});
+
+test('consumer standalone scope requires explicit true or a verified Angular standalone default', (t) => {
+    const dir = directory(t, tmpdir());
+    const pkg = '@taiga-ui/core';
+    const pack = join(dir, 'node_modules', pkg);
+    write(join(pack, 'package.json'), JSON.stringify({ name: pkg, version: '4.69.0', typings: './index.d.ts' }));
+    write(
+        join(pack, 'index.d.ts'),
+        'export declare class TuiInput { static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{}, {}, never, never,true>; }',
+    );
+    const manifest = join(dir, 'node_modules/@angular/core/package.json');
+    const source = (metadata, template) => `import {Component} from '@angular/core';
+import {TuiInput} from '${pkg}';
+const standalone = false;
+@Component({${metadata}imports: [TuiInput], template: '${template}'})
+class Page {}`;
+    for (const [version, metadata, allowed] of [
+        ['22.2.6', '', true],
+        ['19.0.0', '', true],
+        ['18.2.14', '', false],
+        ['17.3.12', '', false],
+        [null, '', false],
+        ['22.2.6', 'standalone: false,', false],
+        ['22.2.6', 'standalone,', false],
+        ['22.2.6', 'standalone: standalone,', false],
+        ['22.2.6', 'standalone: true,', true],
+        ['18.2.14', 'standalone: true,', true],
+        [null, 'standalone: true,', true],
+    ]) {
+        if (version) write(manifest, JSON.stringify({ name: '@angular/core', version }));
+        else rmSync(dirname(manifest), { recursive: true, force: true });
+        write(join(dir, 'consumer.ts'), source(metadata, '<div></div>'));
+        const report = scan(dir);
+        assert.equal(report.status, allowed ? 'clean' : 'incomplete', `${version} ${metadata}`);
+        assert.equal(report.analyzed, allowed ? 1 : 0);
+        if (!allowed) {
+            assert.ok(report.skipped.some(({ reason }) => reason === 'unverified_component_standalone'));
+            write(join(dir, 'consumer.ts'), source(metadata, '<section><input tuiInput/></section>'));
+            assert.deepEqual(scan(dir).findings, []);
+        }
+    }
 });
 
 test('declared npm alias selects the imported major and preserves Angular metadata', (t) => {
@@ -1142,7 +1184,7 @@ export declare class TuiInput<T> {
     }
     const source = `import {Component} from '@angular/core';
 import {TuiInput} from 'previous-core';
-@Component({imports:[TuiInput],template:'<section><input tuiInput/></section>'}) class Page {}`;
+@Component({standalone: true, imports:[TuiInput],template:'<section><input tuiInput/></section>'}) class Page {}`;
     write(join(dir, 'app.ts'), source);
     const { contract } = scan(dir).findings[0];
     assert.equal(contract.version, '4.69.0');
