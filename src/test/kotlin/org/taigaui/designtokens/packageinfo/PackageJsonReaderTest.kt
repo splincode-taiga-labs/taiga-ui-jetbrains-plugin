@@ -73,4 +73,76 @@ class PackageJsonReaderTest {
         Files.writeString(blankName, """{"name":"   ","version":"1.0.0"}""")
         assertNull(reader.readMetadata(blankName))
     }
+
+    @Test
+    fun `uses only top level package identity`() {
+        val file = Files.createTempFile("package-identity", ".json")
+        try {
+            Files.writeString(
+                file,
+                """{"config":{"name":"@taiga-ui/core","version":"5.0.0"},"name":"other","version":"4.0.0"}""",
+            )
+
+            val reader = PackageJsonReader()
+            assertEquals("other", reader.readMetadata(file)?.name)
+            assertEquals("4.0.0", reader.readVersion(file))
+
+            Files.writeString(file, """{"config":{"name":"@taiga-ui/core","version":"5.0.0"}}""")
+            assertNull(reader.readMetadata(file))
+
+            Files.writeString(file, """{"name":"@taiga-ui/core","version":5,"config":{"version":"5.0.0"}}""")
+            assertNull(reader.readMetadata(file))
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
+    fun `rejects invalid JSON rather than accepting matching fragments`() {
+        val file = Files.createTempFile("package-invalid", ".json")
+        try {
+            val reader = PackageJsonReader()
+            for (content in listOf(
+                """{"name":"@taiga-ui/core","version":"5.0.0"""",
+                """{"name":"@taiga-ui/core","version":"5.0.0"} garbage""",
+                """[{"name":"@taiga-ui/core","version":"5.0.0"}]""",
+                """{"name":"@taiga-ui/core","version":"5.0.0",}""",
+            )) {
+                Files.writeString(file, content)
+                assertNull(content, reader.readMetadata(file))
+            }
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
+    fun `checks actual export subpaths and ignores explicit null targets`() {
+        val file = Files.createTempFile("package-exports", ".json")
+        try {
+            val reader = PackageJsonReader()
+            Files.writeString(
+                file,
+                """{"name":"pkg","version":"1","config":{"./styles":"./styles","./*":"./*"},"exports":{".":"./index.js"}}""",
+            )
+            val nestedKeys = requireNotNull(reader.readMetadata(file))
+            assertFalse(nestedKeys.exportsStyles)
+            assertFalse(nestedKeys.exportsPackageRoot)
+
+            Files.writeString(file, """{"name":"pkg","version":"1","exports":{"./styles":null,"./*":null}}""")
+            val denied = requireNotNull(reader.readMetadata(file))
+            assertFalse(denied.exportsStyles)
+            assertFalse(denied.exportsPackageRoot)
+
+            Files.writeString(
+                file,
+                """{"name":"pkg","version":"1","exports":{"./styles/*":{"default":"./styles/*"},"./*":["./*"]}}""",
+            )
+            val advertised = requireNotNull(reader.readMetadata(file))
+            assertTrue(advertised.exportsStyles)
+            assertTrue(advertised.exportsPackageRoot)
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
 }

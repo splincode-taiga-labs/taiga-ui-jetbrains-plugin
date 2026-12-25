@@ -77,6 +77,52 @@ class DesignTokensPackageResolverCoverageTest {
     }
 
     @Test
+    fun `nested configuration cannot establish package identity or style root`() {
+        val workspace = Files.createTempDirectory("taiga-packages")
+        try {
+            val core = workspace.resolve("node_modules/@taiga-ui/core")
+            Files.createDirectories(core.resolve("styles"))
+            val manifest = core.resolve("package.json")
+            val source = workspace.resolve("src/app.ts")
+            val locator = TaigaUiPackageLocator()
+            val resolver = DesignTokensPackageResolver()
+
+            Files.writeString(
+                manifest,
+                """{"config":{"name":"@taiga-ui/core","version":"5.0.0"},"name":"other","version":"4.0.0"}""",
+            )
+            assertTrue(requireNotNull(locator.locate(source)).packages.isEmpty())
+
+            Files.writeString(
+                manifest,
+                """{"name":"@taiga-ui/core","version":"4.0.0","config":{"./styles/*":"./styles/*"}}""",
+            )
+            assertEquals(
+                "4.0.0",
+                requireNotNull(locator.locate(source)).packages.getValue("@taiga-ui/core").contentVersion,
+            )
+            assertNull(resolver.resolve(source))
+
+            Files.writeString(
+                manifest,
+                """{"name":"@taiga-ui/core","version":"4.0.0","exports":{"./styles/*":null}}""",
+            )
+            assertNull(resolver.resolve(source))
+
+            Files.writeString(
+                manifest,
+                """{"name":"@taiga-ui/core","version":"4.0.0","exports":{"./styles/*":"./styles/*"}}""",
+            )
+            assertEquals(
+                listOf(core.toRealPath().resolve("styles")),
+                requireNotNull(resolver.resolve(source)).sourcePackages.single().sourceRoots,
+            )
+        } finally {
+            workspace.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `scope cache key uses discovery directory when present and stable pnp path otherwise`() {
         val directory = Files.createTempDirectory("taiga-scope")
 

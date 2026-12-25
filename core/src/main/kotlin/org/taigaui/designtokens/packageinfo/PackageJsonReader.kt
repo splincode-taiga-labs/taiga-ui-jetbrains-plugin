@@ -1,5 +1,9 @@
 package org.taigaui.designtokens.packageinfo
 
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonObject
+import com.google.gson.JsonParseException
+import com.google.gson.Strictness
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -19,33 +23,37 @@ class PackageJsonReader {
             ?.let(::parseMetadata)
 
     private fun parseMetadata(content: String): PackageJsonMetadata? {
-        val name = content.readProperty(NAME_PROPERTY)
-        val version = content.readProperty(VERSION_PROPERTY)
+        val root =
+            try {
+                GSON.fromJson(content, JsonObject::class.java)
+            } catch (_: JsonParseException) {
+                null
+            } ?: return null
+        val name = root.readProperty("name") ?: return null
+        val version = root.readProperty("version") ?: return null
+        val exports = root.get("exports") as? JsonObject
 
-        return if (name == null || version == null) {
-            null
-        } else {
-            PackageJsonMetadata(
-                name = name,
-                version = version,
-                exportsStyles = STYLES_EXPORT.containsMatchIn(content),
-                exportsPackageRoot = PACKAGE_ROOT_EXPORT.containsMatchIn(content),
-            )
-        }
+        return PackageJsonMetadata(
+            name = name,
+            version = version,
+            exportsStyles = exports?.advertises("./styles") == true || exports?.advertises("./styles/*") == true,
+            exportsPackageRoot = exports?.advertises("./*") == true,
+        )
     }
 
-    private fun String.readProperty(pattern: Regex): String? =
-        pattern
-            .find(this)
-            ?.groupValues
-            ?.get(1)
+    private fun JsonObject.readProperty(key: String): String? =
+        get(key)
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString
             ?.trim()
             ?.takeIf(String::isNotEmpty)
 
+    // This is a declared export shape, not a resolution of conditions or target paths.
+    private fun JsonObject.advertises(key: String): Boolean =
+        get(key)?.let { it.isJsonObject || it.isJsonArray || (it.isJsonPrimitive && it.asJsonPrimitive.isString) } ==
+            true
+
     private companion object {
-        val NAME_PROPERTY = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"")
-        val VERSION_PROPERTY = Regex("\"version\"\\s*:\\s*\"([^\"]+)\"")
-        val STYLES_EXPORT = Regex("\"\\./styles(?:/\\*)?\"\\s*:")
-        val PACKAGE_ROOT_EXPORT = Regex("\"\\./\\*\"\\s*:")
+        val GSON = GsonBuilder().setStrictness(Strictness.STRICT).create()
     }
 }
