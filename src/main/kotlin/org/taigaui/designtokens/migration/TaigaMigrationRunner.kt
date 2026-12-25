@@ -17,6 +17,7 @@ import com.intellij.ide.trustedProjects.TrustedProjects.isProjectTrusted
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogBuilder
@@ -176,12 +177,16 @@ internal class TaigaMigrationRunner(
         node: File,
         prepare: () -> PreparedMigration,
     ) {
-        FileDocumentManager.getInstance().saveAllDocuments()
+        check(isProjectTrusted(project) && !project.isDisposed) { "The WebStorm project is no longer trusted or open." }
+        saveWorkspaceDocuments(plan.workspace.root)
         val console = openConsole()
 
         try {
             withBackgroundProgress(project, TITLE) {
                 withContext(Dispatchers.IO) {
+                    check(
+                        isProjectTrusted(project) && !project.isDisposed,
+                    ) { "The WebStorm project is no longer trusted or open." }
                     check(prepare() == plan) {
                         "The workspace or migration plan changed. Open the migration action again."
                     }
@@ -291,19 +296,31 @@ internal data class PreparedMigration(
     }
 }
 
-internal fun saveWorkspaceDocuments(root: Path) {
+internal fun saveWorkspaceDocuments(
+    root: Path,
+    save: (Document) -> Unit = { FileDocumentManager.getInstance().saveDocument(it) },
+) {
     val manager = FileDocumentManager.getInstance()
+    val workspace = root.normalize()
 
-    for (document in manager.unsavedDocuments) {
-        val file = manager.getFile(document)
+    fun pending() =
+        manager.unsavedDocuments.mapNotNull { document ->
+            val file = manager.getFile(document)
+            val path = file?.takeIf { it.isInLocalFileSystem }?.toNioPath()?.normalize()
+            if (path != null && path.startsWith(workspace)) document to path else null
+        }
 
-        if (file?.isInLocalFileSystem == true && file.toNioPath().normalize().startsWith(root)) {
-            check(file.toNioPath() != root.resolve("migrations.json")) {
-                "Save migrations.json and inspect the plan again before running it."
-            }
-            manager.saveDocument(document)
+    val documents = pending()
+    check(documents.none { (_, path) -> path == workspace.resolve("migrations.json") }) {
+        "Save migrations.json and inspect the plan again before running it."
+    }
+    for ((document, path) in documents) {
+        save(document)
+        check(!manager.isDocumentUnsaved(document)) {
+            "Could not save $path. Resolve the save failure before running the migration."
         }
     }
+    check(pending().isEmpty()) { "Workspace documents remain unsaved. Review them before running the migration." }
 }
 
 internal suspend fun runMigrationCommand(
