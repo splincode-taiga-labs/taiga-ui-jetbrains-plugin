@@ -103,23 +103,86 @@ class TaigaMigrationActionTest : HeavyPlatformTestCase() {
         val root = getOrCreateProjectBaseDir()
         val path = root.toNioPath()
         Files.writeString(path.resolve("migrations.json"), "{}")
+        Files.writeString(path.resolve("source.ts"), "original")
         root.refresh(false, true)
         val manager = FileDocumentManager.getInstance()
         val file = requireNotNull(root.findChild("migrations.json"))
         val document = requireNotNull(manager.getDocument(file))
+        val source = requireNotNull(manager.getDocument(requireNotNull(root.findChild("source.ts"))))
 
-        WriteCommandAction.runWriteCommandAction(project) { document.setText("""{"migrations":[]}""") }
+        WriteCommandAction.runWriteCommandAction(project) {
+            source.setText("changed")
+            document.setText("""{"migrations":[]}""")
+        }
+        var saves = 0
 
         try {
             val failure =
                 org.junit.Assert.assertThrows(IllegalStateException::class.java) {
-                    saveWorkspaceDocuments(path)
+                    saveWorkspaceDocuments(path) {
+                        saves++
+                        manager.saveDocument(it)
+                    }
                 }
             assertTrue(requireNotNull(failure.message).contains("Save migrations.json"))
+            assertEquals(0, saves)
             assertTrue(manager.isDocumentUnsaved(document))
+            assertTrue(manager.isDocumentUnsaved(source))
             assertEquals("{}", Files.readString(path.resolve("migrations.json")))
+            assertEquals("original", Files.readString(path.resolve("source.ts")))
         } finally {
             manager.saveDocument(document)
+            manager.saveDocument(source)
+        }
+    }
+
+    fun testMigrationRejectsVetoedDocumentSave() {
+        val root = getOrCreateProjectBaseDir()
+        val path = root.toNioPath()
+        Files.writeString(path.resolve("source.ts"), "original")
+        root.refresh(false, true)
+        val manager = FileDocumentManager.getInstance()
+        val document = requireNotNull(manager.getDocument(requireNotNull(root.findChild("source.ts"))))
+        WriteCommandAction.runWriteCommandAction(project) { document.setText("changed") }
+
+        try {
+            val failure =
+                org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                    // Simulate saveDocument returning without persisting an editor buffer.
+                    saveWorkspaceDocuments(path) { }
+                }
+            assertTrue(requireNotNull(failure.message).contains("Could not save"))
+            assertTrue(manager.isDocumentUnsaved(document))
+            assertEquals("original", Files.readString(path.resolve("source.ts")))
+        } finally {
+            manager.saveDocument(document)
+        }
+    }
+
+    fun testMigrationRejectsNewUnsavedDocumentDuringSave() {
+        val root = getOrCreateProjectBaseDir()
+        val path = root.toNioPath()
+        Files.writeString(path.resolve("source.ts"), "original")
+        Files.writeString(path.resolve("other.ts"), "original")
+        root.refresh(false, true)
+        val manager = FileDocumentManager.getInstance()
+        val source = requireNotNull(manager.getDocument(requireNotNull(root.findChild("source.ts"))))
+        val other = requireNotNull(manager.getDocument(requireNotNull(root.findChild("other.ts"))))
+        WriteCommandAction.runWriteCommandAction(project) { source.setText("changed") }
+
+        try {
+            val failure =
+                org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                    saveWorkspaceDocuments(path) {
+                        manager.saveDocument(it)
+                        WriteCommandAction.runWriteCommandAction(project) { other.setText("changed during save") }
+                    }
+                }
+            assertTrue(requireNotNull(failure.message).contains("remain unsaved"))
+            assertTrue(manager.isDocumentUnsaved(other))
+            assertEquals("original", Files.readString(path.resolve("other.ts")))
+        } finally {
+            manager.saveDocument(other)
         }
     }
 

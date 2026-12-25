@@ -114,7 +114,7 @@ For Select inspections, Angular resolves the component and directive receivers i
 The Project view migration action resolves the nearest Angular or Nx CLI workspace above the selected folder and
 shows the workspace root before running the official v4 to v5 update. Nx resolves through the installed package's `bin` mapping and runs with the selected Node executable. The project service serializes migrations and
 runs the local CLI in the background. Nx generates and executes its migration plan in separate steps.
-The Run window streams CLI output and the IDE refreshes files after the process finishes or is cancelled.
+The Run window streams CLI output and the IDE refreshes files after the process finishes or is cancelled. Both native and MCP migration paths save only unsaved documents inside the selected workspace after confirmation. An unsaved migrations.json is rejected before saving any workspace documents; a vetoed or incomplete save blocks CLI execution.
 The saved-plan action resolves the same workspace, requires the Taiga UI v5 migration in its existing
 `migrations.json`, and previews every entry. It rechecks the full file after confirmation and runs the plan through
 Nx without regenerating it or relying on the initially installed Taiga UI major.
