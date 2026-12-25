@@ -536,6 +536,88 @@ test('Playwright evidence never reuses a replaced helper or validates a removed 
     assert.equal(reads, 3);
 });
 
+test('Playwright rejects replaced public peer and declaration entries despite cached ESM', async (t) => {
+    const install = () => {
+        const dir = directory(t, tmpdir());
+        write(join(dir, 'angular.json'), '{}');
+        const peer = join(dir, 'node_modules/@playwright/test');
+        cpSync(join(fixture, 'node_modules/@playwright/test'), peer, { recursive: true });
+        const peerEntry = join(peer, JSON.parse(readFileSync(join(peer, 'package.json'))).exports['.'].import);
+        write(peerEntry, 'export function expect() { return true; }');
+        const consumer = (name) => {
+            const app = join(dir, name);
+            const pack = join(app, 'node_modules/@taiga-ui-labs/playwright');
+            write(
+                join(pack, 'package.json'),
+                JSON.stringify({
+                    name: '@taiga-ui-labs/playwright',
+                    version: '1.2.0',
+                    exports: { '.': { types: './index.d.ts', default: './index.mjs' } },
+                }),
+            );
+            write(
+                join(pack, 'index.d.ts'),
+                'export declare function tuiSelect(): void; export declare function tuiComboBox(): void;',
+            );
+            write(
+                join(pack, 'index.mjs'),
+                "import {expect} from '@playwright/test'; export function tuiSelect(host) { if (!expect()) throw Error('replaced peer'); return host; } export function tuiComboBox() {}",
+            );
+            return { app, types: join(pack, 'index.d.ts') };
+        };
+        return { peerEntry, consumer };
+    };
+    for (const kind of ['same-helper', 'other-helper', 'pending-declarations', 'pending-peer']) {
+        await t.test(kind, async () => {
+            const { peerEntry, consumer } = install();
+            const first = consumer('first');
+            let actions = 0;
+            let reads = 0;
+            const selection = {
+                host: { selectOption: async () => ++actions },
+                label: 'Ada',
+                selected: () => {
+                    reads++;
+                    return true;
+                },
+            };
+            assert.equal((await checkSelection(first.app, selection)).status, 'passed');
+            assert.equal((await checkSelection(first.app, selection)).status, 'passed');
+            if (kind.startsWith('pending')) {
+                const started = Promise.withResolvers();
+                const pending = Promise.withResolvers();
+                const operation = checkSelection(first.app, {
+                    ...selection,
+                    host: {
+                        selectOption: () => {
+                            started.resolve();
+                            return pending.promise;
+                        },
+                    },
+                });
+                await Promise.race([started.promise, operation]);
+                if (kind === 'pending-declarations') {
+                    write(
+                        first.types,
+                        'export declare function tuiSelect(): null; export declare function tuiComboBox(): null;',
+                    );
+                } else {
+                    write(peerEntry, 'export function expect() { return false; }');
+                }
+                pending.resolve();
+                assert.deepEqual(await operation, { status: 'skipped', reason: 'helper_changed' });
+            } else {
+                write(peerEntry, 'export function expect() { return false; }');
+                const app = kind === 'same-helper' ? first.app : consumer('second').app;
+                assert.equal(capabilities(app).playwright, '1.2.0');
+                assert.deepEqual(await checkSelection(app, selection), { status: 'skipped', reason: 'helper_changed' });
+                assert.equal(actions, 2);
+            }
+            assert.equal(reads, 2);
+        });
+    }
+});
+
 test('optional helpers follow each consumer, pnpm links, removal and disconnect', async (t) => {
     const dir = directory(t, tmpdir());
     const apps = ['neither', 'playwright', 'webmcp', 'both'].map((n) => join(dir, 'apps', n));
