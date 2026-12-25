@@ -92,7 +92,7 @@ Discovery parses the local function declarations and named exports in both the t
 
 Pass the complete templates JSON to `verifyApplication`. A clean report requires at least one analyzed template and no skipped entries. Truncated or inconsistent coverage metadata is rejected before optional tools run.
 
-Each unavailable or omitted integration is skipped independently. Keep failed, incomplete and skipped outcomes separate. Never infer browser success from static checks. Agent review must stay read-only. After separately authorized edits, run the same commands and the project's compiler and authorized tests again.
+Each unavailable or omitted integration is skipped independently. If the Playwright helper's installed entry, version or peer changes after its module was loaded, the interaction is skipped with `helper_changed` rather than using Node's cached code. Start a fresh test process after replacing the dependency. A change during interaction also discards its evidence. Keep failed, incomplete and skipped outcomes separate. Never infer browser success from static checks. Agent review must stay read-only. After separately authorized edits, run the same commands and the project's compiler and authorized tests again.
 
 ### Installed consumer capability matrix
 

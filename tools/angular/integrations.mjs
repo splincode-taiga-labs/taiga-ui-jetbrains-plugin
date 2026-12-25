@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,8 +46,9 @@ function playwright(app) {
     if (!helper) return;
     try {
         const peer = installed(dirname(helper.file), '@playwright/test', workspace(app));
-        if (peer?.pkg.version.startsWith('1.') && Number(peer.pkg.version.split('.')[1]) >= 51 && entry(peer, 'import'))
-            return helper;
+        const peerFile = entry(peer, 'import');
+        if (peer?.pkg.version.startsWith('1.') && Number(peer.pkg.version.split('.')[1]) >= 51 && peerFile)
+            return { ...helper, peerFile, peerVersion: peer.pkg.version };
     } catch {
         return;
     }
@@ -75,12 +77,35 @@ export function capabilities(app) {
     return integrationReport(app).integrations;
 }
 
+// Node caches imported modules by URL for the lifetime of the process.
+const loadedPlaywright = new Map();
+function playwrightSnapshot(app) {
+    try {
+        const helper = playwright(app);
+        if (!helper) return;
+        const fingerprint = createHash('sha256')
+            .update(JSON.stringify([helper.version, helper.peerFile, helper.peerVersion, read(helper.file)]))
+            .digest('hex');
+        return { ...helper, fingerprint };
+    } catch {
+        return;
+    }
+}
+
 // The caller owns a dedicated test page and explicitly supplies its expected state.
 export async function checkSelection(app, { host, kind = 'select', label, selected, signal }) {
-    const helper = playwright(realpathSync(app));
+    const root = realpathSync(app);
+    const helper = playwrightSnapshot(root);
     if (!helper || !host || !['select', 'comboBox'].includes(kind) || typeof selected !== 'function')
         return { status: 'skipped' };
     signal?.throwIfAborted();
+    const stale = { status: 'skipped', reason: 'helper_changed' };
+    const previous = loadedPlaywright.get(helper.file);
+    if (previous && previous !== helper.fingerprint) return stale;
+    const current = () => {
+        const installed = playwrightSnapshot(root);
+        return installed?.file === helper.file && installed.fingerprint === helper.fingerprint;
+    };
     const stopped = Promise.withResolvers();
     const cancel = () => {
         stopped.reject(signal.reason);
@@ -91,13 +116,17 @@ export async function checkSelection(app, { host, kind = 'select', label, select
     };
     signal?.addEventListener('abort', cancel, { once: true });
     try {
+        loadedPlaywright.set(helper.file, helper.fingerprint);
         const api = await Promise.race([import(pathToFileURL(helper.file)), stopped.promise]);
         signal?.throwIfAborted();
+        if (!current()) return stale;
         const field = kind === 'select' ? api.tuiSelect(host) : api.tuiComboBox(host);
         await Promise.race([field.selectOption(label), stopped.promise]);
         signal?.throwIfAborted();
+        if (!current()) return stale;
         const ok = await Promise.race([selected(), stopped.promise]);
         signal?.throwIfAborted();
+        if (!current()) return stale;
         return { scenario: kind, status: ok === true ? 'passed' : 'failed' };
     } catch {
         signal?.throwIfAborted();

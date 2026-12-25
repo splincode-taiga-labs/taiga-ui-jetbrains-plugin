@@ -393,6 +393,86 @@ test('Playwright cancellation interrupts a pending selection without reading the
     assert.equal(reads, 0);
 });
 
+test('Playwright evidence never reuses a replaced helper or validates a removed installation', async (t) => {
+    const install = () => {
+        const dir = directory(t, tmpdir());
+        const peer = 'node_modules/@playwright/test';
+        cpSync(join(fixture, peer), join(dir, peer), { recursive: true });
+        const pack = join(dir, 'node_modules/@taiga-ui-labs/playwright');
+        write(
+            join(pack, 'package.json'),
+            JSON.stringify({
+                name: '@taiga-ui-labs/playwright',
+                version: '1.2.0',
+                exports: { '.': { types: './index.d.ts', default: './index.mjs' } },
+            }),
+        );
+        write(
+            join(pack, 'index.d.ts'),
+            'export declare function tuiSelect(): void; export declare function tuiComboBox(): void;',
+        );
+        write(
+            join(pack, 'index.mjs'),
+            'export function tuiSelect(host) { return host; } export function tuiComboBox() {}',
+        );
+        return { dir, pack };
+    };
+    const { dir, pack } = install();
+    let actions = 0;
+    let reads = 0;
+    const selection = {
+        host: { selectOption: async () => ++actions },
+        label: 'Ada',
+        selected: () => {
+            reads++;
+            return true;
+        },
+    };
+    for (let i = 0; i < 2; i++) {
+        assert.equal((await checkSelection(dir, selection)).status, 'passed');
+    }
+    assert.equal(actions, 2);
+    assert.equal(reads, 2);
+
+    // Replacing a public entry at the same path/version does not invalidate Node's import cache.
+    write(
+        join(pack, 'index.mjs'),
+        'export function tuiSelect() { throw Error("replacement"); } export function tuiComboBox() {}',
+    );
+    assert.equal(capabilities(dir).playwright, '1.2.0');
+    assert.deepEqual(await checkSelection(dir, selection), { status: 'skipped', reason: 'helper_changed' });
+    assert.equal(actions, 2);
+    assert.equal(reads, 2);
+
+    const peerChanged = install();
+    assert.equal((await checkSelection(peerChanged.dir, selection)).status, 'passed');
+    const peerManifest = join(peerChanged.dir, 'node_modules/@playwright/test/package.json');
+    const peer = JSON.parse(readFileSync(peerManifest));
+    write(peerManifest, JSON.stringify({ ...peer, version: '1.99.0' }));
+    assert.equal(capabilities(peerChanged.dir).playwright, '1.2.0');
+    assert.deepEqual(await checkSelection(peerChanged.dir, selection), { status: 'skipped', reason: 'helper_changed' });
+    assert.equal(actions, 3);
+    assert.equal(reads, 3);
+
+    const other = install();
+    const started = Promise.withResolvers();
+    const pending = Promise.withResolvers();
+    const result = checkSelection(other.dir, {
+        ...selection,
+        host: {
+            selectOption: () => {
+                started.resolve();
+                return pending.promise;
+            },
+        },
+    });
+    await Promise.race([started.promise, result]);
+    rmSync(other.pack, { recursive: true });
+    pending.resolve();
+    assert.deepEqual(await result, { status: 'skipped', reason: 'helper_changed' });
+    assert.equal(reads, 3);
+});
+
 test('optional helpers follow each consumer, pnpm links, removal and disconnect', async (t) => {
     const dir = directory(t, tmpdir());
     const apps = ['neither', 'playwright', 'webmcp', 'both'].map((n) => join(dir, 'apps', n));
