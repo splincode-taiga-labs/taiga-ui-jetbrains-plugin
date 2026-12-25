@@ -9,7 +9,12 @@ import {
 } from '@angular/compiler';
 
 const attributes = (n) => [...n.attributes, ...n.inputs];
-const has = (n, key) => attributes(n).some((a) => a.name === key);
+// Attribute/class/style bindings decorate the DOM; they are not component inputs.
+const hasInput = (n, key) =>
+    n.attributes.some((a) => a.name === key) ||
+    n.inputs.some((a) => a.name === key && [BindingType.Property, BindingType.TwoWay].includes(a.type));
+// Use Angular's selector evidence for directive/component marker presence.
+const hasMarker = (n, key) => createCssSelectorFromNode(n).attrs.some((a, i) => i % 2 === 0 && a === key);
 const plain = (n, key) => n.attributes.some((a) => a.name === key && a.value === '');
 const elements = (n) => n.children.filter((c) => c instanceof TmplAstElement || c instanceof TmplAstTemplate);
 const controls = new Map([
@@ -223,7 +228,7 @@ export function inspect(text, inline, scope, report, skip) {
                     } else if (
                         kind === 'MultiSelect' &&
                         parent.name === 'tui-textfield' &&
-                        !has(parent, 'multi') &&
+                        !hasMarker(parent, 'multi') &&
                         lookup('TuiTextfieldMultiComponent')
                     ) {
                         report(
@@ -260,7 +265,7 @@ export function inspect(text, inline, scope, report, skip) {
                     const row = attr.name === 'tuiTr';
                     const contract = lookup(row ? 'TuiTableTr' : 'TuiTableTd');
                     const table = parents.findLast((p) => p.name === 'table');
-                    if (!contract || !table || !has(table, 'tuiTable') || !lookup('TuiTableDirective')) {
+                    if (!contract || !table || !hasMarker(table, 'tuiTable') || !lookup('TuiTableDirective')) {
                         skip('unknown_table');
                         continue;
                     }
@@ -269,8 +274,8 @@ export function inspect(text, inline, scope, report, skip) {
                             .split(',')
                             .map((s) => s.trim())
                             .includes(node.name + '[' + attr.name + ']') ||
-                        (!row && parent?.name === 'tr' && !has(parent, 'tuiTr')) ||
-                        (row && parent?.name === 'tbody' && !has(parent, 'tuiTbody') && lookup('TuiTableTbody'))
+                        (!row && parent?.name === 'tr' && !hasMarker(parent, 'tuiTr')) ||
+                        (row && parent?.name === 'tbody' && !hasMarker(parent, 'tuiTbody') && lookup('TuiTableTbody'))
                     ) {
                         report(
                             'TaigaTableContext',
@@ -285,7 +290,7 @@ export function inspect(text, inline, scope, report, skip) {
                 const contract = lookup('TuiTreeComponent');
                 if (!contract) skip('unknown_tree');
                 for (const input of contract?.inputs ?? [])
-                    if (input.required && !has(node, input.alias)) {
+                    if (input.required && !hasInput(node, input.alias)) {
                         report(
                             'TaigaTreeRequiredInput',
                             node.startSourceSpan,

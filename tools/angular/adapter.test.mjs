@@ -930,6 +930,66 @@ test('multi edits target the bare chip owner and preserve the diagnostic range',
     assert.ok(unsafe.findings.every((f) => !f.edit));
 });
 
+test('DOM attribute, class and style bindings do not satisfy required Angular inputs or multi markers', (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'page.ts');
+    const template = (html) =>
+        write(
+            page,
+            component('template:' + JSON.stringify(html)).replaceAll('TuiComboBox,', 'TuiInputChip,TuiComboBox,'),
+        );
+    for (const binding of ['[attr.value]="node"', '[class.value]="active"', '[style.value]="node"']) {
+        template(`<tui-tree ${binding}/>`);
+        const report = scan(dir);
+        assert.equal(report.status, 'findings', binding);
+        assert.deepEqual(
+            report.findings.map(({ id }) => id),
+            ['TaigaTreeRequiredInput'],
+        );
+    }
+    for (const binding of ['value="root"', '[value]="node"', '[(value)]="node"']) {
+        template(`<tui-tree ${binding}/>`);
+        assert.equal(scan(dir).status, 'clean', binding);
+    }
+    const chip = '<input tuiInputChip [formControl]="people"/>';
+    for (const binding of ['[attr.multi]="true"', '[class.multi]="true"', '[style.multi]="true"']) {
+        template(`<tui-textfield ${binding}>${chip}</tui-textfield>`);
+        const report = scan(dir);
+        assert.deepEqual(
+            report.findings.map(({ id }) => id),
+            ['TaigaMultiSelectMulti'],
+            binding,
+        );
+        assert.ok(report.findings.every((f) => !f.edit));
+    }
+    for (const binding of ['multi', '[multi]="true"']) {
+        template(`<tui-textfield ${binding}>${chip}</tui-textfield>`);
+        assert.equal(scan(dir).status, 'clean', binding);
+    }
+});
+
+test('table context uses Angular selector markers instead of DOM attribute bindings', (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'page.ts');
+    const template = (html) => write(page, component('template:' + JSON.stringify(html)));
+    const valid = '<table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd>Cell</td></tr></tbody></table>';
+    template(valid);
+    assert.equal(scan(dir).status, 'clean');
+    template(valid.replace('tuiTable', '[attr.tuiTable]="true"'));
+    const table = scan(dir);
+    assert.equal(table.status, 'incomplete');
+    assert.ok(table.skipped.some(({ reason }) => reason === 'unknown_table'));
+    for (const marker of ['tuiTbody', 'tuiTr']) {
+        template(valid.replace(marker, `[attr.${marker}]="true"`));
+        const report = scan(dir);
+        assert.ok(
+            report.findings.some(({ id }) => id === 'TaigaTableContext'),
+            marker,
+        );
+        assert.ok(report.findings.every((f) => !f.edit));
+    }
+});
+
 test('namespace decorators keep exact offsets alongside named imports', (t) => {
     const dir = directory(t, root);
     const named = component('template:\'<tui-tree [value]="node"/>\'');
