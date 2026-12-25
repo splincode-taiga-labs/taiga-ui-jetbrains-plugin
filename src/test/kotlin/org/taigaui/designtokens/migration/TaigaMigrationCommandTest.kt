@@ -7,6 +7,7 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
 
 class TaigaMigrationCommandTest : BasePlatformTestCase() {
     fun testCommandUsesWorkspaceArgumentsAndEnvironment() {
@@ -87,6 +89,49 @@ class TaigaMigrationCommandTest : BasePlatformTestCase() {
                 } finally {
                     process.cancelAndJoin()
                 }
+            }
+        }
+    }
+
+    fun testSuccessfulRootExitStopsPreviouslyObservedChild() {
+        withScript(
+            """
+            const {spawn} = require('node:child_process');
+            const child = spawn(process.execPath, ['-e',
+                'const fs = require("node:fs"); const file = process.argv[1]; ' +
+                'const timer = setInterval(() => fs.appendFileSync(file, "x"), 25); ' +
+                'setTimeout(() => clearInterval(timer), 10000);',
+                'heartbeat'], {stdio: 'ignore'});
+            console.log(child.pid);
+            child.unref();
+            const fs = require('node:fs');
+            const started = setInterval(() => {
+                if (fs.existsSync('heartbeat')) {
+                    clearInterval(started);
+                    setTimeout(() => {}, 500);
+                }
+            }, 25);
+            """.trimIndent(),
+        ) { plan ->
+            val heartbeat = plan.root.resolve("heartbeat")
+            val child = AtomicReference<ProcessHandle>()
+            try {
+                runBlocking(Dispatchers.IO) {
+                    runMigrationCommand(node(), plan, listOf("update"), 10_000) { text, key ->
+                        if (key == ProcessOutputTypes.STDOUT) {
+                            text.trim().toLongOrNull()?.let { ProcessHandle.of(it).ifPresent(child::set) }
+                        }
+                    }
+                    assertTrue(Files.size(heartbeat) > 0)
+                    // Give any final write in flight a chance to finish. A killed
+                    // orphan can remain visible as a zombie until the OS reaps it.
+                    delay(200)
+                    val size = Files.size(heartbeat)
+                    delay(300)
+                    assertEquals("Migration child continued writing after its root exited", size, Files.size(heartbeat))
+                }
+            } finally {
+                child.get()?.takeIf { it.isAlive }?.destroyForcibly()
             }
         }
     }
