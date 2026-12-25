@@ -37,6 +37,9 @@ def paired_median_ratio(matched, metric):
         return None, None
     pairs = [(g["baseline"][metric], g["candidate"][metric]) for g in matched]
 
+    if metric == "tokens" and any(not baseline or not candidate for baseline, candidate in pairs):
+        return None, None
+
     def ratio(sample):
         baseline, candidate = map(median, zip(*sample))
         return candidate / baseline if baseline else None
@@ -78,7 +81,8 @@ def quality(groups, repeats):
             "tokens": sum(r["tokens"] for r in runs),
         }
     base, candidate = result["baseline"], result["candidate"]
-    if repeats < 5 or not base["tokens"] or any(r["status"] in ("blocked", "unverified") for r in rows):
+    missing_usage = any(not g[arm]["tokens"] for g in groups.values() for arm in ("baseline", "candidate"))
+    if repeats < 5 or missing_usage or any(r["status"] in ("blocked", "unverified") for r in rows):
         return dict(result, status="BLOCKED")
     # Do not let a gain on one task offset a correctness loss on another.
     # Repetitions within each task can improve or fail independently.
