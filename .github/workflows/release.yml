@@ -40,7 +40,6 @@ on:
     pull_request:
         paths:
             - .github/workflows/release.yml
-            - .github/workflows/publish.yml
             - scripts/release_state.py
             - scripts/release_acceptance.py
             - scripts/smoke_distribution.sh
@@ -106,24 +105,9 @@ jobs:
                       echo 'Publication disabled: this run will only verify the candidate.'
                   fi
 
-    label:
-        needs: plan
-        if: github.ref == 'refs/heads/main' && needs.plan.outputs.version != '' && needs.plan.outputs.publish == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.repair_existing)
-        permissions:
-            contents: read
-            pull-requests: write
-            issues: write
-        uses: ./.github/workflows/release-label.yml
-        with:
-            base: ${{ needs.plan.outputs.previous_tag }}
-            head: ${{ needs.plan.outputs.sha }}
-
     release:
-        needs: [plan, label]
-        if: |
-            !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.version != '' &&
-            (needs.label.result == 'success' || (needs.label.result == 'skipped' &&
-            (needs.plan.outputs.publish != 'true' || (github.event_name == 'workflow_dispatch' && inputs.repair_existing))))
+        needs: plan
+        if: needs.plan.outputs.version != ''
         name: Verify release candidate
         runs-on: ubuntu-latest
         timeout-minutes: 120
@@ -310,10 +294,9 @@ jobs:
 
     publish:
         needs: [plan, release]
-        # Recovery intentionally skips label. Check both direct dependencies explicitly.
-        if: |
-            !cancelled() && needs.plan.result == 'success' && needs.release.result == 'success' &&
-            github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true' && needs.plan.outputs.version != ''
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true' && needs.plan.outputs.version != ''
+        outputs:
+            outcome: ${{ steps.upload.outcome }}
         name: Publish signed release
         runs-on: ubuntu-latest
         timeout-minutes: 20
@@ -362,7 +345,7 @@ jobs:
                   test -s release-notes.md
 
             - name: Publish signed artifact and finalize GitHub Release
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+              id: upload
               env:
                   GH_TOKEN: ${{ github.token }}
                   PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
@@ -378,3 +361,26 @@ jobs:
                   test -n "$PUBLISH_TOKEN"
                   gh auth setup-git --hostname github.com
                   python3 ../release-tools/scripts/release_state.py publish
+
+    publication:
+        name: Confirm requested publication
+        needs: [plan, release, publish]
+        if: >-
+            !cancelled() && needs.plan.result == 'success' &&
+            needs.plan.outputs.publish == 'true' && needs.plan.outputs.version != ''
+        runs-on: ubuntu-latest
+        timeout-minutes: 2
+        permissions: {}
+        steps:
+            - name: Require successful Marketplace upload and GitHub finalization
+              env:
+                  VERSION: ${{ needs.plan.outputs.version }}
+                  VERIFY: ${{ needs.release.result }}
+                  PUBLISH: ${{ needs.publish.result }}
+                  UPLOAD: ${{ needs.publish.outputs.outcome }}
+              run: |
+                  if [[ "$VERIFY" != success || "$PUBLISH" != success || "$UPLOAD" != success ]]; then
+                      echo "::error::v$VERSION incomplete (verify=$VERIFY, publish=$PUBLISH, upload=${UPLOAD:-missing}). Check Marketplace before retrying."
+                      exit 1
+                  fi
+                  echo "v$VERSION accepted by Marketplace and finalized on GitHub. Approval may be pending." >> "$GITHUB_STEP_SUMMARY"
