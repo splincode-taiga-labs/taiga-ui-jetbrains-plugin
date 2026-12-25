@@ -10,9 +10,8 @@ import {
 
 const attributes = (n) => [...n.attributes, ...n.inputs];
 // Attribute/class/style bindings decorate the DOM; they are not component inputs.
-const hasInput = (n, key) =>
-    n.attributes.some((a) => a.name === key) ||
-    n.inputs.some((a) => a.name === key && [BindingType.Property, BindingType.TwoWay].includes(a.type));
+const propertyInput = (a, key) => a?.name === key && [BindingType.Property, BindingType.TwoWay].includes(a.type);
+const hasInput = (n, key) => n.attributes.some((a) => a.name === key) || n.inputs.some((a) => propertyInput(a, key));
 // Use Angular's selector evidence for directive/component marker presence.
 const hasMarker = (n, key) => createCssSelectorFromNode(n).attrs.some((a, i) => i % 2 === 0 && a === key);
 const plain = (n, key) => n.attributes.some((a) => a.name === key && a.value === '');
@@ -92,6 +91,16 @@ export function inspect(text, inline, scope, report, skip) {
         if (Boolean(legacy) === Boolean(modern) || marker.name !== (legacy ? 'tuiTextfieldDropdown' : 'tuiDropdown'))
             return;
         const wrapper = lookup('TuiDataListWrapperComponent');
+        if (
+            kind === 'Select' &&
+            legacy &&
+            list.name === 'tui-data-list-wrapper' &&
+            wrapper?.inputs.some((i) => i.alias === 'items') &&
+            list.inputs.some((a) => a.name === 'items' && !propertyInput(a, 'items'))
+        ) {
+            skip('dynamic_select_items');
+            return;
+        }
         const boundNew = list.inputs.find((a) => a.name === 'new' && a.type === BindingType.Attribute);
         if (
             kind === 'Select' &&
@@ -104,7 +113,7 @@ export function inspect(text, inline, scope, report, skip) {
                 wrapper?.selector !== 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]' ||
                 !wrapper.inputs.some((i) => i.alias === 'items') ||
                 attributes(list).length !== 2 ||
-                !list.inputs.some((i) => i.name === 'items') ||
+                !list.inputs.some((i) => propertyInput(i, 'items')) ||
                 list.outputs.length ||
                 list.references.length
             ) {
@@ -141,7 +150,7 @@ export function inspect(text, inline, scope, report, skip) {
             wrapper?.selector === 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]' &&
             wrapper.inputs.some((i) => i.alias === 'items') &&
             attributes(list).length === 1 &&
-            list.inputs[0]?.name === 'items' &&
+            propertyInput(list.inputs[0], 'items') &&
             !list.outputs.length &&
             !list.references.length &&
             marker.sourceSpan.toString() === marker.name &&
@@ -164,10 +173,16 @@ export function inspect(text, inline, scope, report, skip) {
                 !elements(b).length,
         );
         const count = legacy ? 2 : 1;
+        if (!option) return;
         if (
-            !option ||
-            !buttons.some((b) => attributes(b).length === count + 1 && b.inputs.some((i) => i.name === 'value'))
+            buttons.some(
+                (b) =>
+                    attributes(b).length === count + 1 &&
+                    b.inputs.some((i) => i.name === 'value' && !propertyInput(i, 'value')),
+            )
         )
+            skip('dynamic_option_value');
+        if (!buttons.some((b) => attributes(b).length === count + 1 && b.inputs.some((i) => propertyInput(i, 'value'))))
             return;
         for (const b of buttons.filter((b) => attributes(b).length === count)) {
             report(
