@@ -116,8 +116,9 @@ shows the workspace root before running the official v4 to v5 update. Nx resolve
 runs the local CLI in the background. Nx generates and executes its migration plan in separate steps.
 The Run window streams CLI output and the IDE refreshes files after the process finishes or is cancelled. Both native and MCP migration paths save only unsaved documents inside the selected workspace after confirmation. An unsaved migrations.json is rejected before saving any workspace documents; a vetoed or incomplete save blocks CLI execution.
 The saved-plan action resolves the same workspace, requires the Taiga UI v5 migration in its existing
-`migrations.json`, and previews every entry. It rechecks the full file after confirmation and runs the plan through
-Nx without regenerating it or relying on the initially installed Taiga UI major.
+`migrations.json`, and previews every entry. It rechecks the full file, workspace manifest, installed Nx and CDK manifests, and resolved CLI entry path after confirmation.
+It runs the plan through Nx without regenerating it or relying on the initially installed Taiga UI major.
+A missing CDK manifest is recorded separately from an installed one; this is a revision check, not a hash of the entire dependency graph.
 
 The optional WebStorm MCP toolset uses the same project directory rules, plan readers, confirmation dialogs, project
 migration lock, and CLI process. Inspection returns commands for a new migration or ordered entries for a saved
