@@ -110,6 +110,33 @@ class TaigaMigrationCommandTest : BasePlatformTestCase() {
         }
     }
 
+    fun testNxGuardDoesNotRejectUnrelatedNodeHelpers() {
+        withScript(
+            """
+            const {spawnSync} = require("node:child_process");
+            const code = 'console.log(process.env.TAIGA_MIGRATION_CHAIN)';
+            const expected = process.env.TAIGA_MIGRATION_CHAIN + '\n';
+            for (const [args, input] of [
+                [['-e', code, 'nonexistent-positional-argument'], undefined],
+                [['--eval=' + code, process.argv[1], ...process.argv.slice(2)], undefined],
+                [['-p', 'process.env.TAIGA_MIGRATION_CHAIN', 'nonexistent-positional-argument'], undefined],
+                [['-', 'nonexistent-positional-argument'], code],
+            ]) {
+                const child = spawnSync(process.execPath, args, {encoding: 'utf8', input});
+                if (child.status !== 0 || child.stdout.replace(/\r\n/g, '\n') !== expected) {
+                    console.error(child.stderr);
+                    process.exit(9);
+                }
+            }
+            """.trimIndent(),
+        ) { original ->
+            val plan = original.copy(cli = TaigaMigrationCli.NX)
+            runBlocking(Dispatchers.IO) {
+                runMigrationCommand(node(), plan, listOf("migrate"), 10_000) { _, _ -> }
+            }
+        }
+    }
+
     fun testRecursiveNxEntryIsStoppedBeforeSecondExecution() {
         withScript(
             """

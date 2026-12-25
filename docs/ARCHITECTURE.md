@@ -134,7 +134,7 @@ The migration inspections link to the official guide and report locations for ma
 
 ### Migration process lifetime
 
-Each command has a ten minute monotonic deadline. Set the IDE system property `taiga.migration.timeoutMillis` to adjust it between 100 and 3600000 milliseconds. Nx inherits a Node preload that rejects repeated arguments for the same real CLI entry in an ancestor chain. Workers are excluded and the Nx daemon is disabled. A completed step followed by failure yields partial status. Timeouts and cancellation may also leave workspace changes. The guard is for accidental recursion and cannot contain arbitrary detached programs.
+Each command has a ten minute monotonic deadline. Set the IDE system property `taiga.migration.timeoutMillis` to adjust it between 100 and 3600000 milliseconds. Nx inherits a Node preload that rejects repeated arguments for the same real CLI entry in an ancestor chain. Workers and Node eval, print, and stdin helpers are excluded; the Nx daemon is disabled. A completed step followed by failure yields partial status. Timeouts and cancellation may also leave workspace changes. The guard is for accidental recursion and cannot contain arbitrary detached programs.
 
 ## WebStorm MCP
 
