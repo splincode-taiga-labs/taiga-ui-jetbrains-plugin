@@ -80,17 +80,27 @@ def quality(groups, repeats):
     base, candidate = result["baseline"], result["candidate"]
     if repeats < 5 or not base["tokens"] or any(r["status"] in ("blocked", "unverified") for r in rows):
         return dict(result, status="BLOCKED")
+    # Do not let a gain on one task offset a correctness loss on another.
+    # Repetitions within each task can improve or fail independently.
+    task_failures = {
+        task: {
+            arm: sum(groups[task, repeat][arm]["status"] == "fail" for repeat in range(repeats))
+            for arm in ("baseline", "candidate")
+        }
+        for task in TASKS
+    }
     checks = {
         "compilation": candidate["rates"]["compiled"] >= .95,
         "fabricatedApis": candidate["totals"]["fabricatedApis"] == 0,
         "failureRate": sum(g["candidate"]["status"] == "fail" for g in groups.values()) <=
                        sum(g["baseline"]["status"] == "fail" for g in groups.values()),
+        "taskFailureRate": all(counts["candidate"] <= counts["baseline"] for counts in task_failures.values()),
         "runtime": all(not g["baseline"]["quality"]["runtime"] or g["candidate"]["quality"]["runtime"]
                        for g in groups.values()),
         "tokens": candidate["tokens"] * 2 <= base["tokens"],
         "accepted": any(g["candidate"]["status"] == "pass" for g in groups.values()),
     }
-    return dict(result, checks=checks, status="PASS" if all(checks.values()) else "FAIL")
+    return dict(result, taskFailures=task_failures, checks=checks, status="PASS" if all(checks.values()) else "FAIL")
 
 
 def summarize(rows, expected_repeats=None):

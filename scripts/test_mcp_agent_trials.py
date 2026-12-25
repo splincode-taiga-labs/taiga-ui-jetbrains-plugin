@@ -59,7 +59,9 @@ class AgentTrialsTest(unittest.TestCase):
             result = summarize(rows, expected_repeats=5)["quality"]
             self.assertEqual(result["status"], "FAIL")
             self.assertFalse(result["checks"]["failureRate"])
-            self.assertTrue(all(value for key, value in result["checks"].items() if key != "failureRate"))
+            self.assertFalse(result["checks"]["taskFailureRate"])
+            self.assertTrue(all(value for key, value in result["checks"].items()
+                                if key not in ("failureRate", "taskFailureRate")))
 
     def test_partial_matrix_and_context_drift_cannot_claim_savings(self):
         rows = [dict(trial, context=trial["task"], firstPass=True, status="pass", **dict.fromkeys(METRICS, 0))
