@@ -51,8 +51,8 @@ function capability(app, name, versions, required, withFingerprint = false) {
         return;
     }
 }
-function playwright(app) {
-    const helper = capability(app, 'playwright', /^1\./, ['tuiSelect', 'tuiComboBox']);
+function playwright(app, withFingerprint = false) {
+    const helper = capability(app, 'playwright', /^1\./, ['tuiSelect', 'tuiComboBox'], withFingerprint);
     if (!helper) return;
     try {
         const peer = installed(dirname(helper.file), '@playwright/test', workspace(app));
@@ -90,14 +90,18 @@ export function capabilities(app) {
 
 // Node caches imported modules by URL for the lifetime of the process.
 const loadedPlaywright = new Map();
+const loadedPlaywrightPeers = new Map();
 function playwrightSnapshot(app) {
     try {
-        const helper = playwright(app);
+        const helper = playwright(app, true);
         if (!helper) return;
-        const fingerprint = createHash('sha256')
-            .update(JSON.stringify([helper.version, helper.peerFile, helper.peerVersion, read(helper.file)]))
+        const peerFingerprint = createHash('sha256')
+            .update(JSON.stringify([helper.peerVersion, helper.peerFile, read(helper.peerFile)]))
             .digest('hex');
-        return { ...helper, fingerprint };
+        const fingerprint = createHash('sha256')
+            .update(JSON.stringify([helper.fingerprint, peerFingerprint]))
+            .digest('hex');
+        return { ...helper, fingerprint, peerFingerprint };
     } catch {
         return;
     }
@@ -112,7 +116,10 @@ export async function checkSelection(app, { host, kind = 'select', label, select
     signal?.throwIfAborted();
     const stale = { status: 'skipped', reason: 'helper_changed' };
     const previous = loadedPlaywright.get(helper.file);
-    if (previous && previous !== helper.fingerprint) return stale;
+    const previousPeer = loadedPlaywrightPeers.get(helper.peerFile);
+    // Different consumer helpers can share the same already-cached peer URL.
+    if ((previous && previous !== helper.fingerprint) || (previousPeer && previousPeer !== helper.peerFingerprint))
+        return stale;
     const current = () => {
         const installed = playwrightSnapshot(root);
         return installed?.file === helper.file && installed.fingerprint === helper.fingerprint;
@@ -128,6 +135,7 @@ export async function checkSelection(app, { host, kind = 'select', label, select
     signal?.addEventListener('abort', cancel, { once: true });
     try {
         loadedPlaywright.set(helper.file, helper.fingerprint);
+        loadedPlaywrightPeers.set(helper.peerFile, helper.peerFingerprint);
         const api = await Promise.race([import(pathToFileURL(helper.file)), stopped.promise]);
         signal?.throwIfAborted();
         if (!current()) return stale;
