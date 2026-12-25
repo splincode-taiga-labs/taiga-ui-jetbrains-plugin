@@ -154,6 +154,8 @@ include the explicit path or raw tool error text; inspect local logs and traces 
 SSE remains the default. The small test client supports the negotiated 2025 request/response protocol,
 JSON and per-request SSE responses, and optional HTTP session IDs. It does not implement unsolicited server
 requests, asynchronous GET streams, resume, or newer stateless protocol revisions.
+Both transports require a matching JSON-RPC 2.0 response with an object result and no error;
+server requests are not mistaken for responses on SSE streams.
 The Python tests exercise a local protocol fixture; verify actual IDE compatibility separately.
 
 ### Router-only exposure

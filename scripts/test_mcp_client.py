@@ -1,8 +1,10 @@
 import importlib.util
 import io
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from mcp_client import DirectProjectSession, McpSession, McpToolError, sse_events
 
@@ -27,6 +29,28 @@ class McpClientTest(unittest.TestCase):
     def test_multiline_sse(self):
         events = sse_events(io.BytesIO(b": heartbeat\nevent: message\ndata: {\ndata: }\n\n"))
         self.assertEqual(list(events), [("message", "{\n}")])
+
+    def test_legacy_sse_validates_matching_response_envelope(self):
+        valid = {"jsonrpc": "2.0", "id": 1, "result": {"css": "20px"}}
+        for change in ({"jsonrpc": "1.0"}, {"id": True},
+                       {"error": {"code": -32603, "message": "private server detail"}},
+                       {"result": None}):
+            with self.subTest(change=change), patch("mcp_client.http.client.HTTPConnection") as connection:
+                response = connection.return_value.getresponse.return_value.__enter__.return_value
+                response.status = 202
+                session = McpSession(iter([("message", json.dumps({**valid, **change}))]),
+                                     urlsplit("http://127.0.0.1/message"))
+                with self.assertRaises(ValueError) as failure:
+                    session.send("tools/call")
+                self.assertNotIn("private server detail", str(failure.exception))
+
+        with patch("mcp_client.http.client.HTTPConnection") as connection:
+            response = connection.return_value.getresponse.return_value.__enter__.return_value
+            response.status = 202
+            events = iter([("message", json.dumps({"jsonrpc": "2.0", "method": "ping", "id": 1})),
+                           ("message", json.dumps(valid))])
+            session = McpSession(events, urlsplit("http://127.0.0.1/message"))
+            self.assertEqual(session.send("tools/call"), valid["result"])
 
     def test_paginated_discovery(self):
         session = McpSession(None, None)
