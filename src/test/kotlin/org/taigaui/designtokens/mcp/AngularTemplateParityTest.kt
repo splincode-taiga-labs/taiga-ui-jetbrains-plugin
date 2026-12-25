@@ -208,17 +208,17 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             kit.resolve("index.d.ts"),
             """
             export declare class TuiComboBox {
-                static ɵdir: x.ɵɵDirectiveDeclaration<TuiComboBox, "input[tuiComboBox]", never, {}>;
+                static ɵdir: x.ɵɵDirectiveDeclaration<TuiComboBox, "input[tuiComboBox]", never, {}, {}, never, never, true>;
             }
             export declare class TuiMultiSelect {
-                static ɵdir: x.ɵɵDirectiveDeclaration<TuiMultiSelect, "select[tuiMultiSelect]", never, {}>;
+                static ɵdir: x.ɵɵDirectiveDeclaration<TuiMultiSelect, "select[tuiMultiSelect]", never, {}, {}, never, never, true>;
             }
             export declare class TuiInputChipDirective {
-                static ɵdir: x.ɵɵDirectiveDeclaration<TuiInputChipDirective, "input[tuiInputChip]", never, {}>;
+                static ɵdir: x.ɵɵDirectiveDeclaration<TuiInputChipDirective, "input[tuiInputChip]", never, {}, {}, never, never, true>;
             }
             export declare class TuiTreeComponent {
                 static ɵcmp: i0.ɵɵComponentDeclaration<TuiTreeComponent, "tui-tree", never,
-                    {"value":{"alias":"value";"required":true}}>;
+                    {"value":{"alias":"value";"required":true}}, {}, never, never, true>;
             }
             """.trimIndent(),
         )
@@ -231,16 +231,16 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             core.resolve("index.d.ts"),
             """
             export declare class TuiTextfieldComponent {
-                static ɵcmp: x.ɵɵComponentDeclaration<TuiTextfieldComponent, "tui-textfield:not([multi])", never, {}>;
+                static ɵcmp: x.ɵɵComponentDeclaration<TuiTextfieldComponent, "tui-textfield:not([multi])", never, {}, {}, never, never, true>;
             }
             export declare class TuiTextfieldMultiComponent {
-                static ɵcmp: x.ɵɵComponentDeclaration<TuiTextfieldMultiComponent, "tui-textfield[multi]", never, {}>;
+                static ɵcmp: x.ɵɵComponentDeclaration<TuiTextfieldMultiComponent, "tui-textfield[multi]", never, {}, {}, never, never, true>;
             }
             export declare const TuiTextfield: readonly [
                 typeof TuiTextfieldComponent, typeof TuiTextfieldMultiComponent
             ];
             export declare class TuiInput {
-                static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput, "input[tuiInput]", never, {}>;
+                static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput, "input[tuiInput]", never, {}, {}, never, never, true>;
             }
             """.trimIndent(),
         )

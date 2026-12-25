@@ -20,10 +20,10 @@ test('installed Node runtime executes the worker or reports unsupported explicit
             exports: { '.': { types: './index.d.ts' } },
         }),
     );
-    writeFileSync(
-        join(pkg, 'index.d.ts'),
-        'export declare class TuiButton { static ɵcmp: x.ɵɵComponentDeclaration<TuiButton, "button[tuiButton]", never, {}>; }',
-    );
+    const declaration = join(pkg, 'index.d.ts');
+    const standalone =
+        'export declare class TuiButton { static ɵcmp: x.ɵɵComponentDeclaration<TuiButton, "button[tuiButton]", never, {}, {}, never, never, true>; }';
+    writeFileSync(declaration, standalone);
     writeFileSync(
         join(root, 'app.ts'),
         "import {Component} from '@angular/core'; import {TuiButton} from '@taiga-ui/core'; @Component({imports: [TuiButton], template: '<button tuiButton>Save</button>'}) class App {}",
@@ -45,6 +45,19 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         assert.equal(report.analyzed, 1);
         assert.deepEqual(report.skipped, []);
         assert.deepEqual(report.findings, []);
+
+        // A false standalone declaration is not a valid Angular import on any supported Node runtime.
+        writeFileSync(declaration, standalone.replace('never, true>', 'never, false>'));
+        const legacy = spawnSync(process.execPath, [worker, root, '20'], { encoding: 'utf8', timeout: 15000 });
+        assert.ifError(legacy.error);
+        assert.equal(legacy.status, 0, legacy.stderr);
+        const unverified = JSON.parse(legacy.stdout);
+        assert.equal(unverified.status, 'incomplete');
+        assert.equal(unverified.partial, true);
+        assert.equal(unverified.analyzed, 0);
+        assert.deepEqual(unverified.findings, []);
+        assert.ok(unverified.skipped.some(({ reason }) => reason === 'unverified_standalone'));
+        writeFileSync(declaration, standalone);
 
         // A temporary invalid package.json must not masquerade as an unavailable Node executable.
         const manifest = join(root, 'package.json');
