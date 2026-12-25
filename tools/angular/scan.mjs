@@ -136,7 +136,7 @@ function components(source, skip, aliases) {
 export function scan(path, limit = 50, signal) {
     signal?.throwIfAborted();
     const root = realpathSync(path);
-    const boundary = workspace(root);
+    let boundary;
     const checked = new Set();
     const aliasCache = new Map();
     const findings = [],
@@ -151,6 +151,14 @@ export function scan(path, limit = 50, signal) {
     function skip(file, reason, detail) {
         partial = true;
         if (skipped.length < limit) skipped.push({ file: local(file), reason, ...detail });
+    }
+    try {
+        boundary = workspace(root);
+    } catch {
+        skip(root, 'unavailable_workspace', {
+            file: '.',
+            message: 'Cannot resolve the workspace. Check the syntax and readability of package.json.',
+        });
     }
     function load(file) {
         if (!within(root, file) || realpathSync(file) !== file) throw Error('external');
@@ -229,7 +237,7 @@ export function scan(path, limit = 50, signal) {
             }
         }
     }
-    discover(root, 0);
+    if (boundary) discover(root, 0);
     for (const descriptor of templates.values()) {
         signal?.throwIfAborted();
         if (!descriptor) continue;
@@ -307,7 +315,7 @@ export function scan(path, limit = 50, signal) {
             reject('unresolved_contract');
         }
     }
-    if (!analyzed) skip(root, 'no_supported_templates');
+    if (boundary && !analyzed) skip(root, 'no_supported_templates');
     if (partial) for (const finding of findings) delete finding.edit;
     const status = partial ? 'incomplete' : findings.length ? 'findings' : 'clean';
     return {
@@ -321,7 +329,7 @@ export function scan(path, limit = 50, signal) {
             scope: 'standalone_template_composition',
             excluded: ['strict_compilation', 'general_binding_types', 'accessibility', 'icons', 'runtime', 'psi'],
         },
-        ...integrationReport(root),
+        ...(boundary ? integrationReport(root) : { integrations: { playwright: null, webmcp: null } }),
     };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

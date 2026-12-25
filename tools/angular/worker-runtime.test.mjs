@@ -45,5 +45,28 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         assert.equal(report.analyzed, 1);
         assert.deepEqual(report.skipped, []);
         assert.deepEqual(report.findings, []);
+
+        // A temporary invalid package.json must not masquerade as an unavailable Node executable.
+        const manifest = join(root, 'package.json');
+        writeFileSync(manifest, '{"workspaces":');
+        const invalid = spawnSync(process.execPath, [worker, root, '20'], { encoding: 'utf8', timeout: 15000 });
+        assert.ifError(invalid.error);
+        assert.equal(invalid.status, 0, invalid.stderr);
+        const incomplete = JSON.parse(invalid.stdout);
+        assert.equal(incomplete.status, 'incomplete');
+        assert.equal(incomplete.partial, true);
+        assert.equal(incomplete.analyzed, 0);
+        assert.deepEqual(incomplete.findings, []);
+        assert.deepEqual(
+            incomplete.skipped.map(({ reason }) => reason),
+            ['unavailable_workspace'],
+        );
+        assert.deepEqual(incomplete.integrations, { playwright: null, webmcp: null });
+
+        writeFileSync(manifest, '{}');
+        const repaired = spawnSync(process.execPath, [worker, root, '20'], { encoding: 'utf8', timeout: 15000 });
+        assert.ifError(repaired.error);
+        assert.equal(repaired.status, 0, repaired.stderr);
+        assert.deepEqual(JSON.parse(repaired.stdout), report);
     }
 });
