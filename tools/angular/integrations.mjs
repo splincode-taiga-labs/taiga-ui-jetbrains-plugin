@@ -6,8 +6,8 @@ import ts from 'typescript';
 import { entry, installed, read, workspace } from './packages.mjs';
 
 // The supported FESM packages expose local functions either directly or via named exports.
-function exportedFunctions(file) {
-    const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest);
+function exportedFunctions(file, text) {
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
     if (source.parseDiagnostics.length) return new Set();
     const functions = new Set();
     const names = new Map();
@@ -27,16 +27,26 @@ function exportedFunctions(file) {
     return new Set([...names.keys()].filter((name) => functions.has(names.get(name))));
 }
 
-function capability(app, name, versions, required) {
+function capability(app, name, versions, required, withFingerprint = false) {
     try {
         const pack = installed(app, '@taiga-ui-labs/' + name);
         const file = entry(pack, 'default');
         if (!file || !versions.test(pack.pkg.version)) return;
-        const types = exportedFunctions(entry(pack, 'types'));
+        const typesFile = entry(pack, 'types');
+        const typesText = read(typesFile);
+        const types = exportedFunctions(typesFile, typesText);
         if (!required.every((symbol) => types.has(symbol))) return;
-        const runtime = exportedFunctions(file);
+        const runtimeText = read(file);
+        const runtime = exportedFunctions(file, runtimeText);
         if (!required.every((symbol) => runtime.has(symbol))) return;
-        return { file, version: pack.pkg.version, exports: types.intersection(runtime) };
+        const result = { file, version: pack.pkg.version, exports: types.intersection(runtime) };
+        if (withFingerprint) {
+            // Hash the exact public entries inspected, not a second potentially different read.
+            result.fingerprint = createHash('sha256')
+                .update(JSON.stringify([pack.pkg.version, file, runtimeText, typesFile, typesText]))
+                .digest('hex');
+        }
+        return result;
     } catch {
         return;
     }
@@ -53,7 +63,8 @@ function playwright(app) {
         return;
     }
 }
-const webmcp = (app) => capability(app, 'webmcp', /^0\.[1-5]\./, ['tuiWebMcpReadTool']);
+const webmcp = (app, withFingerprint = false) =>
+    capability(app, 'webmcp', /^0\.[1-5]\./, ['tuiWebMcpReadTool'], withFingerprint);
 
 const publicHelpers = [
     'tuiWebMcpFilterTool',
@@ -139,7 +150,7 @@ export async function checkSelection(app, { host, kind = 'select', label, select
 // Only an explicitly connected host can supply a read tool. Do not retain it across calls.
 export async function readControl(app, bridge, signal) {
     const root = realpathSync(app);
-    const helper = webmcp(root);
+    const helper = webmcp(root, true);
     if (!helper || bridge?.project !== root || bridge.connected !== true) return { status: 'skipped' };
     signal?.throwIfAborted();
     const { tool, page, name, url } = bridge;
@@ -162,8 +173,8 @@ export async function readControl(app, bridge, signal) {
               page.url() === url
             : tool?.annotations?.readOnlyHint === true);
     const current = () => {
-        const pack = webmcp(root);
-        return connected() && pack?.file === helper.file && pack.version === helper.version;
+        const pack = webmcp(root, true);
+        return connected() && pack?.fingerprint === helper.fingerprint;
     };
     try {
         if (!connected()) return { status: 'skipped' };
