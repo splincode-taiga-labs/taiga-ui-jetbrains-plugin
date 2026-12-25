@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { runtimeGap } from './worker.mjs';
 import assert from 'node:assert/strict';
@@ -11,6 +12,8 @@ import {
     writeFileSync,
     symlinkSync,
     cpSync,
+    chmodSync,
+    readdirSync,
 } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -185,6 +188,45 @@ test('partial scopes never create edits', (t) => {
             reason,
         );
 });
+test('unreadable directories preserve sibling findings and suppress edits until readable', (t) => {
+    const dir = directory(t, root);
+    const locked = join(dir, 'unreadable');
+    const template = (html) => component('template:' + JSON.stringify(html));
+    write(join(dir, 'visible.ts'), template(v4 ? legacy : '<tui-tree/>'));
+    write(join(locked, 'hidden.ts'), template('<tui-textfield><input ' + field + '/></tui-textfield>'));
+    const complete = scan(dir);
+    assert.equal(complete.status, 'findings');
+    assert.equal(complete.analyzed, 2);
+    if (v4) assert.ok(complete.findings.some((f) => f.edit));
+
+    chmodSync(locked, 0o000);
+    try {
+        try {
+            readdirSync(locked);
+            t.skip('Filesystem does not enforce directory read permissions for this user');
+            return;
+        } catch (error) {
+            assert.ok(['EACCES', 'EPERM'].includes(error.code));
+        }
+        const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
+        const result = spawnSync(process.execPath, [worker, dir, '50'], { encoding: 'utf8', timeout: 15000 });
+        assert.ifError(result.error);
+        assert.equal(result.status, 0, result.stderr);
+        const report = JSON.parse(result.stdout);
+        assert.deepEqual(report, scan(dir));
+        assert.equal(report.status, 'incomplete');
+        assert.equal(report.analyzed, 1);
+        assert.deepEqual(report.skipped, [{ file: 'unreadable', reason: 'unavailable_directory' }]);
+        assert.deepEqual(
+            report.findings,
+            complete.findings.map(({ edit, ...finding }) => finding),
+        );
+    } finally {
+        chmodSync(locked, 0o700);
+    }
+    assert.deepEqual(scan(dir), complete);
+});
+
 test('type-only re-exports cannot supply runtime directives or authorize edits', (t) => {
     const dir = directory(t, tmpdir());
     const pack = join(dir, 'node_modules/@taiga-ui/core');
