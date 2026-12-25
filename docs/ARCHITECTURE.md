@@ -260,7 +260,7 @@ The broad token-name catalog must not change value-resolution semantics. A token
 
 ### Installed package graph
 
-The installed-package scanner starts from the nearest `node_modules/@taiga-ui` scope for the source file. It resolves installed Taiga UI packages and follows style imports to preserve package precedence and override behavior. Physical package entries must match their canonical installed specifier, even when their directory is a symlink. npm aliases whose manifest name differs from that specifier cannot replace the canonical package or determine the documentation major.
+The installed-package scanner starts from the nearest `node_modules/@taiga-ui` scope for the source file. It resolves installed Taiga UI packages and follows style imports to preserve package precedence and override behavior. Physical package entries must match their canonical installed specifier, even when their directory is a symlink. npm aliases whose manifest name differs from that specifier cannot replace the canonical package or determine the documentation major. Installed metadata is read from valid JSON and top-level name/version fields; style-root discovery considers supported subpath keys in the actual exports object, not nested configuration or explicit null targets. This detects declared export shapes without resolving conditions or individual targets.
 
 When `@taiga-ui/proprietary` is installed, the value-resolution graph keeps its reachability rules: declarations in unrelated Taiga UI package files do not become active merely because they exist somewhere under `node_modules`.
 
