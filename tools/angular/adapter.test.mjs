@@ -470,6 +470,43 @@ test('valid controls, dynamic ownership and option templates follow installed di
     assert.ok(result.skipped.some((s) => s.reason === 'projection'));
 });
 
+test('Taiga controls nested beneath an unknown projection retain incomplete coverage', (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'projected.ts');
+    const template = (html) => write(page, component('template:' + JSON.stringify(html)));
+    template('<app-slot><div><section>Plain content</section></div></app-slot>');
+    assert.equal(scan(dir).status, 'clean');
+
+    for (const html of [
+        '<app-slot><div><tui-tree/></div></app-slot>',
+        '<app-slot><div>@if (visible) {<section><input tuiComboBox/></section>}</div></app-slot>',
+    ]) {
+        template(html);
+        const result = scan(dir);
+        assert.equal(result.analyzed, 1);
+        assert.equal(result.status, 'incomplete');
+        assert.ok(result.skipped.some((s) => s.reason === 'projection'));
+        assert.deepEqual(result.findings, []);
+    }
+
+    // Unknown projection must not suppress valid evidence outside it, but
+    // incomplete coverage must suppress every proposed edit.
+    const direct = v4 ? legacy : '<tui-tree/>';
+    template(direct);
+    const complete = scan(dir);
+    assert.equal(complete.status, 'findings');
+    if (v4) assert.ok(complete.findings.some((f) => f.edit));
+
+    template('<app-slot><div><tui-tree/></div></app-slot>' + direct);
+    const mixed = scan(dir);
+    assert.equal(mixed.status, 'incomplete');
+    assert.deepEqual(
+        mixed.findings.map((f) => f.id),
+        [v4 ? 'TaigaSelectMissingNew' : 'TaigaTreeRequiredInput'],
+    );
+    assert.ok(mixed.findings.every((f) => f.edit === undefined));
+});
+
 test('native WebMCP only invokes an authorized read on the original page', async () => {
     const url = 'https://taiga-ui.test/';
     const name = 'readSelection';
