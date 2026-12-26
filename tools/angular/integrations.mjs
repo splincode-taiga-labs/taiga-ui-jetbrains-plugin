@@ -187,11 +187,12 @@ export async function readControl(app, bridge, signal) {
     try {
         if (!connected()) return { status: 'skipped' };
         if (native) page.on('framenavigated', onNavigation);
+        const invalidated = Symbol('invalidated');
         const result = await boundedRead(async (deadline) => {
             if (!native) return tool.execute();
             const tools = await native.tools({ timeout: 5000 });
             deadline.throwIfAborted();
-            if (!current()) return null;
+            if (!current()) return invalidated;
             const matches = tools.filter((item) => item.name === name);
             const [descriptor] = matches;
             const schema = descriptor?.inputSchema;
@@ -209,10 +210,20 @@ export async function readControl(app, bridge, signal) {
             return native.callTool(name, {}, { timeout: 5000 });
         }, signal);
         signal?.throwIfAborted();
-        if (result === null || !current()) return { status: 'skipped' };
-        const text = result.content[0]?.text;
-        if (result.isError || typeof text !== 'string' || Buffer.byteLength(text) > 4096) return { status: 'failed' };
-        const state = JSON.parse(text);
+        if (result === invalidated || !current()) return { status: 'skipped' };
+        // The supported read helpers serialize exactly one JSON text snapshot.
+        // Never mistake an opaque or ambiguous content block for state evidence.
+        if (
+            !Array.isArray(result?.content) ||
+            result.content.length !== 1 ||
+            (result.isError !== undefined && result.isError !== false)
+        )
+            return { status: 'failed' };
+        const [block] = result.content;
+        if (block?.type !== 'text' || typeof block.text !== 'string' || Buffer.byteLength(block.text) > 4096)
+            return { status: 'failed' };
+        const state = JSON.parse(block.text);
+        if (!state || typeof state !== 'object' || Array.isArray(state)) return { status: 'failed' };
         const data = Object.fromEntries(
             ['expanded', 'disabled', 'selected'].filter((k) => typeof state[k] === 'boolean').map((k) => [k, state[k]]),
         );

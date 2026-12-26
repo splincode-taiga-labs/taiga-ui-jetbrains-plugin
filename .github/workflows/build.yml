@@ -72,7 +72,7 @@ jobs:
 
             - name: Check Angular adapter and optional consumer integrations
               run: |
-                  node --test tools/angular/adapter.test.mjs
+                  node --test tools/angular/adapter.test.mjs tools/angular/webmcp-result.test.mjs
                   node test-fixtures/angular-ui-validation/generate-load.mjs
                   node tools/angular/benchmark.mjs >> "$GITHUB_STEP_SUMMARY"
 
