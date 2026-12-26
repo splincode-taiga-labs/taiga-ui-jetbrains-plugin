@@ -6,7 +6,10 @@
             text="Taiga UI: Connect WebStorm MCP..."
             description="Connect Codex or Claude Code to the current project"
         >
-            <add-to-group group-id="ToolsMenu" anchor="last" />
+            <add-to-group
+                group-id="ToolsMenu"
+                anchor="last"
+            />
         </action>
     </actions>
     <extensions defaultExtensionNs="com.intellij">

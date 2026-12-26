@@ -19,17 +19,17 @@ Test the exact installed version using explicit confirmation and Escape. Keep th
 Use the application's route and accessible names. This example assumes that `Escape` dismisses the modal and that Cancel is its intended initial focus.
 
 ```ts
-import { expect, test } from '@playwright/test';
+import {expect, test} from '@playwright/test';
 
-test('restores focus to the dialog opener', async ({ page }) => {
+test('restores focus to the dialog opener', async ({page}) => {
     await page.goto('/settings');
 
-    const opener = page.getByRole('button', { name: 'Edit settings' });
-    const dialog = page.getByRole('dialog', { name: 'Settings' });
+    const opener = page.getByRole('button', {name: 'Edit settings'});
+    const dialog = page.getByRole('dialog', {name: 'Settings'});
 
     await opener.press('Enter');
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await expect(dialog.getByRole('button', {name: 'Cancel'})).toBeFocused();
 
     await page.keyboard.press('Escape');
 
@@ -45,15 +45,17 @@ Send `Escape` through `page.keyboard` so it reaches the currently focused elemen
 Use the production component fixture and its normal imports. Match the actual opener against `By.directive(TuiButton)` to verify that Angular attached the directive to that button.
 
 ```ts
-import { By } from '@angular/platform-browser';
-import { TuiButton } from '@taiga-ui/core';
+import {By} from '@angular/platform-browser';
+import {TuiButton} from '@taiga-ui/core';
 
 fixture.detectChanges();
 
 const opener = fixture.debugElement.query(By.css('[data-testid="edit-settings"]'));
 const taigaButtons = fixture.debugElement.queryAll(By.directive(TuiButton));
 
-expect(taigaButtons.map(({ nativeElement }) => nativeElement)).toContain(opener.nativeElement);
+expect(taigaButtons.map(({nativeElement}) => nativeElement)).toContain(
+    opener.nativeElement,
+);
 ```
 
 ## Check a select and an unsaved-changes guard together

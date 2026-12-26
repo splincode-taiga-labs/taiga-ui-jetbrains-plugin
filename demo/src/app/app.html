@@ -1,137 +1,253 @@
-<div class="page" id="top">
-  <a class="skip-link" href="#features">Skip to features</a>
+<div
+  id="top"
+  class="page"
+>
+  <a
+    href="#features"
+    class="skip-link"
+  >
+    Skip to features
+  </a>
 
   <header class="topbar container">
-    <a class="brand" href="#top" aria-label="Taiga xUI Community home">
-      <img src="plugin-icon.svg" width="40" height="40" alt="" />
-      <span><strong>Taiga xUI Community</strong><small>Independent Taiga UI plugin</small></span>
+    <a
+      aria-label="Taiga xUI Community home"
+      href="#top"
+      class="brand"
+    >
+      <img
+        alt=""
+        height="40"
+        src="plugin-icon.svg"
+        width="40"
+      />
+      <span>
+        <strong>Taiga xUI Community</strong>
+        <small>Independent Taiga UI plugin</small>
+      </span>
     </a>
     <nav aria-label="Main navigation">
       <a href="#features">Features</a>
       <a href="#how-it-works">How it works</a>
       <a href="#cli-and-agents">CLI and agents</a>
-      <a class="nav-source" [href]="repositoryUrl" target="_blank" rel="noreferrer"
-        >GitHub <span aria-hidden="true">↗</span></a
+      <a
+        rel="noreferrer"
+        target="_blank"
+        class="nav-source"
+        [href]="repositoryUrl"
       >
+        GitHub
+        <span aria-hidden="true">↗</span>
+      </a>
     </nav>
   </header>
 
   <main>
-    <section class="hero container" aria-labelledby="hero-title">
+    <section
+      aria-labelledby="hero-title"
+      class="hero container"
+    >
       <div class="hero-copy">
         <p class="eyebrow">
-          <span class="status-dot" aria-hidden="true"></span> Independent community tooling for Taiga UI
+          <span
+            aria-hidden="true"
+            class="status-dot"
+          ></span>
+          Independent community tooling for Taiga UI
         </p>
-        <h1 id="hero-title">Your design system.<br /><em>In your editor.</em></h1>
+        <h1 id="hero-title">
+          Your design system.
+          <br />
+          <em>In your editor.</em>
+        </h1>
         <p class="lead">
           Design tokens, icon previews, CSS hints, and helpful completions. Right where you write code.
         </p>
         <div class="hero-actions">
-          <a class="button primary" [href]="marketplaceUrl" target="_blank" rel="noreferrer">
-            Get the plugin <span aria-hidden="true">↗</span>
+          <a
+            rel="noreferrer"
+            target="_blank"
+            class="button primary"
+            [href]="marketplaceUrl"
+          >
+            Get the plugin
+            <span aria-hidden="true">↗</span>
           </a>
-          <a class="text-link" href="#features">See it in action <span aria-hidden="true">↓</span></a>
+          <a
+            href="#features"
+            class="text-link"
+          >
+            See it in action
+            <span aria-hidden="true">↓</span>
+          </a>
         </div>
         <p class="hero-note">Open source · Project-aware · WebStorm 2026.2–2026.3</p>
-        <div class="language-tags" aria-label="Supported languages">
-          <span>CSS</span><span>Less</span><span>SCSS</span><span>Angular</span><span>TypeScript</span>
+        <div
+          aria-label="Supported languages"
+          class="language-tags"
+        >
+          <span>CSS</span>
+          <span>Less</span>
+          <span>SCSS</span>
+          <span>Angular</span>
+          <span>TypeScript</span>
         </div>
       </div>
 
       <figure class="hero-preview">
         <div class="editor-bar">
-          <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span
+            aria-hidden="true"
+            class="window-dots"
+          >
+            <i></i>
+            <i></i>
+            <i></i>
+          </span>
           <span>styles.less</span>
           <span class="editor-label">WebStorm</span>
         </div>
         <button
-          class="screenshot-button hero-image"
-          type="button"
-          (click)="openPreview(features[0]!)"
           aria-label="Enlarge design token preview screenshot"
+          type="button"
+          class="screenshot-button hero-image"
+          (click)="openPreview(features[0]!)"
         >
           <img
+            alt="WebStorm showing resolved Taiga UI token values for every theme and platform"
+            fetchpriority="high"
+            height="760"
             src="screens/design-token-preview.webp"
             width="1200"
-            height="760"
-            fetchpriority="high"
-            alt="WebStorm showing resolved Taiga UI token values for every theme and platform"
           />
-          <span class="zoom-label"><span aria-hidden="true">⤢</span> View screenshot</span>
+          <span class="zoom-label">
+            <span aria-hidden="true">⤢</span>
+            View screenshot
+          </span>
         </button>
-        <figcaption><span class="status-dot" aria-hidden="true"></span> One hover. The whole picture.</figcaption>
+        <figcaption>
+          <span
+            aria-hidden="true"
+            class="status-dot"
+          ></span>
+          One hover. The whole picture.
+        </figcaption>
       </figure>
     </section>
 
-    <div class="capabilities container" aria-label="Plugin capabilities">
+    <div
+      aria-label="Plugin capabilities"
+      class="capabilities container"
+    >
       <div>
-        <span class="capability-index">01</span><strong>Design tokens</strong>
+        <span class="capability-index">01</span>
+        <strong>Design tokens</strong>
         <p>Values, themes & reference chains</p>
       </div>
       <div>
-        <span class="capability-index">02</span><strong>Icon previews</strong>
+        <span class="capability-index">02</span>
+        <strong>Icon previews</strong>
         <p>See what you are selecting</p>
       </div>
       <div>
-        <span class="capability-index">03</span><strong>CSS unit hints</strong>
+        <span class="capability-index">03</span>
+        <strong>CSS unit hints</strong>
         <p>rem → px, right in your code</p>
       </div>
       <div>
-        <span class="capability-index">04</span><strong>Event completions</strong>
+        <span class="capability-index">04</span>
+        <strong>Event completions</strong>
         <p>Helpful modifiers as you type</p>
       </div>
     </div>
 
-    <section class="features container" id="features" aria-labelledby="features-title">
+    <section
+      id="features"
+      aria-labelledby="features-title"
+      class="features container"
+    >
       <div class="section-heading">
         <div>
           <p class="eyebrow">A closer look</p>
-          <h2 id="features-title">Small details.<br />A smoother workflow.</h2>
+          <h2 id="features-title">
+            Small details.
+            <br />
+            A smoother workflow.
+          </h2>
         </div>
         <p class="section-description">
           Real screenshots from WebStorm. Explore the features, then open any image for a closer look.
         </p>
       </div>
 
-      <div class="filters" role="group" aria-label="Filter screenshots by feature">
+      <div
+        aria-label="Filter screenshots by feature"
+        role="group"
+        class="filters"
+      >
         @for (filter of categories; track filter) {
-        <button
-          type="button"
-          [class.active]="category() === filter"
-          [attr.aria-pressed]="category() === filter"
-          (click)="category.set(filter)"
-        >
-          {{ filter }} @if (filter === 'All features') { <span class="filter-count">{{ features.length }}</span> }
-        </button>
+          <button
+            type="button"
+            [attr.aria-pressed]="category() === filter"
+            [class.active]="category() === filter"
+            (click)="category.set(filter)"
+          >
+            {{ filter }}
+            @if (filter === 'All features') {
+              <span class="filter-count">{{ features.length }}</span>
+            }
+          </button>
         }
       </div>
 
-      <div class="feature-grid" aria-live="polite" aria-atomic="false">
+      <div
+        aria-atomic="false"
+        aria-live="polite"
+        class="feature-grid"
+      >
         @for (feature of visibleFeatures(); track feature.image) {
-        <article class="feature-card">
-          <button
-            class="screenshot-button feature-shot"
-            type="button"
-            (click)="openPreview(feature)"
-            [attr.aria-label]="'Enlarge screenshot: ' + feature.label"
-          >
-            <img [src]="feature.image" [alt]="feature.alt" width="1200" height="760" loading="lazy" decoding="async" />
-            <span class="zoom-label"><span aria-hidden="true">⤢</span> View screenshot</span>
-          </button>
-          <div class="feature-copy">
-            <p class="feature-label">{{ feature.label }}</p>
-            <h3>{{ feature.title }}</h3>
-            <p>{{ feature.description }}</p>
-          </div>
-        </article>
+          <article class="feature-card">
+            <button
+              type="button"
+              class="screenshot-button feature-shot"
+              [attr.aria-label]="'Enlarge screenshot: ' + feature.label"
+              (click)="openPreview(feature)"
+            >
+              <img
+                decoding="async"
+                height="760"
+                loading="lazy"
+                width="1200"
+                [alt]="feature.alt"
+                [src]="feature.image"
+              />
+              <span class="zoom-label">
+                <span aria-hidden="true">⤢</span>
+                View screenshot
+              </span>
+            </button>
+            <div class="feature-copy">
+              <p class="feature-label">{{ feature.label }}</p>
+              <h3>{{ feature.title }}</h3>
+              <p>{{ feature.description }}</p>
+            </div>
+          </article>
         }
       </div>
     </section>
 
-    <section class="project-section container" id="how-it-works" aria-labelledby="project-title">
+    <section
+      id="how-it-works"
+      aria-labelledby="project-title"
+      class="project-section container"
+    >
       <div class="project-copy">
         <p class="eyebrow">Your code comes first</p>
-        <h2 id="project-title">Your project is<br />the source of truth.</h2>
+        <h2 id="project-title">
+          Your project is
+          <br />
+          the source of truth.
+        </h2>
         <p>
           The plugin reads your installed packages and project styles. Suggestions match the Taiga UI version you
           actually use.
@@ -142,38 +258,88 @@
           <li>Project context, including monorepos</li>
         </ul>
       </div>
-      <div class="project-files" aria-label="Plugin data sources">
-        <div class="project-files-heading"><span class="folder-symbol" aria-hidden="true">⌁</span> Your project</div>
+      <div
+        aria-label="Plugin data sources"
+        class="project-files"
+      >
+        <div class="project-files-heading">
+          <span
+            aria-hidden="true"
+            class="folder-symbol"
+          >
+            ⌁
+          </span>
+          Your project
+        </div>
         <div class="file-row">
-          <span class="file-symbol" aria-hidden="true">&#123; &#125;</span>
-          <div><code>&#64;taiga-ui/design-tokens</code><small>Resolved values & themes</small></div>
+          <span
+            aria-hidden="true"
+            class="file-symbol"
+          >
+            &#123; &#125;
+          </span>
+          <div>
+            <code>&#64;taiga-ui/design-tokens</code>
+            <small>Resolved values & themes</small>
+          </div>
           <span class="file-tag">Tokens</span>
         </div>
         <div class="file-row">
-          <span class="file-symbol" aria-hidden="true">◇</span>
-          <div><code>&#64;taiga-ui/icons</code><small>Completion & visual previews</small></div>
+          <span
+            aria-hidden="true"
+            class="file-symbol"
+          >
+            ◇
+          </span>
+          <div>
+            <code>&#64;taiga-ui/icons</code>
+            <small>Completion & visual previews</small>
+          </div>
           <span class="file-tag">Icons</span>
         </div>
         <div class="file-row">
-          <span class="file-symbol" aria-hidden="true">#</span>
-          <div><code>Your stylesheets</code><small>Reachable CSS, Less & SCSS overrides</small></div>
+          <span
+            aria-hidden="true"
+            class="file-symbol"
+          >
+            #
+          </span>
+          <div>
+            <code>Your stylesheets</code>
+            <small>Reachable CSS, Less & SCSS overrides</small>
+          </div>
           <span class="file-tag">Local</span>
         </div>
         <div class="project-files-footer">
-          <span class="status-dot" aria-hidden="true"></span> Discovered from your project.
+          <span
+            aria-hidden="true"
+            class="status-dot"
+          ></span>
+          Discovered from your project.
         </div>
       </div>
     </section>
 
-    <section class="project-section container" id="cli-and-agents" aria-labelledby="agents-title">
+    <section
+      id="cli-and-agents"
+      aria-labelledby="agents-title"
+      class="project-section container"
+    >
       <div class="project-copy">
         <h2 id="agents-title">Offline-first developer intelligence for Taiga UI and AI agents.</h2>
         <p>Find version-matched APIs, examples, tokens and icons through the IDE, MCP or a terminal.</p>
-        <a class="text-link" [href]="agentGuideUrl"
-          >Install the CLI and Agent Skills <span aria-hidden="true">↗</span></a
+        <a
+          class="text-link"
+          [href]="agentGuideUrl"
         >
+          Install the CLI and Agent Skills
+          <span aria-hidden="true">↗</span>
+        </a>
       </div>
-      <div class="project-files" aria-label="Standalone Taiga UI CLI examples">
+      <div
+        aria-label="Standalone Taiga UI CLI examples"
+        class="project-files"
+      >
         <div class="project-files-heading">Taiga UI in the terminal</div>
         <pre class="cli-example"><code>taiga --offline search button --version 5
 taiga --project apps/payments doctor
@@ -181,52 +347,96 @@ taiga cache status --json</code></pre>
       </div>
     </section>
 
-    <section class="install-section container" id="install" aria-labelledby="install-title">
+    <section
+      id="install"
+      aria-labelledby="install-title"
+      class="install-section container"
+    >
       <div>
         <p class="eyebrow">A small upgrade to your everyday</p>
         <h2 id="install-title">Meet your new editor companion.</h2>
         <p>
-          Find <strong>Taiga xUI Community</strong> in WebStorm:<br /><span class="settings-path"
-            >Settings → Plugins → Marketplace</span
-          >
+          Find
+          <strong>Taiga xUI Community</strong>
+          in WebStorm:
+          <br />
+          <span class="settings-path">Settings → Plugins → Marketplace</span>
         </p>
-        <a class="text-link" [href]="repositoryUrl" target="_blank" rel="noreferrer"
-          >Explore the source on GitHub <span aria-hidden="true">↗</span></a
+        <a
+          rel="noreferrer"
+          target="_blank"
+          class="text-link"
+          [href]="repositoryUrl"
         >
+          Explore the source on GitHub
+          <span aria-hidden="true">↗</span>
+        </a>
       </div>
       <div class="marketplace-install">
-        <img src="plugin-icon.svg" width="72" height="72" alt="Taiga xUI Community plugin logo" loading="lazy" />
+        <img
+          alt="Taiga xUI Community plugin logo"
+          height="72"
+          loading="lazy"
+          src="plugin-icon.svg"
+          width="72"
+        />
         <strong>Taiga xUI Community</strong>
         <span>Available on JetBrains Marketplace</span>
         <iframe
-          width="245"
           height="48"
+          loading="lazy"
           src="https://plugins.jetbrains.com/embeddable/install/34582"
           title="Install Taiga xUI Community from JetBrains Marketplace"
-          loading="lazy"
+          width="245"
         ></iframe>
-        <a [href]="marketplaceUrl" target="_blank" rel="noreferrer"
-          >Open Marketplace <span aria-hidden="true">↗</span></a
+        <a
+          rel="noreferrer"
+          target="_blank"
+          [href]="marketplaceUrl"
         >
+          Open Marketplace
+          <span aria-hidden="true">↗</span>
+        </a>
       </div>
     </section>
   </main>
 
   <footer class="container">
     <div class="footer-brand">
-      <img src="plugin-icon.svg" width="28" height="28" alt="" /><span
-        >Built by <a href="https://github.com/splincode" target="_blank" rel="noreferrer">splincode</a>.</span
-      >
+      <img
+        alt=""
+        height="28"
+        src="plugin-icon.svg"
+        width="28"
+      />
+      <span>
+        Built by
+        <a
+          href="https://github.com/splincode"
+          rel="noreferrer"
+          target="_blank"
+        >
+          splincode
+        </a>
+        .
+      </span>
     </div>
     <p>Independent community plugin. Not affiliated with Taiga UI, Pineopticone, or T-Bank.</p>
-    <a [href]="repositoryUrl" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    <a
+      rel="noreferrer"
+      target="_blank"
+      [href]="repositoryUrl"
+    >
+      GitHub
+      <span aria-hidden="true">↗</span>
+    </a>
   </footer>
 </div>
 
 <dialog
   #previewDialog
-  class="preview-dialog"
   aria-labelledby="preview-title"
+  class="preview-dialog"
   (click)="closeOnBackdrop($event)"
   (close)="selectedFeature.set(null)"
   (keydown.arrowleft)="movePreview(-1, $event)"
@@ -234,21 +444,53 @@ taiga cache status --json</code></pre>
 >
   <div class="preview-heading">
     <h2 id="preview-title">{{ selectedFeature()?.label ?? 'Screenshot preview' }}</h2>
-    <button class="icon-button" type="button" aria-label="Close screenshot preview" (click)="closePreview()" autofocus>
+    <button
+      aria-label="Close screenshot preview"
+      autofocus
+      type="button"
+      class="icon-button"
+      (click)="closePreview()"
+    >
       ×
     </button>
   </div>
   @if (selectedFeature(); as feature) {
-  <img class="preview-image" [src]="feature.image" [alt]="feature.alt" width="1200" height="760" />
-  <div class="preview-footer">
-    <div class="preview-navigation">
-      <button class="icon-button" type="button" aria-label="Previous screenshot" (click)="movePreview(-1)">←</button>
-      <span aria-live="polite">{{ selectedIndex() + 1 }} / {{ features.length }}</span>
-      <button class="icon-button" type="button" aria-label="Next screenshot" (click)="movePreview(1)">→</button>
+    <img
+      height="760"
+      width="1200"
+      class="preview-image"
+      [alt]="feature.alt"
+      [src]="feature.image"
+    />
+    <div class="preview-footer">
+      <div class="preview-navigation">
+        <button
+          aria-label="Previous screenshot"
+          type="button"
+          class="icon-button"
+          (click)="movePreview(-1)"
+        >
+          ←
+        </button>
+        <span aria-live="polite">{{ selectedIndex() + 1 }} / {{ features.length }}</span>
+        <button
+          aria-label="Next screenshot"
+          type="button"
+          class="icon-button"
+          (click)="movePreview(1)"
+        >
+          →
+        </button>
+      </div>
+      <a
+        rel="noreferrer"
+        target="_blank"
+        [href]="feature.image"
+      >
+        Open original
+        <span class="original-size">· 1200 × 760</span>
+        ↗
+      </a>
     </div>
-    <a [href]="feature.image" target="_blank" rel="noreferrer"
-      >Open original <span class="original-size">· 1200 × 760</span> ↗</a
-    >
-  </div>
   }
 </dialog>

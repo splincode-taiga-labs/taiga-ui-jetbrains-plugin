@@ -1,7 +1,7 @@
 import ts from 'typescript';
-import { dirname, join, relative, resolve } from 'node:path';
-import { existsSync, realpathSync } from 'node:fs';
-import { entry, installed, read, within } from './packages.mjs';
+import {dirname, join, relative, resolve} from 'node:path';
+import {existsSync, realpathSync} from 'node:fs';
+import {entry, installed, read, within} from './packages.mjs';
 
 export class UnverifiedStandaloneError extends Error {}
 
@@ -10,7 +10,7 @@ const field = (type, key) => type?.members?.find((m) => m.name?.text === key)?.t
 function bindings(type) {
     if (type?.kind === ts.SyntaxKind.NeverKeyword) return [];
     if (!type || !ts.isTypeLiteralNode(type)) return null;
-    return type.members.map((m) => ({ name: m.name?.text, alias: m.type?.literal?.text ?? null }));
+    return type.members.map((m) => ({name: m.name?.text, alias: m.type?.literal?.text ?? null}));
 }
 
 function hosts(type) {
@@ -63,7 +63,7 @@ export function resolver(app, root, cache, selected = new Map()) {
     if (cache.size >= 6) throw Error('scope limit');
     const owner = (file) => packs.find((p) => within(p.path, file));
     const roots = packs.map((p) => entry(p, 'types')).filter(Boolean);
-    const options = { noLib: true, types: [], noEmit: true, skipLibCheck: true };
+    const options = {noLib: true, types: [], noEmit: true, skipLibCheck: true};
     const host = ts.createCompilerHost(options);
     let bytes = 0,
         count = 0;
@@ -92,7 +92,7 @@ export function resolver(app, root, cache, selected = new Map()) {
                 const pack = packs.find((p) => name === p.pkg.name || name.startsWith(p.pkg.name + '/'));
                 if (pack) path = entry(pack, 'types', '.' + name.slice(pack.pkg.name.length));
             }
-            return path ? { resolvedFileName: path, extension: ts.Extension.Dts } : undefined;
+            return path ? {resolvedFileName: path, extension: ts.Extension.Dts} : undefined;
         });
     const program = ts.createProgram(roots, options, host);
     const checker = program.getTypeChecker();

@@ -1,17 +1,17 @@
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {copyFileSync, mkdirSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
+import {join} from 'node:path';
 
 const cwd = process.argv[2];
 const target = join(cwd, 'resources');
-mkdirSync(cwd, { recursive: true });
+mkdirSync(cwd, {recursive: true});
 for (const file of ['package.json', 'package-lock.json']) copyFileSync(file, join(cwd, file));
 execFileSync(
     process.platform === 'win32' ? 'cmd.exe' : 'npm',
     [...(process.platform === 'win32' ? ['/d', '/c', 'npm'] : []), 'ci', '--ignore-scripts', '--no-audit', '--no-fund'],
-    { cwd, stdio: 'inherit' },
+    {cwd, stdio: 'inherit'},
 );
-rmSync(target, { recursive: true, force: true });
+rmSync(target, {recursive: true, force: true});
 mkdirSync(target);
 for (const [file, out] of Object.entries({
     'typescript/lib/typescript.js': 'typescript.cjs',

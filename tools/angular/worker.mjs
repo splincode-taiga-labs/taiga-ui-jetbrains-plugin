@@ -1,4 +1,4 @@
-import { pathToFileURL } from 'node:url';
+import {pathToFileURL} from 'node:url';
 
 // Check the runtime before loading compiler modules that may require newer syntax.
 export function runtimeGap(version) {
@@ -24,7 +24,7 @@ export function runtimeGap(version) {
                 message: `Node.js ${version} is unsupported. Select 22.22.3+ (22.x), 24.15+ (24.x) or 26.x in WebStorm Settings | Languages & Frameworks | JavaScript Runtime or on the CLI PATH.`,
             },
         ],
-        integrations: { playwright: null, webmcp: null },
+        integrations: {playwright: null, webmcp: null},
     };
 }
 
@@ -34,7 +34,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
         process.stdout.write(JSON.stringify(gap));
     } else {
         import('./scan.mjs')
-            .then(({ scan }) => {
+            .then(({scan}) => {
                 process.stdout.write(JSON.stringify(scan(process.argv[2], Number(process.argv[3] ?? 50))));
             })
             .catch(() => {

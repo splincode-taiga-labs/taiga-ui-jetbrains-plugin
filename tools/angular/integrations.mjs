@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
-import { realpathSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import {createHash} from 'node:crypto';
+import {realpathSync} from 'node:fs';
+import {dirname} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import ts from 'typescript';
-import { entry, installed, read, workspace } from './packages.mjs';
+import {entry, installed, read, workspace} from './packages.mjs';
 
 // The supported FESM packages expose local functions either directly or via named exports.
 function exportedFunctions(file, text) {
@@ -39,7 +39,7 @@ function capability(app, name, versions, required, withFingerprint = false) {
         const runtimeText = read(file);
         const runtime = exportedFunctions(file, runtimeText);
         if (!required.every((symbol) => runtime.has(symbol))) return;
-        const result = { file, version: pack.pkg.version, exports: types.intersection(runtime) };
+        const result = {file, version: pack.pkg.version, exports: types.intersection(runtime)};
         if (withFingerprint) {
             // Hash the exact public entries inspected, not a second potentially different read.
             result.fingerprint = createHash('sha256')
@@ -58,7 +58,7 @@ function playwright(app, withFingerprint = false) {
         const peer = installed(dirname(helper.file), '@playwright/test', workspace(app));
         const peerFile = entry(peer, 'import');
         if (peer?.pkg.version.startsWith('1.') && Number(peer.pkg.version.split('.')[1]) >= 51 && peerFile)
-            return { ...helper, peerFile, peerVersion: peer.pkg.version };
+            return {...helper, peerFile, peerVersion: peer.pkg.version};
     } catch {
         return;
     }
@@ -79,8 +79,8 @@ const publicHelpers = [
 export function integrationReport(app) {
     const web = webmcp(app);
     return {
-        integrations: { playwright: playwright(app)?.version ?? null, webmcp: web?.version ?? null },
-        ...(web && { webmcpExports: publicHelpers.filter((name) => web.exports.has(name)) }),
+        integrations: {playwright: playwright(app)?.version ?? null, webmcp: web?.version ?? null},
+        ...(web && {webmcpExports: publicHelpers.filter((name) => web.exports.has(name))}),
     };
 }
 
@@ -101,20 +101,20 @@ function playwrightSnapshot(app) {
         const fingerprint = createHash('sha256')
             .update(JSON.stringify([helper.fingerprint, peerFingerprint]))
             .digest('hex');
-        return { ...helper, fingerprint, peerFingerprint };
+        return {...helper, fingerprint, peerFingerprint};
     } catch {
         return;
     }
 }
 
 // The caller owns a dedicated test page and explicitly supplies its expected state.
-export async function checkSelection(app, { host, kind = 'select', label, selected, signal }) {
+export async function checkSelection(app, {host, kind = 'select', label, selected, signal}) {
     const root = realpathSync(app);
     const helper = playwrightSnapshot(root);
     if (!helper || !host || !['select', 'comboBox'].includes(kind) || typeof selected !== 'function')
-        return { status: 'skipped' };
+        return {status: 'skipped'};
     signal?.throwIfAborted();
-    const stale = { status: 'skipped', reason: 'helper_changed' };
+    const stale = {status: 'skipped', reason: 'helper_changed'};
     const previous = loadedPlaywright.get(helper.file);
     const previousPeer = loadedPlaywrightPeers.get(helper.peerFile);
     // Different consumer helpers can share the same already-cached peer URL.
@@ -132,7 +132,7 @@ export async function checkSelection(app, { host, kind = 'select', label, select
             .close()
             .catch(() => {});
     };
-    signal?.addEventListener('abort', cancel, { once: true });
+    signal?.addEventListener('abort', cancel, {once: true});
     try {
         loadedPlaywright.set(helper.file, helper.fingerprint);
         loadedPlaywrightPeers.set(helper.peerFile, helper.peerFingerprint);
@@ -146,10 +146,10 @@ export async function checkSelection(app, { host, kind = 'select', label, select
         const ok = await Promise.race([selected(), stopped.promise]);
         signal?.throwIfAborted();
         if (!current()) return stale;
-        return { scenario: kind, status: ok === true ? 'passed' : 'failed' };
+        return {scenario: kind, status: ok === true ? 'passed' : 'failed'};
     } catch {
         signal?.throwIfAborted();
-        return { scenario: kind, status: 'failed' };
+        return {scenario: kind, status: 'failed'};
     } finally {
         signal?.removeEventListener('abort', cancel);
     }
@@ -159,11 +159,11 @@ export async function checkSelection(app, { host, kind = 'select', label, select
 export async function readControl(app, bridge, signal) {
     const root = realpathSync(app);
     const helper = webmcp(root, true);
-    if (!helper || bridge?.project !== root || bridge.connected !== true) return { status: 'skipped' };
+    if (!helper || bridge?.project !== root || bridge.connected !== true) return {status: 'skipped'};
     signal?.throwIfAborted();
-    const { tool, page, name, url } = bridge;
+    const {tool, page, name, url} = bridge;
     const native = !tool && page?.webmcp;
-    if (native && (typeof name !== 'string' || !name.trim() || typeof url !== 'string')) return { status: 'skipped' };
+    if (native && (typeof name !== 'string' || !name.trim() || typeof url !== 'string')) return {status: 'skipped'};
     let navigated = false;
     const onNavigation = (frame) => {
         if (frame === page.mainFrame()) navigated = true;
@@ -185,12 +185,12 @@ export async function readControl(app, bridge, signal) {
         return connected() && pack?.fingerprint === helper.fingerprint;
     };
     try {
-        if (!connected()) return { status: 'skipped' };
+        if (!connected()) return {status: 'skipped'};
         if (native) page.on('framenavigated', onNavigation);
         const invalidated = Symbol('invalidated');
         const result = await boundedRead(async (deadline) => {
             if (!native) return tool.execute();
-            const tools = await native.tools({ timeout: 5000 });
+            const tools = await native.tools({timeout: 5000});
             deadline.throwIfAborted();
             if (!current()) return invalidated;
             const matches = tools.filter((item) => item.name === name);
@@ -207,10 +207,10 @@ export async function readControl(app, bridge, signal) {
             ) {
                 throw Error('Expected one read-only snapshot tool');
             }
-            return native.callTool(name, {}, { timeout: 5000 });
+            return native.callTool(name, {}, {timeout: 5000});
         }, signal);
         signal?.throwIfAborted();
-        if (result === invalidated || !current()) return { status: 'skipped' };
+        if (result === invalidated || !current()) return {status: 'skipped'};
         // The supported read helpers serialize exactly one JSON text snapshot.
         // Never mistake an opaque or ambiguous content block for state evidence.
         if (
@@ -218,19 +218,19 @@ export async function readControl(app, bridge, signal) {
             result.content.length !== 1 ||
             (result.isError !== undefined && result.isError !== false)
         )
-            return { status: 'failed' };
+            return {status: 'failed'};
         const [block] = result.content;
         if (block?.type !== 'text' || typeof block.text !== 'string' || Buffer.byteLength(block.text) > 4096)
-            return { status: 'failed' };
+            return {status: 'failed'};
         const state = JSON.parse(block.text);
-        if (!state || typeof state !== 'object' || Array.isArray(state)) return { status: 'failed' };
+        if (!state || typeof state !== 'object' || Array.isArray(state)) return {status: 'failed'};
         const data = Object.fromEntries(
             ['expanded', 'disabled', 'selected'].filter((k) => typeof state[k] === 'boolean').map((k) => [k, state[k]]),
         );
-        return Object.keys(data).length ? { status: 'passed', data } : { status: 'failed' };
+        return Object.keys(data).length ? {status: 'passed', data} : {status: 'failed'};
     } catch {
         signal?.throwIfAborted();
-        return { status: 'failed' };
+        return {status: 'failed'};
     } finally {
         if (native) page.off('framenavigated', onNavigation);
     }
@@ -242,7 +242,7 @@ async function boundedRead(execute, signal) {
     const deadline = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     const stop = Promise.withResolvers();
     const cancel = () => stop.reject(deadline.reason);
-    deadline.addEventListener('abort', cancel, { once: true });
+    deadline.addEventListener('abort', cancel, {once: true});
     try {
         return await Promise.race([stop.promise, execute(deadline)]);
     } finally {
@@ -252,7 +252,7 @@ async function boundedRead(execute, signal) {
 }
 
 // Report only outcomes. Compiler execution and the connected test page belong to the caller.
-export async function verifyApplication(app, { report, compiler = 'skipped', selection, bridge, signal }) {
+export async function verifyApplication(app, {report, compiler = 'skipped', selection, bridge, signal}) {
     if (
         report?.schemaVersion !== 1 ||
         typeof report.partial !== 'boolean' ||
@@ -273,7 +273,7 @@ export async function verifyApplication(app, { report, compiler = 'skipped', sel
         partial: report.partial,
         count: report.findings.length,
     };
-    const interaction = selection ? await checkSelection(root, { ...selection, signal }) : { status: 'skipped' };
+    const interaction = selection ? await checkSelection(root, {...selection, signal}) : {status: 'skipped'};
     const state = await readControl(root, bridge, signal);
-    return { templates, compiler, playwright: interaction, webmcp: state };
+    return {templates, compiler, playwright: interaction, webmcp: state};
 }
