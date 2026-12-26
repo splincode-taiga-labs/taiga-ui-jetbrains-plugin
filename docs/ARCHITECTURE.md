@@ -272,6 +272,8 @@ The revision is not a content hash and does not detect same-path replacements pr
 
 When `@taiga-ui/proprietary` is installed, the value-resolution graph keeps its reachability rules: declarations in unrelated Taiga UI package files do not become active merely because they exist somewhere under `node_modules`.
 
+Static installed-package imports use the same lexical scanner as project styles, so commented or quoted-out imports cannot activate unrelated public token declarations. Installed-package discovery follows `@import` only; project discovery also follows Sass module directives.
+
 The broader token-name catalog used by completion and inspection is separate and may scan additional public style roots for known names without changing effective-value semantics.
 
 ### Project stylesheet graph

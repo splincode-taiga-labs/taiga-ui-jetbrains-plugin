@@ -115,13 +115,8 @@ internal class DesignTokenPackageImportGraph {
     private fun Path.imports(): List<String> =
         runCatching { Files.readString(this) }
             .getOrNull()
-            ?.let { content ->
-                IMPORT_PATTERN
-                    .findAll(content)
-                    .map { match -> match.groupValues[1].trim() }
-                    .filter(String::isNotEmpty)
-                    .toList()
-            }.orEmpty()
+            ?.let { content -> StylesheetImportParser.parseInstalledImports(this, content) }
+            .orEmpty()
 
     private fun Path.sourcePackage(sourcePackages: List<DesignTokenSourcePackage>): DesignTokenSourcePackage? =
         sourcePackages.firstOrNull { sourcePackage ->
@@ -147,10 +142,5 @@ internal class DesignTokenPackageImportGraph {
         const val PACKAGE_PATH_SEGMENTS = 3
         const val TAIGA_UI_PACKAGE_PREFIX = "@taiga-ui/"
         val SUPPORTED_EXTENSIONS = listOf("less", "css", "scss")
-        val IMPORT_PATTERN =
-            Regex(
-                pattern = """@import\s*(?:\([^)]*\)\s*)?(?:url\(\s*)?['\"]([^'\"]+)['\"]\s*\)?""",
-                option = RegexOption.IGNORE_CASE,
-            )
     }
 }

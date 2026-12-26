@@ -1,6 +1,7 @@
 package org.taigaui.designtokens.project
 
 import com.intellij.openapi.project.Project
+import org.taigaui.designtokens.index.StylesheetImportParser
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -33,7 +34,7 @@ internal class DesignTokenProjectStylesheetGraph(
     },
     imports: (Path) -> List<String> = { path ->
         readText(path)
-            ?.let { content -> ProjectStylesheetImportParser.parse(path, content) }
+            ?.let { content -> StylesheetImportParser.parse(path, content) }
             .orEmpty()
     },
 ) {

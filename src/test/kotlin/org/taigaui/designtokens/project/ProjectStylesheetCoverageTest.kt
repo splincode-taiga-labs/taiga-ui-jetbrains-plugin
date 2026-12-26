@@ -2,6 +2,7 @@ package org.taigaui.designtokens.project
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.taigaui.designtokens.index.DesignTokenSourceExtractor
+import org.taigaui.designtokens.index.StylesheetImportParser
 import org.taigaui.designtokens.packageinfo.DesignTokenSourcePackage
 import org.taigaui.designtokens.packageinfo.DesignTokensPackage
 import org.taigaui.designtokens.packageinfo.DesignTokensPackageResolver
@@ -116,7 +117,7 @@ class ProjectStylesheetCoverageTest : BasePlatformTestCase() {
                 "./forwarded",
                 "./url-theme.css",
             ),
-            ProjectStylesheetImportParser.parse(
+            StylesheetImportParser.parse(
                 """
                 @import "./base.css", './theme.less';
                 @use "./tokens.scss";
