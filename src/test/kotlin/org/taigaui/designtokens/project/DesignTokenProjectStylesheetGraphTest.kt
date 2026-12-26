@@ -56,6 +56,28 @@ class DesignTokenProjectStylesheetGraphTest : BasePlatformTestCase() {
             )
         }
 
+    fun testCommentedImportsDoNotContributeProjectOverrides() =
+        withWorkspace { workspaceRoot ->
+            val source =
+                createFile(
+                    workspaceRoot.resolve("src/styles.scss"),
+                    """
+                    /* @use './unused'; */
+                    // @forward './unused';
+                    @use './active';
+                    .demo { content: "@import './unused';"; }
+                    """.trimIndent(),
+                )
+            val active = createFile(workspaceRoot.resolve("src/_active.scss"), ":root { --tui-test: green; }")
+
+            createFile(workspaceRoot.resolve("src/_unused.scss"), ":root { --tui-test: red; }")
+
+            val graph = DesignTokenProjectStylesheetGraph(project)
+            val scope = graph.buildScope(graph.createRequest(source, workspaceRoot))
+
+            assertEquals(setOf(source.normalized(), active.normalized()), scope.sourceFiles.toSet())
+        }
+
     fun testSupportsNxProjectStylesPlusLessAndCssImports() =
         withWorkspace { workspaceRoot ->
             val projectRoot = workspaceRoot.resolve("apps/demo")

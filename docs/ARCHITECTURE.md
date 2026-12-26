@@ -270,6 +270,7 @@ The broader token-name catalog used by completion and inspection is separate and
 ### Project stylesheet graph
 
 Project stylesheet discovery starts from the current source file and configured style entrypoints, then follows local CSS/Less/SCSS imports.
+Static import discovery ignores block comments and unrelated quoted strings, and also ignores line comments in Less and SCSS. It is not a preprocessor evaluator.
 Resolved entrypoints and imports must stay within the workspace by both logical and real path, excluding nested
 `node_modules` directories; in-workspace stylesheet aliases remain supported.
 
