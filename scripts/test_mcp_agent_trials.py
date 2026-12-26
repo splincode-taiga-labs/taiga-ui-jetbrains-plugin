@@ -63,6 +63,41 @@ class AgentTrialsTest(unittest.TestCase):
             self.assertTrue(all(value for key, value in result["checks"].items()
                                 if key not in ("failureRate", "taskFailureRate")))
 
+    def test_missing_provider_usage_blocks_token_savings(self):
+        rows = [dict(trial, context=trial["task"], firstPass=True, status="pass",
+                     quality={**dict.fromkeys(COUNTS, 0), **dict.fromkeys(FLAGS, True)},
+                     **dict.fromkeys(METRICS, 1)) for trial in schedule(5, 42)]
+        for row in rows:
+            row.update(input=1 if row["arm"] == "candidate" else 2,
+                       output=1 if row["arm"] == "candidate" else 2, cacheRead=0, cacheWrite=0)
+        control = summarize(rows)
+        self.assertEqual(control["quality"]["status"], "PASS")
+        self.assertEqual(control["tasks"]["select"]["tokensRatio"], .5)
+        for arm in ("baseline", "candidate"):
+            with self.subTest(arm=arm):
+                incomplete = [dict(row, input=0, output=0) if row["arm"] == arm
+                              and row["task"] == "select" and row["repeat"] == 0 else row for row in rows]
+                result = summarize(incomplete)
+                self.assertEqual(result["quality"]["status"], "BLOCKED")
+                self.assertIsNone(result["tasks"]["select"]["tokensRatio"])
+                self.assertIsNone(result["tasks"]["select"]["tokensRatio95CI"])
+                self.assertEqual(result["tasks"]["select"]["callsRatio"], 1)
+                self.assertEqual(result["tasks"]["tree"]["tokensRatio"], .5)
+        no_candidate_usage = [dict(row, input=0, output=0) if row["arm"] == "candidate" else row for row in rows]
+        result = summarize(no_candidate_usage)
+        self.assertEqual(result["quality"]["status"], "BLOCKED")
+        self.assertIsNone(result["tasks"]["select"]["tokensRatio"])
+
+        # Failed attempts count toward the total cost, even though excluded from paired success ratios.
+        failed = [dict(row, status="fail", firstPass=False) if row["task"] == "select"
+                  and row["repeat"] == 0 and row["arm"] in ("baseline", "candidate") else row for row in rows]
+        self.assertEqual(summarize(failed)["quality"]["status"], "PASS")
+        missing_failure = [dict(row, input=0, output=0) if row["status"] == "fail"
+                           and row["arm"] == "candidate" else row for row in failed]
+        result = summarize(missing_failure)
+        self.assertEqual(result["quality"]["status"], "BLOCKED")
+        self.assertEqual(result["tasks"]["select"]["tokensRatio"], .5)
+
     def test_partial_matrix_and_context_drift_cannot_claim_savings(self):
         rows = [dict(trial, context=trial["task"], firstPass=True, status="pass", **dict.fromkeys(METRICS, 0))
                 for trial in schedule(2, 1)]
