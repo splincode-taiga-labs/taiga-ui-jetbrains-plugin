@@ -58,6 +58,19 @@ internal class ProjectStylesheetImportResolver(
 
 internal object ProjectStylesheetImportParser {
     fun parse(
+        sourceFile: Path,
+        content: CharSequence,
+    ): List<String> {
+        val extension =
+            sourceFile.fileName
+                .toString()
+                .substringAfterLast('.')
+                .lowercase()
+
+        return parse(content, lineComments = extension == "scss" || extension == "less")
+    }
+
+    fun parse(
         content: CharSequence,
         lineComments: Boolean = false,
     ): List<String> =

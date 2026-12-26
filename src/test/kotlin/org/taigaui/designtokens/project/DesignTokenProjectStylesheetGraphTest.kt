@@ -78,6 +78,33 @@ class DesignTokenProjectStylesheetGraphTest : BasePlatformTestCase() {
             assertEquals(setOf(source.normalized(), active.normalized()), scope.sourceFiles.toSet())
         }
 
+    fun testDefaultAndCachedGraphUseSameStylesheetDialect() =
+        withWorkspace { workspaceRoot ->
+            val cache =
+                ProjectStylesheetImportCache(
+                    readText = { path -> Files.readString(path) },
+                    modificationStampProvider = ProjectStylesheetModificationStampProvider { 1L },
+                )
+            val defaultGraph = DesignTokenProjectStylesheetGraph(project)
+            val cachedGraph = DesignTokenProjectStylesheetGraph(project, imports = cache::imports)
+
+            for (extension in listOf("scss", "less", "CSS")) {
+                val comment = if (extension == "CSS") "/* @import './unused.css'; */" else "// @import './unused.css';"
+                val source =
+                    createFile(
+                        workspaceRoot.resolve("src/styles.$extension"),
+                        "$comment\n@import './active.css';",
+                    )
+                val active = createFile(workspaceRoot.resolve("src/active.css"), ":root { --tui-test: green; }")
+                createFile(workspaceRoot.resolve("src/unused.css"), ":root { --tui-test: red; }")
+                val request = ProjectStylesheetIndexRequest(workspaceRoot, workspaceRoot, listOf(source))
+                val expected = listOf(active.normalized(), source.normalized())
+
+                assertEquals(expected, defaultGraph.buildScope(request).sourceFiles)
+                assertEquals(expected, cachedGraph.buildScope(request).sourceFiles)
+            }
+        }
+
     fun testSupportsNxProjectStylesPlusLessAndCssImports() =
         withWorkspace { workspaceRoot ->
             val projectRoot = workspaceRoot.resolve("apps/demo")

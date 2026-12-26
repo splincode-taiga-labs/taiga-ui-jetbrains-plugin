@@ -72,15 +72,8 @@ internal class ProjectStylesheetImportCache(
 
     private fun parse(sourceFile: Path): List<String> =
         readText(sourceFile)
-            ?.let { content ->
-                val extension =
-                    sourceFile.fileName
-                        .toString()
-                        .substringAfterLast('.')
-                        .lowercase()
-
-                ProjectStylesheetImportParser.parse(content, lineComments = extension == "scss" || extension == "less")
-            }.orEmpty()
+            ?.let { content -> ProjectStylesheetImportParser.parse(sourceFile, content) }
+            .orEmpty()
 
     private fun cachedImports(
         sourceFile: Path,
