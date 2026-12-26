@@ -35,8 +35,10 @@ class GenerateTaigaSelectIntentionTest : CodeInsightFixtureTestCase<EmptyModuleF
             ModCommandExecutor.executeInteractively(context, intention.text, myFixture.editor) { command }
             val code = awaitDocument { it.isNotEmpty() }
             assertTrue("Expected a component in $app, got $code", code.contains("export class PersonSelectComponent"))
-            assertEquals(app == "four", code.contains("*tuiTextfieldDropdown new"))
-            assertEquals(app == "five", code.contains("*tuiDropdown"))
+            val wrapper = requireNotNull(Regex("""<tui-data-list-wrapper\b[^>]*>""").find(code)).value
+            assertEquals(app == "four", Regex("""\*tuiTextfieldDropdown(?=\s|/?>)""").containsMatchIn(wrapper))
+            assertEquals(app == "four", Regex("""\snew(?=\s|/?>)""").containsMatchIn(wrapper))
+            assertEquals(app == "five", Regex("""\*tuiDropdown(?=\s|/?>)""").containsMatchIn(wrapper))
             myFixture.performEditorAction("\$Undo")
             assertEquals("", awaitDocument { it.isEmpty() })
         }

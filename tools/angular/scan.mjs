@@ -1,12 +1,12 @@
-import { createHash } from 'node:crypto';
-import { realpathSync, readdirSync, existsSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import {createHash} from 'node:crypto';
+import {realpathSync, readdirSync, existsSync} from 'node:fs';
+import {dirname, join, relative, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import ts from 'typescript';
-import { packages, resolver, UnverifiedStandaloneError } from './contracts.mjs';
-import { integrationReport } from './integrations.mjs';
-import { inspect } from './rules.mjs';
-import { within, workspace, read, installed } from './packages.mjs';
+import {packages, resolver, UnverifiedStandaloneError} from './contracts.mjs';
+import {integrationReport} from './integrations.mjs';
+import {inspect} from './rules.mjs';
+import {within, workspace, read, installed} from './packages.mjs';
 
 function owner(dir, root) {
     for (let current = dir; within(root, current); current = dirname(current)) {
@@ -25,7 +25,7 @@ function aliases(dir, boundary) {
         const manifest = join(path, 'package.json');
         if (existsSync(manifest)) {
             const pkg = JSON.parse(read(manifest));
-            for (const [name, value] of Object.entries({ ...pkg.devDependencies, ...pkg.dependencies })) {
+            for (const [name, value] of Object.entries({...pkg.devDependencies, ...pkg.dependencies})) {
                 if (!/^(?:@[a-z0-9_-]+\/)?[a-z0-9_-][a-z0-9_.-]*$/i.test(name) || packages.includes(name)) continue;
                 const canonical = packages.find(
                     (p) => typeof value === 'string' && (value === 'npm:' + p || value.startsWith('npm:' + p + '@')),
@@ -93,7 +93,7 @@ function components(source, skip, aliases) {
     }
     const result = [];
     for (const cls of source.statements.filter(ts.isClassDeclaration)) {
-        for (const { expression: e } of ts.getDecorators(cls) ?? []) {
+        for (const {expression: e} of ts.getDecorators(cls) ?? []) {
             if (!ts.isCallExpression(e)) continue;
             const decorator = e.expression;
             const qualified = ts.isPropertyAccessExpression(decorator) && ts.isIdentifier(decorator.expression);
@@ -157,7 +157,7 @@ export function scan(path, limit = 50, signal) {
         partial = false;
     function skip(file, reason, detail) {
         partial = true;
-        if (skipped.length < limit) skipped.push({ file: local(file), reason, ...detail });
+        if (skipped.length < limit) skipped.push({file: local(file), reason, ...detail});
     }
     try {
         boundary = workspace(root);
@@ -181,7 +181,7 @@ export function scan(path, limit = 50, signal) {
         }
         let entries;
         try {
-            entries = readdirSync(dir, { withFileTypes: true });
+            entries = readdirSync(dir, {withFileTypes: true});
         } catch (error) {
             if (!['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
             skip(dir, 'unavailable_directory');
@@ -239,7 +239,7 @@ export function scan(path, limit = 50, signal) {
                 }
                 if (!aliasCache.has(dir)) aliasCache.set(dir, aliases(dir, boundary));
                 const mapping = aliasCache.get(dir);
-                for (const { deps, inline, value, explicitStandalone } of components(
+                for (const {deps, inline, value, explicitStandalone} of components(
                     src,
                     (reason, detail) => skip(file, reason, detail),
                     mapping,
@@ -281,7 +281,7 @@ export function scan(path, limit = 50, signal) {
     for (const descriptor of templates.values()) {
         signal?.throwIfAborted();
         if (!descriptor) continue;
-        const { dir, deps, target, inline, source, offset, end } = descriptor;
+        const {dir, deps, target, inline, source, offset, end} = descriptor;
         const reject = (reason) => skip(target, reason);
         try {
             const text = source.slice(offset, end);
@@ -306,7 +306,7 @@ export function scan(path, limit = 50, signal) {
             const selected = new Map();
             const canonical = (name) => descriptor.mapping.get(name) ?? name;
             for (const [name] of deps) selected.set(canonical(name), name);
-            const { contracts, hasValue, versions, key } = resolver(dir, boundary, cache, selected);
+            const {contracts, hasValue, versions, key} = resolver(dir, boundary, cache, selected);
             const version = versions['@taiga-ui/core'];
             if (
                 !/^[45]\./.test(version) ||
@@ -353,7 +353,7 @@ export function scan(path, limit = 50, signal) {
                           hash: createHash('sha256').update(source).digest('hex'),
                       }
                     : undefined;
-                findings.push({ file: local(target), start, end, id, message, contract, edit });
+                findings.push({file: local(target), start, end, id, message, contract, edit});
             };
             inspect(text, inline, scope, report, reject);
             analyzed++;
@@ -375,7 +375,7 @@ export function scan(path, limit = 50, signal) {
             scope: 'standalone_template_composition',
             excluded: ['strict_compilation', 'general_binding_types', 'accessibility', 'icons', 'runtime', 'psi'],
         },
-        ...(boundary ? integrationReport(root) : { integrations: { playwright: null, webmcp: null } }),
+        ...(boundary ? integrationReport(root) : {integrations: {playwright: null, webmcp: null}}),
     };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

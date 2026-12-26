@@ -1,5 +1,5 @@
-import { realpathSync } from 'node:fs';
-import { isMainThread } from 'node:worker_threads';
+import {realpathSync} from 'node:fs';
+import {isMainThread} from 'node:worker_threads';
 
 // Only count launches of this CLI, not workers or unrelated Node helpers.
 function isMigrationEntry() {

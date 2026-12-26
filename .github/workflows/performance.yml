@@ -1,147 +1,147 @@
 name: WebStorm performance
 
 on:
-    pull_request:
+  pull_request:
 
 permissions:
-    contents: read
+  contents: read
 
 concurrency:
-    group: validation-performance-${{ github.event.pull_request.number }}
-    cancel-in-progress: true
+  group: validation-performance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
-    compare:
-        runs-on: ubuntu-latest
-        timeout-minutes: 45
-        outputs:
-            verdict: ${{ steps.summary.outputs.verdict }}
-            leaks: ${{ steps.leaks.outcome }}
-            report: ${{ steps.comparison.outputs.report }}
-            artifact: ${{ steps.samples.outputs.artifact-id }}
-        steps:
-            - uses: actions/checkout@v4
-              with:
-                  path: candidate
-                  persist-credentials: false
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      verdict: ${{ steps.summary.outputs.verdict }}
+      leaks: ${{ steps.leaks.outcome }}
+      report: ${{ steps.comparison.outputs.report }}
+      artifact: ${{ steps.samples.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
 
-            - uses: actions/checkout@v4
-              with:
-                  ref: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || 'main' }}
-                  path: baseline
-                  persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref == 'main' && github.event.pull_request.base.sha || 'main' }}
+          path: baseline
+          persist-credentials: false
 
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: 22
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-            - uses: actions/setup-java@v4
-              with:
-                  distribution: temurin
-                  java-version: |
-                      25
-                      21
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
 
-            - uses: gradle/actions/setup-gradle@v6
-              with:
-                  cache-read-only: true
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
 
-            - name: Verify performance retry policy
-              working-directory: candidate
-              run: python3 -m unittest discover -s scripts -p 'test_performance_retry.py'
+      - name: Verify performance retry policy
+        working-directory: candidate
+        run: python3 -m unittest discover -s scripts -p 'test_performance_retry.py'
 
-            - name: Compile Angular and compare WebStorm fixtures
-              id: summary
-              working-directory: candidate
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: |
-                  npm ci --prefix test-fixtures/angular-ui-validation --no-audit --no-fund
-                  bash scripts/compare-validation.sh ../baseline
-                  echo "verdict=$(cat build/comparison/verdict.txt)" >> "$GITHUB_OUTPUT"
+      - name: Compile Angular and compare WebStorm fixtures
+        id: summary
+        working-directory: candidate
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: |
+          npm ci --prefix test-fixtures/angular-ui-validation --no-audit --no-fund
+          bash scripts/compare-validation.sh ../baseline
+          echo "verdict=$(cat build/comparison/verdict.txt)" >> "$GITHUB_OUTPUT"
 
-            - name: Check object retention after cleanup
-              id: leaks
-              continue-on-error: true
-              working-directory: candidate
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: python3 scripts/retry_release_build.py --performance-retention
+      - name: Check object retention after cleanup
+        id: leaks
+        continue-on-error: true
+        working-directory: candidate
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: python3 scripts/retry_release_build.py --performance-retention
 
-            - name: Prepare comparison report
-              id: comparison
-              working-directory: candidate
-              env:
-                  LEAK_RESULT: ${{ steps.leaks.outcome }}
-              run: |
-                  printf '\n**Object retention checks** %s\n' "$LEAK_RESULT" >> build/comparison/summary.md
-                  echo "report=$(base64 -w0 build/comparison/summary.md)" >> "$GITHUB_OUTPUT"
-                  cat build/comparison/summary.md >> "$GITHUB_STEP_SUMMARY"
-                  echo "Main $(cat build/comparison/main/revision.txt), PR merge $(cat build/comparison/candidate/revision.txt)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Prepare comparison report
+        id: comparison
+        working-directory: candidate
+        env:
+          LEAK_RESULT: ${{ steps.leaks.outcome }}
+        run: |
+          printf '\n**Object retention checks** %s\n' "$LEAK_RESULT" >> build/comparison/summary.md
+          echo "report=$(base64 -w0 build/comparison/summary.md)" >> "$GITHUB_OUTPUT"
+          cat build/comparison/summary.md >> "$GITHUB_STEP_SUMMARY"
+          echo "Main $(cat build/comparison/main/revision.txt), PR merge $(cat build/comparison/candidate/revision.txt)" >> "$GITHUB_STEP_SUMMARY"
 
-            - uses: actions/upload-artifact@v4
-              id: samples
-              if: always()
-              with:
-                  name: validation-comparison
-                  path: candidate/build/comparison/
-                  if-no-files-found: warn
-
-    gate:
-        name: Performance gate
-        needs: compare
+      - uses: actions/upload-artifact@v4
+        id: samples
         if: always()
-        runs-on: ubuntu-latest
-        steps:
-            - name: Require completed comparisons without confirmed regressions
-              env:
-                  RESULT: ${{ needs.compare.result }}
-                  VERDICT: ${{ needs.compare.outputs.verdict }}
-              run: test "$RESULT" = success && test "$VERDICT" = pass
-            - name: Require successful object retention checks
-              if: always()
-              env:
-                  LEAK_RESULT: ${{ needs.compare.outputs.leaks }}
-              run: test "$LEAK_RESULT" = success
+        with:
+          name: validation-comparison
+          path: candidate/build/comparison/
+          if-no-files-found: warn
 
-    report:
-        name: Attach performance report
-        needs: compare
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
-        runs-on: ubuntu-latest
-        permissions:
-            pull-requests: write
-        steps:
-            - uses: actions/github-script@v8
-              env:
-                  REPORT: ${{ needs.compare.outputs.report }}
-                  ARTIFACT: ${{ needs.compare.outputs.artifact }}
-              with:
-                  script: |
-                      const { owner, repo } = context.repo;
-                      const { number, head } = context.payload.pull_request;
-                      const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
-                      if (pr.head.sha !== head.sha || pr.state !== 'open') return;
+  gate:
+    name: Performance gate
+    needs: compare
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require completed comparisons without confirmed regressions
+        env:
+          RESULT: ${{ needs.compare.result }}
+          VERDICT: ${{ needs.compare.outputs.verdict }}
+        run: test "$RESULT" = success && test "$VERDICT" = pass
+      - name: Require successful object retention checks
+        if: always()
+        env:
+          LEAK_RESULT: ${{ needs.compare.outputs.leaks }}
+        run: test "$LEAK_RESULT" = success
 
-                      const marker = '<!-- taiga-webstorm-performance -->';
-                      const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
-                      const summary = Buffer.from(process.env.REPORT, 'base64').toString('utf8').trim();
-                      if (!summary || !/^\d+$/.test(process.env.ARTIFACT)) {
-                          throw new Error('Missing performance report or artifact');
-                      }
-                      const body = [
-                          marker,
-                          summary,
-                          '',
-                          `[Run for ${head.sha.slice(0, 7)}](${run}) | [Download samples](${run}/artifacts/${process.env.ARTIFACT})`,
-                      ].join('\n');
-                      const issue = { owner, repo, issue_number: number };
-                      const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
-                      const existing = comments.find(
-                          c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker),
-                      );
-                      if (existing) {
-                          await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
-                      } else {
-                          await github.rest.issues.createComment({ ...issue, body });
-                      }
+  report:
+    name: Attach performance report
+    needs: compare
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          REPORT: ${{ needs.compare.outputs.report }}
+          ARTIFACT: ${{ needs.compare.outputs.artifact }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const { number, head } = context.payload.pull_request;
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            if (pr.head.sha !== head.sha || pr.state !== 'open') return;
+
+            const marker = '<!-- taiga-webstorm-performance -->';
+            const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const summary = Buffer.from(process.env.REPORT, 'base64').toString('utf8').trim();
+            if (!summary || !/^\d+$/.test(process.env.ARTIFACT)) {
+                throw new Error('Missing performance report or artifact');
+            }
+            const body = [
+                marker,
+                summary,
+                '',
+                `[Run for ${head.sha.slice(0, 7)}](${run}) | [Download samples](${run}/artifacts/${process.env.ARTIFACT})`,
+            ].join('\n');
+            const issue = { owner, repo, issue_number: number };
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+            const existing = comments.find(
+                c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker),
+            );
+            if (existing) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+                await github.rest.issues.createComment({ ...issue, body });
+            }

@@ -1,23 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { runtimeGap } from './worker.mjs';
+import {spawnSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {runtimeGap} from './worker.mjs';
 
 test('installed Node runtime executes the worker or reports unsupported explicitly', (t) => {
     const root = mkdtempSync(join(tmpdir(), 'taiga-node-runtime-'));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
+    t.after(() => rmSync(root, {recursive: true, force: true}));
     const pkg = join(root, 'node_modules', '@taiga-ui', 'core');
-    mkdirSync(pkg, { recursive: true });
+    mkdirSync(pkg, {recursive: true});
     writeFileSync(
         join(pkg, 'package.json'),
         JSON.stringify({
             name: '@taiga-ui/core',
             version: '5.37.0',
-            exports: { '.': { types: './index.d.ts' } },
+            exports: {'.': {types: './index.d.ts'}},
         }),
     );
     const declaration = join(pkg, 'index.d.ts');
@@ -29,7 +29,7 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         "import {Component} from '@angular/core'; import {TuiButton} from '@taiga-ui/core'; @Component({standalone: true, imports: [TuiButton], template: '<button tuiButton>Save</button>'}) class App {}",
     );
     const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
-    const result = spawnSync(process.execPath, [worker, root, '20'], { encoding: 'utf8', timeout: 15000 });
+    const result = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
     const report = JSON.parse(result.stdout);
@@ -48,7 +48,7 @@ test('installed Node runtime executes the worker or reports unsupported explicit
 
         // A false standalone declaration is not a valid Angular import on any supported Node runtime.
         writeFileSync(declaration, standalone.replace('never, true>', 'never, false>'));
-        const legacy = spawnSync(process.execPath, [worker, root, '20'], { encoding: 'utf8', timeout: 15000 });
+        const legacy = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
         assert.ifError(legacy.error);
         assert.equal(legacy.status, 0, legacy.stderr);
         const unverified = JSON.parse(legacy.stdout);
@@ -56,13 +56,13 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         assert.equal(unverified.partial, true);
         assert.equal(unverified.analyzed, 0);
         assert.deepEqual(unverified.findings, []);
-        assert.ok(unverified.skipped.some(({ reason }) => reason === 'unverified_standalone'));
+        assert.ok(unverified.skipped.some(({reason}) => reason === 'unverified_standalone'));
         writeFileSync(declaration, standalone);
 
         // A temporary invalid package.json must not masquerade as an unavailable Node executable.
         const manifest = join(root, 'package.json');
         writeFileSync(manifest, '{"workspaces":');
-        const invalid = spawnSync(process.execPath, [worker, root, '20'], { encoding: 'utf8', timeout: 15000 });
+        const invalid = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
         assert.ifError(invalid.error);
         assert.equal(invalid.status, 0, invalid.stderr);
         const incomplete = JSON.parse(invalid.stdout);
@@ -71,13 +71,13 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         assert.equal(incomplete.analyzed, 0);
         assert.deepEqual(incomplete.findings, []);
         assert.deepEqual(
-            incomplete.skipped.map(({ reason }) => reason),
+            incomplete.skipped.map(({reason}) => reason),
             ['unavailable_workspace'],
         );
-        assert.deepEqual(incomplete.integrations, { playwright: null, webmcp: null });
+        assert.deepEqual(incomplete.integrations, {playwright: null, webmcp: null});
 
         writeFileSync(manifest, '{}');
-        const repaired = spawnSync(process.execPath, [worker, root, '20'], { encoding: 'utf8', timeout: 15000 });
+        const repaired = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
         assert.ifError(repaired.error);
         assert.equal(repaired.status, 0, repaired.stderr);
         assert.deepEqual(JSON.parse(repaired.stdout), report);

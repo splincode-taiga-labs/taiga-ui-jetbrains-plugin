@@ -1,65 +1,65 @@
 name: Demo
 
 on:
-    push:
-        branches: [main]
-        paths:
-            - 'demo/**'
-            - '.github/workflows/pages.yml'
-    pull_request:
-        paths:
-            - 'demo/**'
-            - '.github/workflows/pages.yml'
-    workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'demo/**'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    paths:
+      - 'demo/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
 
 permissions:
-    contents: read
+  contents: read
 
 concurrency:
-    group: pages-${{ github.ref }}
-    cancel-in-progress: true
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-    build:
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v4
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: 24
-                  cache: npm
-                  cache-dependency-path: demo/package-lock.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: demo/package-lock.json
 
-            - name: Install dependencies
-              working-directory: demo
-              run: npm ci
+      - name: Install dependencies
+        working-directory: demo
+        run: npm ci
 
-            - name: Build Angular demo
-              working-directory: demo
-              run: npm run build -- --base-href /taiga-ui-jetbrains-plugin/
+      - name: Build Angular demo
+        working-directory: demo
+        run: npm run build -- --base-href /taiga-ui-jetbrains-plugin/
 
-            - name: Configure GitHub Pages
-              if: github.event_name != 'pull_request'
-              uses: actions/configure-pages@v5
-
-            - name: Upload GitHub Pages artifact
-              if: github.event_name != 'pull_request'
-              uses: actions/upload-pages-artifact@v3
-              with:
-                  path: demo/dist/demo/browser
-
-    deploy:
+      - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
-        permissions:
-            pages: write
-            id-token: write
-        environment:
-            name: github-pages
-            url: ${{ steps.deployment.outputs.page_url }}
-        runs-on: ubuntu-latest
-        needs: build
-        steps:
-            - name: Deploy to GitHub Pages
-              id: deployment
-              uses: actions/deploy-pages@v4
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo/dist/demo/browser
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

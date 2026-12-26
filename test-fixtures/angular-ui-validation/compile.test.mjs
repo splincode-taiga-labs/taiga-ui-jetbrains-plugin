@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NgtscProgram } from '@angular/compiler-cli';
 import ts from 'typescript';
-import { controls, recipes, selectSource, validateRecipe } from './recipes.mjs';
+import { controls, generatedSelectSource, recipes, selectSource, validateRecipe } from './recipes.mjs';
 import { optionTemplate, selectTemplate, v5 } from './select-template.mjs';
 
 const fixture = dirname(fileURLToPath(import.meta.url));
@@ -74,6 +74,14 @@ function button(imports, template) {
         export class App {}
     `;
 }
+
+test('generated Select uses the installed dropdown selector regardless of template line breaks', () => {
+    const wrapper = generatedSelectSource.match(/<tui-data-list-wrapper\b[^>]*>/)?.[0];
+    assert.ok(wrapper);
+    assert.equal(/\*tuiTextfieldDropdown(?=\s|\/?>)/.test(wrapper), !v5);
+    assert.equal(/\snew(?=\s|\/?>)/.test(wrapper), !v5);
+    assert.equal(/\*tuiDropdown(?=\s|\/?>)/.test(wrapper), v5);
+});
 
 test('v4 loading uses the kit component and the public loading input', (t) => {
     const template = '<button tuiButton [loading]="true">Save</button>';
@@ -282,7 +290,15 @@ test('two consumers of the same option template resolve their own installed inpu
 
 test('generated Select compiles against the installed exports', (t) => {
     const generated = recipes.get('select').source;
-    assert.deepEqual(compile(t, generated).errors, []);
+    const result = compile(t, generated);
+    assert.deepEqual(result.errors, []);
+    const app = result.source.statements.find(ts.isClassDeclaration);
+    const directives = result.compiler.getTemplateTypeChecker().getUsedDirectives(app);
+    const selectors = new Map(directives.map(({ ref, selector }) => [ref.node.name.text, selector]));
+    assert.equal(
+        selectors.get(v5 ? 'TuiDropdownContent' : 'TuiTextfieldDropdownDirective'),
+        v5 ? 'ng-template[tuiDropdown]' : 'ng-template[tuiTextfieldDropdown]',
+    );
 });
 
 test('installed control families compile with valid inputs and reject missing bindings', (t) => {

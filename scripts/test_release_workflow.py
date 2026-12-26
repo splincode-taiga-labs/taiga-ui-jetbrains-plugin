@@ -11,8 +11,21 @@ WORKFLOW = (Path(__file__).resolve().parents[1] / '.github/workflows/release.yml
 
 
 CLOCK_WORKFLOW = (Path(__file__).resolve().parents[1] / '.github/workflows/release-clock.yml').read_text()
-PLAN_SCRIPT = dedent(WORKFLOW.split('id: candidate', 1)[1].split('run: |\n', 1)[1].split('\n    release:', 1)[0])
-CLOCK_SCRIPT = dedent(CLOCK_WORKFLOW.split('run: |\n', 1)[1])
+def yaml_block(source, marker):
+    lines = source.splitlines()
+    for start, line in enumerate(lines):
+        if line.strip() != marker:
+            continue
+        indent = len(line) - len(line.lstrip())
+        end = next((index for index in range(start + 1, len(lines))
+                    if lines[index].strip() and len(lines[index]) - len(lines[index].lstrip()) <= indent),
+                   len(lines))
+        return dedent('\n'.join(lines[start + 1:end])) + '\n'
+    raise AssertionError(f'Workflow marker not found: {marker}')
+
+
+PLAN_SCRIPT = yaml_block(yaml_block(WORKFLOW, 'plan:'), 'run: |')
+CLOCK_SCRIPT = yaml_block(CLOCK_WORKFLOW, 'run: |')
 
 # Run the actual workflow commands with real GNU date timezone conversion but no network or publication.
 COMMANDS = """
@@ -114,18 +127,30 @@ class ReleaseWindowTest(unittest.TestCase):
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
+    def test_extracts_run_block_independent_of_yaml_indentation(self):
+        for width in (2, 4):
+            with self.subTest(width=width):
+                indent = ' ' * width
+                workflow = '\n'.join((
+                    'jobs:', indent + 'plan:', indent * 2 + 'run: |',
+                    indent * 3 + 'if true; then', indent * 3 + '    echo plan',
+                    indent * 3 + 'fi', indent + 'publish:', indent * 2 + 'run: echo publish',
+                ))
+                self.assertEqual(yaml_block(yaml_block(workflow, 'plan:'), 'run: |'),
+                                 'if true; then\n    echo plan\nfi\n')
+
     def test_recovery_has_no_optional_label_dependency(self):
         self.assertNotIn('release-label.yml', WORKFLOW)
-        self.assertIn('    release:\n        needs: plan\n', WORKFLOW)
-        self.assertIn('    publish:\n        needs: [plan, release]\n', WORKFLOW)
+        self.assertIn('needs: plan', yaml_block(WORKFLOW, 'release:').splitlines())
+        self.assertIn('needs: [plan, release]', yaml_block(WORKFLOW, 'publish:').splitlines())
         self.assertIn('outcome: ${{ steps.upload.outcome }}', WORKFLOW)
 
     def test_publication_requires_all_results(self):
-        guard = WORKFLOW.split('\n    publication:\n', 1)[1]
+        guard = yaml_block(WORKFLOW, 'publication:')
         self.assertIn('!cancelled()', guard)
         self.assertIn("needs.plan.outputs.publish == 'true'", guard)
         self.assertIn("needs.plan.outputs.version != ''", guard)
-        script = dedent(guard.split('run: |\n', 1)[1])
+        script = yaml_block(guard, 'run: |')
         with tempfile.TemporaryDirectory() as directory:
             summary = Path(directory) / 'summary'
             env = dict(os.environ, VERSION='0.19.0', GITHUB_STEP_SUMMARY=str(summary),
