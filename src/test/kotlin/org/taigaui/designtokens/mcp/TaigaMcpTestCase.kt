@@ -11,6 +11,7 @@ import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.fileEditor.impl.text.TextEditorProvider
+import com.intellij.openapi.project.Project
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.concurrency.AppExecutorUtil
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Callable
+import java.util.concurrent.Future
 
 abstract class TaigaMcpTestCase : HeavyPlatformTestCase() {
     protected fun writeApp(
@@ -70,12 +72,15 @@ abstract class TaigaMcpTestCase : HeavyPlatformTestCase() {
 
     protected fun tool(name: String): McpTool = registeredMcpTools().single { it.descriptor.name == name }
 
-    protected fun McpTool.callInProject(args: JsonObject): McpToolCallResult {
+    protected fun McpTool.submitInProject(
+        args: JsonObject,
+        target: Project,
+    ): Future<McpToolCallResult> {
         val info =
             McpCallInfo(
                 callId = 1,
                 clientInfo = ClientInfo("test", "1"),
-                project = project,
+                project = target,
                 mcpToolDescriptor = descriptor,
                 rawArguments = args,
                 meta = buildJsonObject {},
@@ -83,13 +88,17 @@ abstract class TaigaMcpTestCase : HeavyPlatformTestCase() {
                 headers = emptyMap(),
             )
 
+        return AppExecutorUtil.getAppExecutorService().submit(
+            Callable { runBlocking(McpCallAdditionalDataElement(info)) { call(args) } },
+        )
+    }
+
+    protected fun McpTool.callInProject(
+        args: JsonObject,
+        target: Project = project,
+    ): McpToolCallResult {
         val start = System.nanoTime()
-        val response =
-            PlatformTestUtil.waitForFuture(
-                AppExecutorUtil.getAppExecutorService().submit(
-                    Callable { runBlocking(McpCallAdditionalDataElement(info)) { call(args) } },
-                ),
-            )
+        val response = PlatformTestUtil.waitForFuture(submitInProject(args, target))
         val elapsed = System.nanoTime() - start
         val name = descriptor.name
         if (!response.isError && name in taigaMcpEffects) {
