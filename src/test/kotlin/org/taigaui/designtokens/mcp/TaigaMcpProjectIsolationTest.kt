@@ -112,6 +112,7 @@ class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
         foreign: JsonObject,
     ) {
         val apply = tool("taiga_ui_apply_folder_colors")
+
         fun arguments(preview: JsonObject) =
             buildJsonObject {
                 put("directory", ".")
