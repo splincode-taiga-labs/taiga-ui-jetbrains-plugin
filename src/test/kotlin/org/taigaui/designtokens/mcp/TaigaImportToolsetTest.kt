@@ -3,6 +3,8 @@ package org.taigaui.designtokens.mcp
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.DumbModeTestUtils
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.util.concurrency.AppExecutorUtil
@@ -40,6 +42,7 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         assertEquals(ORIGINAL, document.text)
 
         WriteCommandAction.runWriteCommandAction(project) { document.setText("$ORIGINAL\n") }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
         val stale = apply.callInProject(applyArgs)
         assertTrue(stale.isError)
         assertTrue(stale.toString().contains("Preview again"))
@@ -61,6 +64,7 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
 
         assertEquals("applied", confirm(file, true).status())
         assertUndoRedo(document, "$ORIGINAL\n", "$CORRECTED\n")
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
         val remaining = tool("taiga_ui_preview_import_fixes").callInProject(sourceArgs()).successData()
         assertEquals("0", remaining["total"]?.jsonPrimitive?.content)
         assertEquals(
@@ -74,6 +78,40 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
                 ).successData()
                 .status(),
         )
+    }
+
+    fun testImportPreviewAndApplyRejectUnavailableIndexes() {
+        val file = createImportFixture()
+        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
+        val preview = tool("taiga_ui_preview_import_fixes")
+        val apply = tool("taiga_ui_apply_import_fixes")
+        val initial = preview.callInProject(sourceArgs()).successData()
+        val applyArgs =
+            buildJsonObject {
+                put("source", "app.ts")
+                put("revision", requireNotNull(initial["revision"]))
+            }
+        val plan =
+            PlatformTestUtil.waitForFuture(
+                AppExecutorUtil.getAppExecutorService().submit(Callable { taigaImportPlan(project, file) }),
+            )
+
+        DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            for ((operation, arguments) in listOf(preview to sourceArgs(), apply to applyArgs)) {
+                val result = operation.callInProject(arguments)
+                assertTrue(result.isError)
+                assertTrue(result.toString().contains("Project indexes are not available"))
+            }
+            val failure = runCatching { plan.apply(project) }.exceptionOrNull()
+            val causes = generateSequence(failure) { it.cause }
+            assertTrue(causes.any { it.message?.contains("indexes are not available") == true })
+            assertEquals(ORIGINAL, document.text)
+        }
+
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        val recovered = preview.callInProject(sourceArgs()).successData()
+        assertEquals("1", recovered["total"]?.jsonPrimitive?.content)
+        assertEquals(ORIGINAL, document.text)
     }
 
     private fun createImportFixture(): VirtualFile {
@@ -92,6 +130,7 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         installPackage(path, "kit", "export declare class TuiBadge {}")
         Files.writeString(path.resolve("app.ts"), ORIGINAL)
         root.refresh(false, true)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         return requireNotNull(root.findChild("app.ts"))
     }

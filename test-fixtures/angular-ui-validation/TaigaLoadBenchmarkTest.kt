@@ -2,6 +2,7 @@ package org.taigaui.designtokens.mcp
 
 import com.intellij.openapi.components.service
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -40,6 +41,7 @@ class TaigaLoadBenchmarkTest : TaigaMcpTestCase() {
         Files.copy(fixture.resolve("package.json"), app.resolve("package.json"))
         Files.createSymbolicLink(app.resolve("node_modules"), fixture.resolve("node_modules"))
         root.refresh(false, true)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         val tool = tool("taiga_ui_inspect_app")
         val features = (0..4).map { "app/feature-$it" }

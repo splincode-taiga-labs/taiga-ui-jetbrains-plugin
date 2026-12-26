@@ -3,6 +3,7 @@ package org.taigaui.designtokens.mcp
 import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
 import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterRef
 import com.intellij.openapi.util.SystemInfo
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.PsiTestUtil
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -71,7 +72,9 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         assertEquals("node_unavailable", skipReason())
 
         assertTrue(node.setExecutable(false))
-        assertEquals("no_supported_templates", skipReason())
+        DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            assertEquals("no_supported_templates", skipReason())
+        }
     }
 
     fun testNodePathLookupStopsAtFirstExecutableWithinTheSearchLimit() {

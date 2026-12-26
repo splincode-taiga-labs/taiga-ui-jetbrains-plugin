@@ -2,6 +2,8 @@ package org.taigaui.designtokens.mcp
 
 import com.intellij.openapi.components.service
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
+import com.intellij.testFramework.DumbModeTestUtils
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -43,6 +45,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 Files.writeString(app.resolve(name.replace(".html", ".ts")), "export const active = true;")
             }
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
             val inspect = tool("taiga_ui_inspect_app")
             val request = buildJsonObject { put("source", "app") }
             benchmarkValidation(
@@ -91,6 +94,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 "export declare class TuiButton {}\nexport declare class TuiLink {}",
             )
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
             val search = tool("taiga_ui_search_api")
 
             repeat(2) {
@@ -172,6 +176,93 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             )
             assertEquals("available", guide["status"]?.jsonPrimitive?.content)
             assertTrue(requireNotNull(guide["markdown"]).jsonPrimitive.content.contains("Troubleshooting"))
+        }
+
+    fun testExamplesAndDoctorWithUnavailableIndexes() =
+        withOfflineBundles {
+            val root = getOrCreateProjectBaseDir()
+            PsiTestUtil.addContentRoot(module, root)
+            val app = root.toNioPath().resolve("app")
+            writeApp(app, "5.34.1", "search")
+            Files.writeString(
+                app.resolve("package.json"),
+                """{"name":"app","dependencies":{"@taiga-ui/core":"5.34.1"}}""",
+            )
+            Files.writeString(app.resolve("project.json"), """{"projectType":"application"}""")
+            Files.writeString(app.resolve("app.ts"), "export {};")
+            Files.writeString(
+                app.resolve("tsconfig.json"),
+                """{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler"}}""",
+            )
+            Files.writeString(
+                app.resolve("node_modules/@taiga-ui/core/package.json"),
+                """{"name":"@taiga-ui/core","version":"5.34.1","types":"./index.d.ts"}""",
+            )
+            Files.writeString(
+                app.resolve("node_modules/@taiga-ui/core/index.d.ts"),
+                "export declare class TuiButton {}",
+            )
+            root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+            val examples = tool("taiga_ui_get_examples")
+            val inspect = tool("taiga_ui_inspect_app")
+            val arguments =
+                buildJsonObject {
+                    put("source", "app/app.ts")
+                    put("names", listOf("components/button").jsonStrings())
+                }
+            DumbModeTestUtils.runInDumbModeSynchronously(project) {
+                val response = examples.callInProject(arguments).successData()
+                val button =
+                    response
+                        .getValue("results")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                assertEquals("available", button["status"]?.jsonPrimitive?.content)
+                val example =
+                    button
+                        .getValue("example")
+                        .jsonPrimitive
+                        .content
+                assertTrue(example.contains("tuiButton"))
+                assertTrue(button.getValue("verifiedExports").jsonArray.isEmpty())
+                assertEquals("unconfirmed", button.verificationStatus())
+                val reason =
+                    button
+                        .getValue("exportVerification")
+                        .jsonObject
+                        .getValue("reason")
+                        .jsonPrimitive
+                        .content
+                assertTrue(reason.contains("indexes are not available"))
+
+                for (mode in listOf("app", "migration", "upgrade")) {
+                    val result =
+                        inspect.callInProject(
+                            buildJsonObject {
+                                put("source", "app")
+                                put("mode", mode)
+                                if (mode == "upgrade") put("targetVersion", "5.36.0")
+                            },
+                        )
+                    assertTrue(result.isError)
+                    assertTrue(result.toString().contains("Project indexes are not available"))
+                }
+            }
+
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+            val response = examples.callInProject(arguments).successData()
+            val button =
+                response
+                    .getValue("results")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertVerifiedCoreExport(button, "TuiButton")
+            val report = inspect.callInProject(buildJsonObject { put("source", "app") }).successData()
+            assertEquals("app", report["application"]?.jsonPrimitive?.content)
         }
 
     private fun assertCliContract(
@@ -263,6 +354,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 )
             }
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
 
             repeat(2) {
                 for ((app, version) in apps) {
@@ -443,6 +535,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 Files.writeString(path.resolve("old.ts"), "import {TuiSelectModule} from '@taiga-ui/legacy';")
             }
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
             val inspect = tool("taiga_ui_inspect_app")
 
             fun request(
@@ -488,6 +581,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             Files.writeString(app.resolve("styles.css"), "/* TODO: (Taiga UI migration) */")
         }
         root.refresh(false, true)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         val report =
             tool("taiga_ui_inspect_app")
