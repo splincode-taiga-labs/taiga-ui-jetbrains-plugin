@@ -27,6 +27,7 @@ import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
 import org.taigaui.designtokens.settings.TaigaNetworkMode
 import org.taigaui.designtokens.settings.taigaNetworkAccess
 import java.nio.file.Path
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -68,8 +69,8 @@ internal class TaigaReleaseNotifications(
         delay(5.seconds)
 
         while (isActive) {
-            checkRelease()
-            withTimeoutOrNull(RELEASE_CHECK_INTERVAL) { changes.receive() }
+            val interval = checkRelease()
+            withTimeoutOrNull(interval) { changes.receive() }
             delay(500.milliseconds)
             changes.tryReceive()
         }
@@ -82,21 +83,26 @@ internal class TaigaReleaseNotifications(
     internal suspend fun checkRelease(
         lookup: suspend (Int) -> TaigaReleaseLookup = { service<TaigaReleaseFeed>().lookup(it) },
         notify: (Notification) -> Unit = { it.notify(project) },
-    ) {
+    ): Duration {
         val source = withContext(Dispatchers.EDT) { selectedSource() }
         val installed =
             source
                 ?.let(doctor::inspect)
                 ?.reference
                 ?.version
-                ?.let(TaigaReleaseVersion::parse) ?: return
+                ?.let(TaigaReleaseVersion::parse) ?: return RELEASE_CHECK_INTERVAL
         val result = lookup(installed.major)
-        val available = result.version?.takeIf { result.freshness == "fresh" } ?: return
+        val available = result.version?.takeIf { result.freshness == "fresh" }
 
-        withContext(Dispatchers.EDT) {
-            if (!project.isDisposed && source == selectedSource()) {
-                showRelease(installed, available, notify)
+        return if (available == null) {
+            RELEASE_RETRY_INTERVAL
+        } else {
+            withContext(Dispatchers.EDT) {
+                if (!project.isDisposed && source == selectedSource()) {
+                    showRelease(installed, available, notify)
+                }
             }
+            RELEASE_CHECK_INTERVAL
         }
     }
 

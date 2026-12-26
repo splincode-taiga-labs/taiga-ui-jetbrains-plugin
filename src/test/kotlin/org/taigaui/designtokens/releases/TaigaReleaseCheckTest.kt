@@ -10,6 +10,7 @@ import com.intellij.util.concurrency.AppExecutorUtil
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.util.concurrent.Callable
+import kotlin.time.Duration
 
 class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
     override fun isCreateDirectoryBasedProject(): Boolean = true
@@ -20,9 +21,12 @@ class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
         Files.writeString(root.toNioPath().resolve("package.json"), "{}")
         root.refresh(false, true)
 
-        checkRelease(
-            lookup = { error("Unexpected release lookup") },
-            notify = { fail("Unexpected notification") },
+        assertEquals(
+            RELEASE_CHECK_INTERVAL,
+            checkRelease(
+                lookup = { error("Unexpected release lookup") },
+                notify = { fail("Unexpected notification") },
+            ),
         )
     }
 
@@ -30,12 +34,15 @@ class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
         installTaiga()
         val majors = mutableListOf<Int>()
 
-        checkRelease(
-            lookup = { major ->
-                majors.add(major)
-                TaigaReleaseLookup(null, "unavailable")
-            },
-            notify = { fail("Unexpected notification") },
+        assertEquals(
+            RELEASE_RETRY_INTERVAL,
+            checkRelease(
+                lookup = { major ->
+                    majors.add(major)
+                    TaigaReleaseLookup(null, "unavailable")
+                },
+                notify = { fail("Unexpected notification") },
+            ),
         )
 
         assertEquals(listOf(5), majors)
@@ -44,9 +51,12 @@ class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
     fun testStaleReleaseNeverTriggersANotification() {
         installTaiga()
 
-        checkRelease(
-            lookup = { TaigaReleaseLookup(requireNotNull(TaigaReleaseVersion.parse("5.35.0")), "stale") },
-            notify = { fail("Stale release must not notify") },
+        assertEquals(
+            RELEASE_RETRY_INTERVAL,
+            checkRelease(
+                lookup = { TaigaReleaseLookup(requireNotNull(TaigaReleaseVersion.parse("5.35.0")), "stale") },
+                notify = { fail("Stale release must not notify") },
+            ),
         )
     }
 
@@ -93,13 +103,14 @@ class TaigaReleaseCheckTest : HeavyPlatformTestCase() {
     private fun checkRelease(
         lookup: suspend (Int) -> TaigaReleaseLookup,
         notify: (Notification) -> Unit,
-    ) {
-        PlatformTestUtil.waitForFuture(
+    ): Duration {
+        val future =
             AppExecutorUtil.getAppExecutorService().submit(
                 Callable {
                     runBlocking { project.service<TaigaReleaseNotifications>().checkRelease(lookup, notify) }
                 },
-            ),
-        )
+            )
+        PlatformTestUtil.waitForFuture(future)
+        return future.get()
     }
 }
