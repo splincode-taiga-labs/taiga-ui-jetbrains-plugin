@@ -194,6 +194,37 @@ class TaigaReleaseFeedTest {
         }
 
     @Test
+    fun failedRefreshWithCachedReleaseRetriesAfterFifteenMinutes() =
+        runBlocking {
+            val feed = TaigaReleaseFeed()
+            val clock = TestTimeSource()
+            val cached = version("5.34.1")
+            val recovered = version("5.34.2")
+            var calls = 0
+            val fetch = {
+                when (++calls) {
+                    1 -> mapOf(5 to cached)
+                    2 -> emptyMap()
+                    else -> mapOf(5 to recovered)
+                }
+            }
+
+            assertEquals(TaigaReleaseLookup(cached, "fresh"), feed.lookup(5, fetch, clock))
+            clock += RELEASE_CHECK_INTERVAL
+            assertEquals(TaigaReleaseLookup(cached, "stale"), feed.lookup(5, fetch, clock))
+            clock += 15.minutes - 1.seconds
+            assertEquals(TaigaReleaseLookup(cached, "stale"), feed.lookup(5, fetch, clock))
+            assertEquals(2, calls)
+
+            clock += 1.seconds
+            assertEquals(TaigaReleaseLookup(recovered, "fresh"), feed.lookup(5, fetch, clock))
+            assertEquals(3, calls)
+            clock += 15.minutes
+            assertEquals(TaigaReleaseLookup(recovered, "fresh"), feed.lookup(5, fetch, clock))
+            assertEquals(3, calls)
+        }
+
+    @Test
     fun explicitCacheFirstLookupPersistsReleaseAcrossRestartAndOfflineNeverFetches() =
         runBlocking {
             var mode = TaigaNetworkMode.CACHE_FIRST
@@ -251,16 +282,31 @@ class TaigaReleaseFeedTest {
         runBlocking {
             val cache = TaigaReleaseCache(temporaryFolder.newFolder("stale-release").toPath())
             val expected = version("4.110.0")
+            val recovered = version("4.110.1")
             val old = Instant.now().minus(Duration.ofHours(8))
             assertTrue(cache.write(mapOf(4 to expected), old))
             val feed = TaigaReleaseFeed()
             val network = TaigaNetworkAccess { TaigaNetworkMode.ONLINE }
+            val clock = TestTimeSource()
+            val options = TaigaReleaseLookupOptions(network = network, cache = cache)
 
             assertEquals(
                 TaigaReleaseLookup(expected, "stale"),
-                feed.lookup(4, { emptyMap() }, options = TaigaReleaseLookupOptions(network = network, cache = cache)),
+                feed.lookup(4, { emptyMap() }, clock, options),
             )
             assertEquals(old, cache.read()?.retrievedAt)
+            clock += 15.minutes - 1.seconds
+            assertEquals(
+                TaigaReleaseLookup(expected, "stale"),
+                feed.lookup(4, { error("Retry too early") }, clock, options),
+            )
+            clock += 1.seconds
+            assertEquals(
+                TaigaReleaseLookup(recovered, "fresh"),
+                feed.lookup(4, { mapOf(4 to recovered) }, clock, options),
+            )
+            assertEquals(mapOf(4 to recovered), cache.read()?.releases)
+            assertTrue(requireNotNull(cache.read()).retrievedAt.isAfter(old))
         }
 
     @Test

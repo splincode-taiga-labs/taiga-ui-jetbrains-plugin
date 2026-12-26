@@ -29,6 +29,7 @@ import kotlin.time.toKotlinDuration
 internal class TaigaReleaseFeed {
     private val mutex = Mutex()
     private var checkedAt: TimeMark? = null
+    private var refreshInterval = RELEASE_RETRY_INTERVAL
     private var cacheLoaded = false
 
     @Volatile
@@ -72,6 +73,7 @@ internal class TaigaReleaseFeed {
             val retrieved = clock.markNow() - age
             snapshot = ReleaseSnapshot(restored.releases, retrieved)
             checkedAt = retrieved
+            refreshInterval = RELEASE_CHECK_INTERVAL
         }
     }
 
@@ -80,8 +82,7 @@ internal class TaigaReleaseFeed {
         clock: TimeSource,
         options: TaigaReleaseLookupOptions,
     ) {
-        val interval = if (snapshot.releases.isEmpty()) 15.minutes else RELEASE_CHECK_INTERVAL
-        if (checkedAt?.elapsedNow()?.let { it < interval } == true) return
+        if (checkedAt?.elapsedNow()?.let { it < refreshInterval } == true) return
 
         val updated =
             runInterruptible(Dispatchers.IO) {
@@ -97,6 +98,7 @@ internal class TaigaReleaseFeed {
             }
         }
         checkedAt = now
+        refreshInterval = if (updated.isEmpty()) RELEASE_RETRY_INTERVAL else RELEASE_CHECK_INTERVAL
     }
 
     private data class ReleaseSnapshot(
@@ -138,6 +140,7 @@ internal data class TaigaReleaseLookup(
 )
 
 internal val RELEASE_CHECK_INTERVAL = 6.hours
+internal val RELEASE_RETRY_INTERVAL = 15.minutes
 
 internal fun fetchStableReleases(
     url: String = "https://api.github.com/repos/taiga-family/taiga-ui/releases?per_page=100",
