@@ -173,6 +173,31 @@ class CliAcceptanceTest {
     }
 
     @Test
+    fun `installed token search excludes properties mentioned only in feature and style queries`() {
+        val app = app("conditionals", "5.34.1")
+        packageVersion(app, "design-tokens", "0.310.0")
+        write(
+            app.resolve("node_modules/@taiga-ui/design-tokens/styles.css"),
+            """
+            @supports (--tui-background-probe: red) { :root { --tui-background-main: #fff; } }
+            @container style(--tui-background-query: blue) { .item { --tui-background-card: white; } }
+            """.trimIndent(),
+        )
+
+        val result = call("tokens", "search", "background", "--project", app.toString())
+
+        assertEquals(0, result.code)
+        assertEquals(
+            listOf("--tui-background-card", "--tui-background-main"),
+            result.data
+                .getValue("matches")
+                .jsonArray
+                .map { it.jsonObject.string("name") },
+        )
+        assertEquals(1, call("tokens", "search", "background-probe", "--project", app.toString()).code)
+    }
+
+    @Test
     fun `invalid arguments and unavailable data produce distinct exits`() {
         assertEquals(0, call("--help").code)
         val version = call("--version")
