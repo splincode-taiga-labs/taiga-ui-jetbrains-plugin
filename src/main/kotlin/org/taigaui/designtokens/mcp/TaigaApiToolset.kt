@@ -9,6 +9,7 @@ import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
 import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
@@ -87,6 +88,7 @@ class TaigaApiToolset : McpToolset {
         @McpDescription("1-based UTF-16 column within the line.") column: Int,
     ): McpToolCallResult =
         taigaSourceResult(source) { project, file ->
+            requireApiIndexes(project)
             val request =
                 checkNotNull(documentationRequest(project, file, line, column)) {
                     "No Taiga UI API was found at this location."
@@ -128,6 +130,7 @@ private fun documentationRequest(
 ): TaigaDocumentationRequest? =
     ReadAction
         .nonBlocking<TaigaDocumentationRequest?> {
+            requireApiIndexes(project)
             val psi = PsiManager.getInstance(project).findFile(file)
             val document = checkNotNull(psi?.viewProvider?.document) { "Select a source file with an IDE document." }
             check(line in 1..document.lineCount && column >= 1) { "Line or column is outside this source file." }
@@ -137,9 +140,14 @@ private fun documentationRequest(
 
             TaigaDocumentationResolver.findRequest(checkNotNull(psi), start + column - 1)
         }.withDocumentsCommitted(project)
-        .inSmartMode(project)
         .expireWith(project)
         .executeSynchronously()
+
+private fun requireApiIndexes(project: Project) {
+    check(!DumbService.isDumb(project)) {
+        "Project indexes are not available. Enable code intelligence or retry when indexes are ready."
+    }
+}
 
 internal fun resolvedApi(value: TaigaResolvedDocumentation) =
     buildJsonObject {

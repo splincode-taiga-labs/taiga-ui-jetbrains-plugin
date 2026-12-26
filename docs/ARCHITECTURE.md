@@ -143,7 +143,8 @@ The optional MCP adapters use the Project Doctor, versioned documentation, insta
 exact color matching, icon catalog, and release feed from the IDE workflows. Tools accept explicit project-relative
 paths so an agent's app selection is independent of the active editor. MCP source validation rejects dependencies and
 symbolic links. Expensive filesystem work and result assembly run in the background, and source-level API lookup uses
-a smart read action over committed PSI.
+a read action over committed PSI that checks index readiness before scheduling and again inside the read action.
+If the selected project is in dumb mode, `api_at` returns an error rather than waiting indefinitely.
 
 An optional MCP tools provider uses JetBrains reflection to preserve the existing protocol names and tool descriptors.
 The provider checks the application settings when it builds the exposed list, and its tool wrappers check access again

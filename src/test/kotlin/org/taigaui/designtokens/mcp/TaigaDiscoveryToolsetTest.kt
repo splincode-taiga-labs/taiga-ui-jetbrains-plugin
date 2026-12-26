@@ -6,7 +6,9 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.replaceService
@@ -360,6 +362,34 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
                 )
             assertTrue(result.isError)
         }
+    }
+
+    fun testApiAtDoesNotWaitForSmartMode() {
+        val root = getOrCreateProjectBaseDir()
+        PsiTestUtil.addContentRoot(module, root)
+        Files.writeString(root.toNioPath().resolve("plain.ts"), "export const value = 1;")
+        root.refresh(false, true)
+
+        val api = tool("taiga_ui_api_at")
+        val arguments =
+            buildJsonObject {
+                put("source", "plain.ts")
+                put("line", 1)
+                put("column", 1)
+            }
+        DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            assertTrue(DumbService.isDumb(project))
+            val result = api.callInProject(arguments)
+            assertTrue(result.isError)
+            assertTrue(result.toString().contains("Project indexes are not available"))
+
+            val conversion = tool("taiga_ui_convert_rem").callInProject(buildJsonObject { put("rem", "1.25") })
+            assertEquals("20px", conversion.successData()["css"]?.jsonPrimitive?.content)
+        }
+
+        val result = api.callInProject(arguments)
+        assertTrue(result.isError)
+        assertTrue(result.toString().contains("No Taiga UI API was found at this location."))
     }
 
     fun testAppDiagnosticsRejectInvalidModesAndLimits() {
