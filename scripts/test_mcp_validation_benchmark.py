@@ -113,3 +113,21 @@ class ValidationGateTest(unittest.TestCase):
         (self.root / "confirmation/main/editor.json").unlink()
         with self.assertRaises(FileNotFoundError):
             evaluate(self.root, confirm=True)
+
+    def test_incompatible_confirmation_cannot_clear_a_regression(self):
+        self.sample(self.root / "candidate", wall=400)
+        for changes in (dict(processors=8), dict(taiga="5.37.0"), dict(fixture=3)):
+            with self.subTest(changes=changes):
+                for side in ("main", "candidate"):
+                    for scenario in ("editor", "doctor", "angular-1000"):
+                        self.sample(self.root / "confirmation" / side, scenario)
+                        path = self.root / "confirmation" / side / f"{scenario}.json"
+                        report = json.loads(path.read_text(encoding="utf-8"))
+                        path.write_text(json.dumps(report | changes), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Incompatible confirmation"):
+                    evaluate(self.root, confirm=True)
+
+    def test_same_fixture_and_environment_can_clear_a_regression(self):
+        self.sample(self.root / "candidate", wall=400)
+        self.assertEqual("retry", evaluate(self.root)[0])
+        self.assertEqual("pass", evaluate(self.root, confirm=True)[0])
