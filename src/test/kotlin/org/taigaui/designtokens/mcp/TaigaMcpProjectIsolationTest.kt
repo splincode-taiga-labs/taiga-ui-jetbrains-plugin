@@ -83,7 +83,12 @@ class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
         expected: String,
         result: JsonObject,
     ) {
-        val match = result.getValue("matches").jsonArray.single().jsonObject
+        val match =
+            result
+                .getValue("matches")
+                .jsonArray
+                .single()
+                .jsonObject
         assertEquals(expected, match["name"]?.jsonPrimitive?.content)
     }
 }
