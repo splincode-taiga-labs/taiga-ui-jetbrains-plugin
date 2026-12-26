@@ -2,6 +2,8 @@ package org.taigaui.designtokens.mcp
 
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.IndexingTestUtil
@@ -114,10 +116,80 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         assertEquals(ORIGINAL, document.text)
     }
 
+    fun testImportRevisionsCannotAuthorizeAnotherProject() {
+        val firstFile = createImportFixture()
+        val secondPath = createTempDir("import-checkout").toPath()
+        Files.createDirectories(secondPath.resolve(".idea"))
+        writeImportFixture(secondPath)
+        val second = PlatformTestUtil.loadAndOpenProject(secondPath, testRootDisposable)
+
+        try {
+            val secondModule = doCreateRealModuleIn("import-app", second, getModuleType())
+            val secondRoot = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(secondPath))
+            PsiTestUtil.addContentRoot(secondModule, secondRoot)
+            secondRoot.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(second)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
+            val secondFile = requireNotNull(secondRoot.findChild("app.ts"))
+
+            val preview = tool("taiga_ui_preview_import_fixes")
+            val first = preview.callInProject(sourceArgs(), project).successData()
+            val other = preview.callInProject(sourceArgs(), second).successData()
+            assertEquals("1", first["total"]?.jsonPrimitive?.content)
+            assertEquals(first["replacements"], other["replacements"])
+            assertFalse(first["revision"] == other["revision"])
+
+            assertRevisionOwnership(project, first, other)
+            assertRevisionOwnership(second, other, first)
+            assertImportUnchanged(firstFile)
+            assertImportUnchanged(secondFile)
+
+            assertEquals("applied", confirm(firstFile, true).status())
+            val document = requireNotNull(FileDocumentManager.getInstance().getDocument(firstFile))
+            assertEquals(CORRECTED, document.text)
+            assertImportUnchanged(secondFile)
+        } finally {
+            PlatformTestUtil.forceCloseProjectWithoutSaving(second)
+        }
+    }
+
+    private fun assertRevisionOwnership(
+        target: Project,
+        own: JsonObject,
+        foreign: JsonObject,
+    ) {
+        val apply = tool("taiga_ui_apply_import_fixes")
+        val rejected = apply.callInProject(applyArgs(foreign), target)
+        assertTrue(rejected.isError)
+        assertTrue(rejected.toString().contains("Preview again"))
+
+        val pending = apply.callInProject(applyArgs(own), target).successData()
+        assertEquals("confirmation_required", pending.status())
+    }
+
+    private fun applyArgs(preview: JsonObject): JsonObject =
+        buildJsonObject {
+            put("source", "app.ts")
+            put("revision", preview.getValue("revision"))
+        }
+
+    private fun assertImportUnchanged(file: VirtualFile) {
+        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
+        assertEquals(ORIGINAL, document.text)
+        assertEquals(ORIGINAL, Files.readString(file.toNioPath()))
+    }
+
     private fun createImportFixture(): VirtualFile {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)
-        val path = root.toNioPath()
+        writeImportFixture(root.toNioPath())
+        root.refresh(false, true)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+
+        return requireNotNull(root.findChild("app.ts"))
+    }
+
+    private fun writeImportFixture(path: Path) {
         Files.writeString(
             path.resolve("package.json"),
             """{"name":"fixture","dependencies":{"@taiga-ui/core":"5.18.0","@taiga-ui/kit":"5.18.0"}}""",
@@ -129,10 +201,6 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         installPackage(path, "core", "export declare class TuiCheckbox {}")
         installPackage(path, "kit", "export declare class TuiBadge {}")
         Files.writeString(path.resolve("app.ts"), ORIGINAL)
-        root.refresh(false, true)
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
-
-        return requireNotNull(root.findChild("app.ts"))
     }
 
     private fun installPackage(
