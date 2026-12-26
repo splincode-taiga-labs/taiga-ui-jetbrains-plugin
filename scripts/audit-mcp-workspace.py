@@ -76,6 +76,17 @@ def verdict(name, result, version):
                 return "UNAVAILABLE", "source_file_required"
         return "FAIL", "button_export_unconfirmed"
 
+    if name == "inspect_app":
+        inspected = result.get("inspectedFiles")
+        if (not isinstance(result.get("findings"), list) or type(result.get("partial")) is not bool
+                or type(inspected) is not int or inspected < 0):
+            return "FAIL", "unexpected_result"
+        if result["partial"]:
+            return "UNAVAILABLE", "partial_app_inspection"
+        if not inspected:
+            return "UNAVAILABLE", "no_inspected_files"
+        return "PASS", "checked"
+
     checks = {
         "get_generation_context": lambda: bool(result.get("checklist")) and bool(result.get("commonMistakes")),
         "search_api": lambda: bool(result.get("matches")),
@@ -90,7 +101,6 @@ def verdict(name, result, version):
         "match_color": lambda: isinstance(result.get("matches"), list) and type(result.get("ambiguous")) is bool,
         "search_icons": lambda: result.get("status") == "available" and result.get("networkPolicy") == "OFFLINE_ONLY",
         "convert_rem": lambda: result.get("css") == "20px",
-        "inspect_app": lambda: isinstance(result.get("findings"), list) and type(result.get("partial")) is bool,
         "check_release": lambda: result.get("freshness") in {"fresh", "stale"} and result.get("networkPolicy") == "OFFLINE_ONLY",
         "preview_folder_colors": lambda: bool(result.get("revision")),
         "preview_import_fixes": lambda: bool(result.get("revision")),

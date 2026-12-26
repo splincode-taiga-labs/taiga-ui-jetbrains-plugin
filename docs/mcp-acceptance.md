@@ -168,7 +168,8 @@ Exit 0 means all read-only probes passed; exit 1 means a failed check or protoco
 Known migration setup errors are reported as `UNAVAILABLE` with
 `new_migration_requires_no_saved_plan`, `saved_nx_migration_plan_missing` or
 `saved_nx_migration_plan_missing_taiga_step`. Other tool errors remain failures. Missing setup never counts as PASS.
-Uncached icon/release data can also prevent a complete pass.
+Uncached icon/release data can also prevent a complete pass. App inspection is incomplete if its report is partial or
+no files were inspected; a valid complete report may contain findings. Invalid coverage fields fail the audit.
 Use `--exposure full` to require all 24 descriptors, or `--exposure read-only` to require exactly the
 19 read-only descriptors and reject visible mutation tools. Both modes also require input schemas and reject
 unexpected Taiga descriptors before invoking any tool. The default `--exposure any` permits partial discovery.
