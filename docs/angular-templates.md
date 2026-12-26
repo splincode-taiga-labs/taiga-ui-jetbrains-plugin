@@ -98,7 +98,7 @@ Each unavailable or omitted integration is skipped independently. If the Playwri
 
 Run `python3 scripts/installed_consumers.py /absolute/path/to/taiga /path/to/public-fixtures` with Python 3.11+ and the installed candidate. Prepare six isolated clean apps under the fixture root named `neither`, `playwright`, `webmcp`, `both`, `removed` and `sibling-only`. The last two require a previously removed pair and packages only in a sibling respectively. Prepare those states independently. Each app must have a supported template.
 
-The runner requests offline template reports only. It checks final consumer file contents excluding Git, IDE metadata and dependencies. It cannot establish transient write safety. Capability detection is separate from strict compilation and browser execution. Run the existing authorized interaction controls separately and retain skipped outcomes.
+The runner requests offline template reports only. It checks final consumer file contents, symlink targets and directory entries excluding Git, IDE metadata and dependencies. Missing or redirected consumer roots and incomplete filesystem walks fail the check. It cannot establish transient write safety. Capability detection is separate from strict compilation and browser execution. Run the existing authorized interaction controls separately and retain skipped outcomes.
 
 ### Compare the candidate with the browser fixture
 
