@@ -109,7 +109,8 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         }
 
         IndexingTestUtil.waitUntilIndexesAreReady(project)
-        assertEquals("1", preview.callInProject(sourceArgs()).successData()["total"]?.jsonPrimitive?.content)
+        val recovered = preview.callInProject(sourceArgs()).successData()
+        assertEquals("1", recovered["total"]?.jsonPrimitive?.content)
         assertEquals(ORIGINAL, document.text)
     }
 

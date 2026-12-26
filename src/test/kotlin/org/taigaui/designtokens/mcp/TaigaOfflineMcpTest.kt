@@ -214,12 +214,28 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 }
             DumbModeTestUtils.runInDumbModeSynchronously(project) {
                 val response = examples.callInProject(arguments).successData()
-                val button = response.getValue("results").jsonArray.single().jsonObject
+                val button =
+                    response
+                        .getValue("results")
+                        .jsonArray
+                        .single()
+                        .jsonObject
                 assertEquals("available", button["status"]?.jsonPrimitive?.content)
-                assertTrue(button.getValue("example").jsonPrimitive.content.contains("tuiButton"))
+                val example =
+                    button
+                        .getValue("example")
+                        .jsonPrimitive
+                        .content
+                assertTrue(example.contains("tuiButton"))
                 assertTrue(button.getValue("verifiedExports").jsonArray.isEmpty())
                 assertEquals("unconfirmed", button.verificationStatus())
-                val reason = button.getValue("exportVerification").jsonObject.getValue("reason").jsonPrimitive.content
+                val reason =
+                    button
+                        .getValue("exportVerification")
+                        .jsonObject
+                        .getValue("reason")
+                        .jsonPrimitive
+                        .content
                 assertTrue(reason.contains("indexes are not available"))
 
                 for (mode in listOf("app", "migration", "upgrade")) {
@@ -238,7 +254,13 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
 
             IndexingTestUtil.waitUntilIndexesAreReady(project)
             val response = examples.callInProject(arguments).successData()
-            assertVerifiedCoreExport(response.getValue("results").jsonArray.single().jsonObject, "TuiButton")
+            val button =
+                response
+                    .getValue("results")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertVerifiedCoreExport(button, "TuiButton")
             val report = inspect.callInProject(buildJsonObject { put("source", "app") }).successData()
             assertEquals("app", report["application"]?.jsonPrimitive?.content)
         }
