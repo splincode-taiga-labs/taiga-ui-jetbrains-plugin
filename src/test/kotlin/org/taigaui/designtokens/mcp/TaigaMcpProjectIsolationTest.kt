@@ -1,6 +1,8 @@
 package org.taigaui.designtokens.mcp
 
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
@@ -12,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.nio.file.Files
+import java.nio.file.Path
 
 class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
     override fun isCreateDirectoryBasedProject(): Boolean = true
@@ -20,11 +23,13 @@ class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
         val root = getOrCreateProjectBaseDir()
         PsiTestUtil.addContentRoot(module, root)
         writeApp(root.toNioPath().resolve("app"), "4.110.0", "legacy-isolation")
+        writeColorFixture(root.toNioPath())
         root.refresh(false, true)
 
         val secondPath = createTempDir("second-checkout").toPath()
         Files.createDirectories(secondPath.resolve(".idea"))
         writeApp(secondPath.resolve("app"), "5.34.1", "modern-isolation")
+        writeColorFixture(secondPath)
         val second = PlatformTestUtil.loadAndOpenProject(secondPath, testRootDisposable)
 
         try {
@@ -68,6 +73,8 @@ class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
             assertIcon("@tui.legacy-isolation", PlatformTestUtil.waitForFuture(firstIcons).successData())
             assertIcon("@tui.modern-isolation", PlatformTestUtil.waitForFuture(secondIcons).successData())
 
+            assertFolderPreviewsAreProjectBound(second)
+
             PlatformTestUtil.forceCloseProjectWithoutSaving(second)
             assertTrue(second.isDisposed)
             val surviving = inspect.callInProject(source).successData()
@@ -77,6 +84,52 @@ class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
         } finally {
             PlatformTestUtil.forceCloseProjectWithoutSaving(second)
         }
+    }
+
+    private fun writeColorFixture(path: Path) {
+        val tokens = Files.createDirectories(path.resolve("node_modules/@taiga-ui/design-tokens"))
+        Files.writeString(tokens.resolve("package.json"), """{"name":"@taiga-ui/design-tokens","version":"0.310.0"}""")
+        Files.writeString(tokens.resolve("tokens.css"), ":root { --tui-white: #fff; }")
+        Files.writeString(path.resolve("card.css"), ORIGINAL_COLOR)
+    }
+
+    private fun assertFolderPreviewsAreProjectBound(second: Project) {
+        val preview = tool("taiga_ui_preview_folder_colors")
+        val arguments = buildJsonObject { put("directory", ".") }
+        val first = preview.callInProject(arguments, project).successData()
+        val modern = preview.callInProject(arguments, second).successData()
+        assertEquals("1", first["totalFiles"]?.jsonPrimitive?.content)
+        assertEquals(first["files"], modern["files"])
+        assertFalse(first["revision"] == modern["revision"])
+
+        assertFolderApply(project, first, modern)
+        assertFolderApply(second, modern, first)
+    }
+
+    private fun assertFolderApply(
+        target: Project,
+        own: JsonObject,
+        foreign: JsonObject,
+    ) {
+        val apply = tool("taiga_ui_apply_folder_colors")
+        fun arguments(preview: JsonObject) =
+            buildJsonObject {
+                put("directory", ".")
+                put("revision", preview.getValue("revision"))
+            }
+
+        val stale = apply.callInProject(arguments(foreign), target)
+        assertTrue(stale.isError)
+        assertTrue(stale.toString().contains("Preview the folder again"))
+
+        val pending = apply.callInProject(arguments(own), target).successData()
+        assertEquals("confirmation_required", pending["status"]?.jsonPrimitive?.content)
+
+        val path = Path.of(requireNotNull(target.basePath)).resolve("card.css")
+        val file = requireNotNull(LocalFileSystem.getInstance().findFileByNioFile(path))
+        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
+        assertEquals(ORIGINAL_COLOR, document.text)
+        assertEquals(ORIGINAL_COLOR, Files.readString(path))
     }
 
     private fun assertIcon(
@@ -90,5 +143,9 @@ class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
                 .single()
                 .jsonObject
         assertEquals(expected, match["name"]?.jsonPrimitive?.content)
+    }
+
+    private companion object {
+        const val ORIGINAL_COLOR = ".card { color: #fff; }"
     }
 }
