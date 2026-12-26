@@ -296,8 +296,7 @@ internal class TaigaDocsParser {
             }
 
         return candidates.filterTo(linkedSetOf()) { selector ->
-            code.contains("<$selector") ||
-                Regex("(?<![A-Za-z0-9_-])" + Regex.escape(selector) + "(?=\\s|=|>|/|\\]|$)").containsMatchIn(code)
+            Regex("(?<![A-Za-z0-9_-])" + Regex.escape(selector) + "(?=\\s|=|>|/|\\]|$)").containsMatchIn(code)
         }
     }
 

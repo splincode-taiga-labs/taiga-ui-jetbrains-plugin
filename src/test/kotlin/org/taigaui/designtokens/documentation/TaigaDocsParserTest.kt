@@ -11,6 +11,42 @@ class TaigaDocsParserTest {
     private val parser = TaigaDocsParser()
 
     @Test
+    fun `bundled Search examples do not advertise a prefix as an exact selector`() {
+        for (major in listOf(4, 5)) {
+            val source = requireNotNull(TaigaDocsSources.forMajor(major))
+            val index = requireNotNull(TaigaBundledDocs.load(source)).index
+            val search = requireNotNull(index.findBySectionId("components/search"))
+
+            assertTrue(requireNotNull(search.example).code.contains("<tui-search-filters>"))
+            assertTrue("tuiSearch" in search.selectors)
+            assertTrue("tui-search" !in search.selectors)
+            assertTrue(index.findBySelector("tui-search").none { it.sectionId == "components/search" })
+            assertTrue(index.findBySelector("tuiSearch").contains(search))
+        }
+    }
+
+    @Test
+    fun `exact tags survive while similarly named tags do not establish another selector`() {
+        val docs =
+            """
+            # components/Tree
+            ### Example
+            ```html
+            <tui-tree-item></tui-tree-item>
+            ```
+            # components/Calendar
+            ### Example
+            ```html
+            <tui-calendar/>
+            ```
+            """.trimIndent()
+        val index = requireNotNull(parser.parse(requireNotNull(TaigaDocsSources.forMajor(5)), docs))
+
+        assertTrue(index.findBySelector("tui-tree").isEmpty())
+        assertEquals("components/calendar", index.findBySelector("tui-calendar").single().sectionId)
+    }
+
+    @Test
     fun parsesCurrentV5ImportMapComponentDocsInputsOutputsAndSelectors() {
         val index = requireNotNull(parser.parse(requireNotNull(TaigaDocsSources.forMajor(5)), v5Docs()))
         val button = index.findByPublicSymbol("TuiButton").single()
