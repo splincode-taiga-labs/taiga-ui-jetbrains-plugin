@@ -13,8 +13,7 @@ class DesignTokenDeclarationParser : DesignTokenSourceExtractor {
         val searchableContent = maskCommentsAndStrings(content)
         val lineStarts = findLineStarts(content)
 
-        return DECLARATION
-            .findAll(searchableContent)
+        return declarationMatches(searchableContent)
             .mapNotNull { match ->
                 val valueStart = match.range.last + 1
                 val valueEnd = findValueEnd(searchableContent, valueStart)
@@ -30,6 +29,33 @@ class DesignTokenDeclarationParser : DesignTokenSourceExtractor {
                 }
             }.toList()
     }
+
+    // Feature/support and container style queries can mention a custom
+    // property with a colon without declaring it. Keep only candidates
+    // outside parenthesized/bracketed expressions of the current rule body,
+    // including Less detached rulesets passed to mixins.
+    private fun declarationMatches(content: String): Sequence<MatchResult> =
+        sequence {
+            var cursor = 0
+            var depth = 0
+            val ruleDepths = ArrayDeque<Int>()
+
+            for (match in DECLARATION.findAll(content)) {
+                while (cursor < match.range.first) {
+                    when (content[cursor++]) {
+                        '\\' -> cursor++
+                        '(', '[' -> depth++
+                        ')', ']' -> depth = (depth - 1).coerceAtLeast(0)
+                        '{' -> ruleDepths.addLast(depth)
+                        '}' -> ruleDepths.removeLastOrNull()
+                    }
+                }
+
+                if (depth == (ruleDepths.lastOrNull() ?: 0) && cursor == match.range.first) {
+                    yield(match)
+                }
+            }
+        }
 
     private fun maskCommentsAndStrings(content: String): String {
         val masked = content.toCharArray()

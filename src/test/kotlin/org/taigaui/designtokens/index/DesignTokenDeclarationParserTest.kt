@@ -83,6 +83,62 @@ class DesignTokenDeclarationParserTest {
     }
 
     @Test
+    fun `conditional property tests are not declarations`() {
+        val sourceFile =
+            createSourceFile(
+                "conditional.css",
+                """
+                @supports (--tui-background-probe: red) {
+                    :root { --tui-background-main: rgb(0 0 0); }
+                }
+                @container style(--tui-background-query: blue) {
+                    .item { --tui-background-card: white; }
+                }
+                .escaped\(name { --tui-background-escaped: yellow; }
+                """.trimIndent(),
+            )
+
+        val result = extractor.extract(sourceFile)
+
+        assertEquals(
+            listOf(
+                "--tui-background-main" to "rgb(0 0 0)",
+                "--tui-background-card" to "white",
+                "--tui-background-escaped" to "yellow",
+            ),
+            result.map { it.name to it.value },
+        )
+        assertEquals(listOf(2, 5, 7), result.map(DesignTokenDeclaration::line))
+    }
+
+    @Test
+    fun `Less detached ruleset declarations remain visible inside mixin arguments`() {
+        val sourceFile =
+            createSourceFile(
+                "wrapper.less",
+                """
+                .wrapper-invalid({
+                    .wrapper-focus({
+                        background: transparent;
+                        --tui-border-focus: var(--tui-status-negative);
+                        @supports (--tui-probe: red) {
+                            --tui-border-width: 2px;
+                        }
+                    });
+                });
+                """.trimIndent(),
+            )
+
+        val result = extractor.extract(sourceFile)
+
+        assertEquals(
+            listOf("--tui-border-focus" to "var(--tui-status-negative)", "--tui-border-width" to "2px"),
+            result.map { it.name to it.value },
+        )
+        assertEquals(listOf(4, 6), result.map(DesignTokenDeclaration::line))
+    }
+
+    @Test
     fun `supports whitespace and comments before the colon`() {
         val sourceFile =
             createSourceFile(
