@@ -22,6 +22,11 @@ jobs:
               run: |
                   set -euo pipefail
                   # Never check out or execute code from the clock branch.
+                  read -r today hour weekday <<< "$(date '+%F %H %u')"
+                  if [[ "$weekday" == [67] ]]; then
+                      echo 'Skipping the Moscow weekend release clock.'
+                      exit 0
+                  fi
                   day="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/release-date?ref=$GITHUB_SHA" --jq .content | base64 -d)"
-                  [[ "$day" == "$(date +%F)" && "$(date +%H)" > 05 ]]
+                  [[ "$day" == "$today" && "$hour" > 05 ]]
                   gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f daily=true -f plan_only=false

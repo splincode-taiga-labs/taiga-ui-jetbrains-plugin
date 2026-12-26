@@ -2,13 +2,13 @@ name: Release
 
 on:
     schedule:
-        # 06:00 Moscow, with retries if the external clock or CI is late.
-        - cron: '0 3 * * *'
-        - cron: '37 3,6 * * *'
+        # 06:00 Moscow on weekdays, with retries if the external clock or CI is late.
+        - cron: '0 3 * * 1-5'
+        - cron: '37 3,6 * * 1-5'
     workflow_dispatch:
         inputs:
             daily:
-                description: Apply the Moscow daily release window
+                description: Apply the Moscow weekday release window
                 type: boolean
                 default: false
             version:
@@ -40,6 +40,7 @@ on:
     pull_request:
         paths:
             - .github/workflows/release.yml
+            - .github/workflows/release-clock.yml
             - scripts/release_state.py
             - scripts/release_acceptance.py
             - scripts/smoke_distribution.sh
@@ -89,10 +90,15 @@ jobs:
                   set -euo pipefail
                   if [[ "$DAILY" == true ]]; then
                       export TZ=Europe/Moscow
+                      read -r today hour weekday <<< "$(date '+%F %H %u')"
+                      if [[ "$weekday" == [67] || "$hour" < 06 ]]; then
+                          echo 'Outside the Moscow weekday release window.'
+                          exit 0
+                      fi
                       published_at="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .published_at)"
                       [[ "$published_at" == *Z ]] || exit 1
-                      if [[ "$(date +%H)" < 06 || "$(date -d "$published_at" +%F)" == "$(date +%F)" ]]; then
-                          echo 'Outside the daily window or already released today in Moscow.'
+                      if [[ "$(date -d "$published_at" +%F)" == "$today" ]]; then
+                          echo 'Already released today in Moscow.'
                           exit 0
                       fi
                   fi
