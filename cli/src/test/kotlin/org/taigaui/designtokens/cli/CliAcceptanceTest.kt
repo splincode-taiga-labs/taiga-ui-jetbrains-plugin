@@ -401,6 +401,48 @@ class CliAcceptanceTest {
     }
 
     @Test
+    fun `validation keeps unverified workspace discovery incomplete`() {
+        val app = app("workspace", "5.18.0")
+        val config = app.resolve("angular.json")
+        assertEquals(0, call("validate", "packages", "--project", app.toString()).code)
+        write(config, """{"version":1}""")
+        assertEquals(0, call("validate", "packages", "--project", app.toString()).code)
+        write(config, """{ /* Angular supports comments */ "version":1 }""")
+        assertEquals(0, call("validate", "packages", "--project", app.toString()).code)
+        write(config, """{"projects":{}}""")
+        assertEquals(0, call("validate", "packages", "--project", app.toString()).code)
+        write(config, """{"projects":{"demo":{"root":""}}}""")
+        assertEquals(0, call("validate", "packages", "--project", app.toString()).code)
+        write(app.resolve("nx.json"), "{}")
+        write(config, """{"projects":{"demo":""}}""")
+        assertEquals(0, call("validate", "packages", "--project", app.toString()).code)
+
+        val invalidConfigs =
+            listOf(
+                """{"projects":""",
+                """{"projects":[]}""",
+                """{"projects":{}} garbage""",
+                """{"projects":{},}""",
+                """{"projects":{"demo":{"root":42}}}""",
+                """{"projects":{"demo":{"root":"missing"}}}""",
+                """{"projects":{"demo":{"root":"../"}}}""",
+            )
+
+        for (invalid in invalidConfigs) {
+            write(config, invalid)
+            val result = call("validate", "packages", "--project", app.toString())
+            assertEquals(4, result.code)
+            assertEquals("incomplete", result.data.string("status"))
+            assertTrue(result.data.toString().contains("discovery_incomplete"))
+        }
+
+        packageVersion(app, "cdk", "5.17.0")
+        val result = call("validate", "packages", "--project", app.toString())
+        assertEquals(4, result.code)
+        assertTrue(result.data.toString().contains("TaigaPackageVersionMismatch"))
+    }
+
+    @Test
     fun `validation reports interrupted discovery and preserves cancellation`() {
         val app = app("app", "5.18.0")
         try {
