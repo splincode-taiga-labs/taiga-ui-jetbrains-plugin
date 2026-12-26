@@ -4,12 +4,15 @@ import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.TaigaNetworkMode
+import java.io.IOException
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.Flow
 
 internal fun interface TaigaDocsFetcher {
     fun fetch(source: TaigaDocsSource): String?
@@ -106,7 +109,7 @@ private class HttpTaigaDocsFetcher : TaigaDocsFetcher {
                     .GET()
                     .build()
             NetworkRequestDiagnostics.record(NetworkRequestKind.DOCUMENTATION)
-            val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+            val response = client.send(request) { BoundedDocsSubscriber() }
 
             response.body().takeIf { response.statusCode() in HTTP_SUCCESS }
         }.getOrNull()
@@ -115,5 +118,38 @@ private class HttpTaigaDocsFetcher : TaigaDocsFetcher {
         val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(3)
         val REQUEST_TIMEOUT: Duration = Duration.ofSeconds(8)
         val HTTP_SUCCESS = 200..299
+    }
+}
+
+private class BoundedDocsSubscriber(
+    private val downstream: HttpResponse.BodySubscriber<String> =
+        HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8),
+) : HttpResponse.BodySubscriber<String> by downstream {
+    private lateinit var upstream: Flow.Subscription
+    private var remaining = TAIGA_DOCS_MAX_BYTES.toLong()
+
+    override fun onSubscribe(subscription: Flow.Subscription) {
+        upstream = subscription
+        downstream.onSubscribe(subscription)
+    }
+
+    override fun onNext(item: List<ByteBuffer>) {
+        if (remaining < 0) return
+
+        remaining -= item.sumOf { it.remaining().toLong() }
+        if (remaining < 0) {
+            upstream.cancel()
+            downstream.onError(IOException("Documentation response exceeds the byte limit"))
+        } else {
+            downstream.onNext(item)
+        }
+    }
+
+    override fun onError(throwable: Throwable) {
+        if (remaining >= 0) downstream.onError(throwable)
+    }
+
+    override fun onComplete() {
+        if (remaining >= 0) downstream.onComplete()
     }
 }
