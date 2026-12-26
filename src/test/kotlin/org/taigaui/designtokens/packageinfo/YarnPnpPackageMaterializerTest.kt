@@ -6,7 +6,9 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -150,7 +152,51 @@ class YarnPnpPackageMaterializerTest {
             assertTrue(Files.isRegularFile(first.root.resolve("styles/token.css")))
             assertFalse(Files.exists(first.root.resolve("outside.txt")))
             assertEquals(firstMarkerTime, Files.getLastModifiedTime(marker))
-            assertEquals(setOf(archive.toRealPath()), first.invalidationRoots)
+            assertEquals(setOf(archive.toAbsolutePath().normalize(), archive.toRealPath()), first.invalidationRoots)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `retargeted archive symlink does not reuse an equal stamp cache`() {
+        val root = Files.createTempDirectory("pnp-materializer-retarget")
+        val firstArchive = root.resolve("old.zip")
+        val secondArchive = root.resolve("new.zip")
+        val link = root.resolve("core.zip")
+        val entryRoot = "node_modules/@taiga-ui/core"
+        val manifest = """{"name":"@taiga-ui/core","version":"5.37.0"}"""
+        val materializer = YarnPnpPackageMaterializer(root.resolve("cache"))
+
+        try {
+            createZip(firstArchive, mapOf("$entryRoot/package.json" to manifest, "$entryRoot/token.css" to "old"))
+            createZip(secondArchive, mapOf("$entryRoot/package.json" to manifest, "$entryRoot/token.css" to "new"))
+            val timestamp = FileTime.fromMillis(12_345L)
+            Files.setLastModifiedTime(firstArchive, timestamp)
+            Files.setLastModifiedTime(secondArchive, timestamp)
+            assertEquals(Files.size(firstArchive), Files.size(secondArchive))
+
+            try {
+                Files.createSymbolicLink(link, firstArchive.fileName)
+            } catch (_: UnsupportedOperationException) {
+                assumeTrue("Symbolic links are required for retargeting.", false)
+            } catch (error: AccessDeniedException) {
+                if (!System.getProperty("os.name").startsWith("Windows")) throw error
+                assumeTrue("Creating a symlink requires Windows symlink privileges.", false)
+            }
+
+            val first = requireNotNull(materializer.materialize(root, "./core.zip/$entryRoot", "core"))
+            assertEquals("old", Files.readString(first.root.resolve("token.css")))
+            Files.delete(link)
+            Files.createSymbolicLink(link, secondArchive.fileName)
+            val second = requireNotNull(materializer.materialize(root, "./core.zip/$entryRoot", "core"))
+
+            assertEquals("new", Files.readString(second.root.resolve("token.css")))
+            assertNotEquals(first.root, second.root)
+            assertNotEquals(first.contentVersion, second.contentVersion)
+            assertEquals(setOf(link, secondArchive.toRealPath()), second.invalidationRoots)
+            assertEquals("old", Files.readString(first.root.resolve("token.css")))
+            assertEquals(second, materializer.materialize(root, "./core.zip/$entryRoot", "core"))
         } finally {
             root.toFile().deleteRecursively()
         }
