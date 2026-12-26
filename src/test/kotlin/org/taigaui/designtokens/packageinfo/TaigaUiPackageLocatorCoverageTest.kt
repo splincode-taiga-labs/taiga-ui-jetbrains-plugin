@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.taigaui.designtokens.documentation.TaigaUiVersionDetector
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -141,6 +142,19 @@ class TaigaUiPackageLocatorCoverageTest {
     }
 
     @Test
+    fun `yarn pnp canonical dependency wins over aliases regardless of version or order`() {
+        val workspace = Files.createTempDirectory("taiga-locator-pnp-aliases")
+
+        try {
+            for ((canonical, aliased) in listOf("4.69.0" to "5.37.0", "5.37.0" to "4.69.0")) {
+                assertCanonicalPnpPackage(workspace.resolve(canonical), canonical, aliased)
+            }
+        } finally {
+            workspace.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `yarn pnp returns null when no taiga packages are reachable`() {
         val workspace = Files.createTempDirectory("taiga-locator-pnp-empty")
 
@@ -258,6 +272,61 @@ class TaigaUiPackageLocatorCoverageTest {
         val withoutCanonical = requireNotNull(locator.locate(source))
         assertTrue(withoutCanonical.packages.isEmpty())
         assertEquals("", withoutCanonical.contentVersion)
+    }
+
+    private fun assertCanonicalPnpPackage(
+        app: Path,
+        canonical: String,
+        aliased: String,
+    ) {
+        val source = app.resolve("src/app.ts")
+        val core = app.resolve("packages/core")
+        val alias = app.resolve("packages/alias")
+        write(source, "export {};")
+        write(core.resolve("package.json"), """{"name":"@taiga-ui/core","version":"$canonical"}""")
+        write(alias.resolve("package.json"), """{"name":"@taiga-ui/core","version":"$aliased"}""")
+        val direct = """["@taiga-ui/core","npm:$canonical"]"""
+        val previous = """["@taiga-ui/core-previous",["@taiga-ui/core","npm:$aliased"]]"""
+
+        for (dependencies in listOf("$direct,$previous", "$previous,$direct")) {
+            writeAliasedPnp(app, canonical, aliased, dependencies)
+            val locator = TaigaUiPackageLocator()
+
+            assertEquals(
+                core.toRealPath(),
+                requireNotNull(locator.locate(source)).packages.getValue("@taiga-ui/core").root,
+            )
+            assertEquals(canonical, TaigaUiVersionDetector(locator).detect(source)?.version)
+        }
+
+        core.toFile().deleteRecursively()
+        assertNull(TaigaUiPackageLocator().locate(source))
+
+        writeAliasedPnp(app, canonical, aliased, previous)
+        assertEquals(aliased, TaigaUiVersionDetector().detect(source)?.version)
+    }
+
+    private fun writeAliasedPnp(
+        app: Path,
+        canonical: String,
+        aliased: String,
+        dependencies: String,
+    ) {
+        write(
+            app.resolve(".pnp.data.json"),
+            """
+            {
+              "enableTopLevelFallback": false,
+              "packageRegistryData": [
+                [null, [[null, {"packageLocation":"./","packageDependencies":[$dependencies]}]]],
+                ["@taiga-ui/core", [
+                  ["npm:$canonical", {"packageLocation":"./packages/core/","packageDependencies":[]}],
+                  ["npm:$aliased", {"packageLocation":"./packages/alias/","packageDependencies":[]}]
+                ]]
+              ]
+            }
+            """.trimIndent(),
+        )
     }
 
     private fun writePnp(
