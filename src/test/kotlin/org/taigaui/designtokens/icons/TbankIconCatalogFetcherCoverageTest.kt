@@ -66,6 +66,37 @@ class TbankIconCatalogFetcherCoverageTest {
         assertEquals(listOf(URI.create("$ICONS_BASE_URL/data.json")), client.requestedUris)
     }
 
+    @Test
+    fun `tries mirrors when HTTP success contains invalid catalog structure`() {
+        val catalog = """{"icons":{"flags":["ab"]}}"""
+        val (fetcher, client) =
+            newFetcher(
+                listOf(
+                    200 to """{"metadata":{"icons":{"flags":["bogus"]}}}""",
+                    200 to """{"icons":{"flags":[{"name":"bogus"}]}}""",
+                    200 to catalog,
+                ),
+            )
+
+        assertEquals(catalog, fetcher.fetch())
+        assertEquals(ICONS_BASE_URLS.map { URI.create("$it/data.json") }, client.requestedUris)
+    }
+
+    @Test
+    fun `tries next mirror when primary response is not a complete JSON document`() {
+        val catalog = """{"icons":{"flags":["ab"]}}"""
+        val (fetcher, client) =
+            newFetcher(
+                listOf(
+                    200 to "$catalog broken",
+                    200 to catalog,
+                ),
+            )
+
+        assertEquals(catalog, fetcher.fetch())
+        assertEquals(ICONS_BASE_URLS.take(2).map { URI.create("$it/data.json") }, client.requestedUris)
+    }
+
     private fun newFetcher(
         status: Int,
         body: String,

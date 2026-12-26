@@ -154,6 +154,50 @@ class CdnIconCatalogCacheTest {
         assertFalse(snapshot.isFresh(fetchedAt.plusMillis(900_000)))
     }
 
+    @Test
+    fun `nested metadata catalog cannot replace a last known good snapshot`() {
+        val root = temporaryFolder.newFolder().toPath()
+        val cache = CdnIconCatalogCache(root)
+        val fetchedAt = Instant.parse("2026-01-01T00:00:00Z")
+        var now = fetchedAt.plusSeconds(901)
+        cache.write(CONTENT, fetchedAt)
+        val repository =
+            CdnIconCatalogRepository(
+                TaigaNetworkAccess { TaigaNetworkMode.ONLINE },
+                IconCatalogFetcher { """{"metadata":{"icons":{"flags":["bogus"]}}}""" },
+                cache,
+            ) { now }
+
+        val result = repository.load()
+        assertEquals(NAMES, result.catalog.names)
+        assertEquals(IconCatalogCachePolicy.REMOTE_RETRY, result.cachePolicy)
+        assertEquals(fetchedAt, cache.read()?.fetchedAt)
+        now = now.plusSeconds(1)
+        assertEquals(NAMES, repository.load().catalog.names)
+    }
+
+    @Test
+    fun `catalog groups expose only direct string members from the top level icons object`() {
+        val cache = CdnIconCatalogCache(temporaryFolder.newFolder().toPath())
+        val content =
+            """
+            {
+              "metadata": {"icons": {"flags": ["bogus"]}},
+              "icons": {
+                "flags": [null, 1, true, {"label":"bogus"}, ["nested"], "valid"],
+                "unsupported": {"inner": ["bogus"]},
+                "escaped": ["arrow\u002dleft"]
+              }
+            }
+            """.trimIndent()
+
+        assertEquals(
+            listOf("@tui.escaped.arrow-left", "@tui.flags.valid"),
+            cache.write(content, Instant.now())?.catalog?.names,
+        )
+        assertEquals(listOf("@tui.escaped.arrow-left", "@tui.flags.valid"), cache.read()?.catalog?.names)
+    }
+
     private companion object {
         const val CONTENT = """{"icons":{"fancy/medium":["info-circle"]}}"""
         val NAMES = listOf("@tui.fancy.medium.info-circle")

@@ -1,5 +1,9 @@
 package org.taigaui.designtokens.icons
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageLocator
@@ -157,19 +161,23 @@ internal object TbankIconCatalogParser {
     fun parse(content: String): List<String> = parseEntries(content).map(IconCatalogEntry::name)
 
     fun parseEntries(content: String): List<IconCatalogEntry> {
-        val iconsBody = ICONS_OBJECT.find(content)?.groupValues?.get(1) ?: return emptyList()
+        val root = runCatching { Json.parseToJsonElement(content) as? JsonObject }.getOrNull()
+        val icons = root?.get("icons") as? JsonObject ?: return emptyList()
 
-        return ICON_GROUP
-            .findAll(iconsBody)
-            .flatMap { group ->
-                val path = normalizeGroupPath(group.groupValues[1])
+        return icons.entries
+            .asSequence()
+            .flatMap { (rawPath, members) ->
+                val path = normalizeGroupPath(rawPath)
+                val names = members as? JsonArray
 
-                if (path == null) {
+                if (path == null || names == null) {
                     emptySequence()
                 } else {
-                    ICON_NAME
-                        .findAll(group.groupValues[2])
-                        .mapNotNull { match -> createRemoteEntry(path, match.groupValues[1]) }
+                    names
+                        .asSequence()
+                        .filterIsInstance<JsonPrimitive>()
+                        .filter(JsonPrimitive::isString)
+                        .mapNotNull { name -> createRemoteEntry(path, name.content) }
                 }
             }.distinctBy(IconCatalogEntry::name)
             .sortedBy(IconCatalogEntry::name)
@@ -206,18 +214,6 @@ internal object TbankIconCatalogParser {
             .takeIf { segment ->
                 segment.isNotEmpty() && segment != "." && segment != ".." && segment.all(Char::isIconNameCharacter)
             }
-
-    private val ICONS_OBJECT =
-        Regex(
-            pattern = "\\\"icons\\\"\\s*:\\s*\\{(.*?)\\}\\s*(?:,|\\})",
-            option = RegexOption.DOT_MATCHES_ALL,
-        )
-    private val ICON_GROUP =
-        Regex(
-            pattern = "\\\"([^\\\"]+)\\\"\\s*:\\s*\\[(.*?)]",
-            option = RegexOption.DOT_MATCHES_ALL,
-        )
-    private val ICON_NAME = Regex("\\\"([^\\\"]+)\\\"")
 }
 
 internal class TbankIconCatalogFetcher(
