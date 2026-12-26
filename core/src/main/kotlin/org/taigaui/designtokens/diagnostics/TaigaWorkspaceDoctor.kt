@@ -1,11 +1,13 @@
 package org.taigaui.designtokens.diagnostics
 
+import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
+import com.google.gson.Strictness
 import org.taigaui.designtokens.documentation.TaigaUiVersionDetector
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
@@ -67,22 +69,48 @@ internal class TaigaAppFinder(
     private var visitedDirectories = 0
 
     fun readAngularProjects() {
+        checkCancelled()
         val config = root.resolve("angular.json")
-        if (!Files.isRegularFile(config) || Files.isSymbolicLink(config)) return
-        val projects =
-            runCatching {
-                Files.newBufferedReader(config).use { reader ->
-                    (JsonParser.parseReader(reader) as? JsonObject)?.get("projects") as? JsonObject
-                }
-            }.getOrNull() ?: return
+        if (Files.notExists(config, LinkOption.NOFOLLOW_LINKS)) return
+        val projects = readProjects(config)
+        if (projects == null) {
+            partial = true
+            return
+        }
+
+        val nxWorkspace = Files.isRegularFile(root.resolve("nx.json"), LinkOption.NOFOLLOW_LINKS)
         for ((_, entry) in projects.entrySet()) {
-            val directory =
-                (entry as? JsonObject)
-                    ?.get("root")
-                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
-            runCatching { directory?.asString?.let(root::resolve)?.let(::add) }
+            checkCancelled()
+            val directory = (entry as? JsonObject)?.get("root") ?: entry.takeIf { nxWorkspace }
+            val path =
+                runCatching {
+                    directory
+                        ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                        ?.asString
+                        ?.let(root::resolve)
+                }.getOrNull()
+            if (path == null || !add(path)) partial = true
         }
     }
+
+    private fun readProjects(config: Path): JsonObject? =
+        runCatching {
+            if (Files.isRegularFile(config, LinkOption.NOFOLLOW_LINKS)) {
+                Files.newBufferedReader(config).use { reader ->
+                    val workspace = GSON.fromJson(reader, JsonObject::class.java)
+                    // Angular's workspace schema allows projects to be omitted.
+                    if (workspace != null &&
+                        !workspace.has("projects")
+                    ) {
+                        JsonObject()
+                    } else {
+                        workspace?.get("projects") as? JsonObject
+                    }
+                }
+            } else {
+                null
+            }
+        }.getOrNull()
 
     override fun preVisitDirectory(
         dir: Path,
@@ -116,18 +144,26 @@ internal class TaigaAppFinder(
         return FileVisitResult.CONTINUE
     }
 
-    private fun add(directory: Path) {
+    private fun add(directory: Path): Boolean {
         val candidate = directory.toAbsolutePath().normalize()
-        if (!candidate.startsWith(root) || !Files.isDirectory(candidate)) return
-        val parts = generateSequence(candidate, Path::getParent).takeWhile { it != root }
-        if (parts.any { Files.isSymbolicLink(it) || isExcluded(it) }) return
-        if (directories.size < 200) directories.add(candidate) else partial = true
+        if (!isAdmittedDirectory(candidate)) return false
+        val withinLimit = candidate in directories || directories.size < 200
+        if (withinLimit) directories.add(candidate) else partial = true
+        return withinLimit
     }
+
+    private fun isAdmittedDirectory(candidate: Path): Boolean =
+        candidate.startsWith(root) &&
+            Files.isDirectory(candidate) &&
+            generateSequence(candidate, Path::getParent)
+                .takeWhile { it != root }
+                .none { Files.isSymbolicLink(it) || isExcluded(it) }
 
     private fun isExcluded(path: Path): Boolean =
         path.fileName.toString().let { it.startsWith('.') || it in EXCLUDED_DIRECTORIES }
 
     private companion object {
+        val GSON = GsonBuilder().setStrictness(Strictness.LENIENT).create()
         val EXCLUDED_DIRECTORIES = setOf("node_modules", "build", "dist", "coverage", "vendor")
         val APP_MANIFESTS = setOf("package.json", "project.json")
     }
