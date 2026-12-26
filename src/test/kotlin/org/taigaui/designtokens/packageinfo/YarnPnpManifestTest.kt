@@ -1,5 +1,6 @@
 package org.taigaui.designtokens.packageinfo
 
+import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -194,6 +195,50 @@ class YarnPnpManifestTest {
         Files.delete(root.resolve(".pnp.data.json"))
         Files.writeString(root.resolve(".pnp.cjs"), "module.exports = {};")
         assertNull(reader.read(root))
+    }
+
+    @Test
+    fun `reader rejects invalid JSON rather than guessing package reachability`() {
+        val root = Files.createTempDirectory("pnp-reader-strict")
+        val data = root.resolve(".pnp.data.json")
+        val loader = root.resolve(".pnp.cjs")
+        val reader = YarnPnpManifestReader()
+        val invalid =
+            listOf(
+                """{packageRegistryData:[],enableTopLevelFallback:true}""",
+                """{'packageRegistryData':[],'enableTopLevelFallback':true}""",
+                """{/* comment */"packageRegistryData":[],"enableTopLevelFallback":true}""",
+            )
+
+        for (json in invalid) {
+            Files.writeString(data, json)
+            assertNull(json, reader.read(root))
+            Files.delete(data)
+            Files.writeString(loader, "const RAW_RUNTIME_STATE = ${Gson().toJson(json)};")
+            assertNull(json, reader.read(root))
+            Files.delete(loader)
+        }
+
+        val valid = """{"packageRegistryData":[],"enableTopLevelFallback":true}"""
+        Files.writeString(data, valid)
+        assertTrue(requireNotNull(reader.read(root)).enableTopLevelFallback)
+    }
+
+    @Test
+    fun `reader does not coerce malformed scope policies`() {
+        val root = Files.createTempDirectory("pnp-reader-invalid-fallback")
+        val data = root.resolve(".pnp.data.json")
+        val reader = YarnPnpManifestReader()
+
+        for (value in listOf(""""true"""", "1", "[]")) {
+            Files.writeString(data, """{"packageRegistryData":[],"enableTopLevelFallback":$value}""")
+            assertNull(value, reader.read(root))
+            Files.writeString(
+                data,
+                """{"packageRegistryData":[[null,[[null,{"packageLocation":"./","discardFromLookup":$value}]]]]}""",
+            )
+            assertNull(value, reader.read(root))
+        }
     }
 
     @Test

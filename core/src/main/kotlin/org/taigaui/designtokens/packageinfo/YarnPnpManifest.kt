@@ -1,9 +1,10 @@
 package org.taigaui.designtokens.packageinfo
 
+import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
+import com.google.gson.Strictness
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.ArrayDeque
@@ -160,14 +161,9 @@ internal class YarnPnpManifestReader {
         json: String,
     ): YarnPnpManifest? =
         runCatching {
-            val rootObject = JsonParser.parseString(json).asJsonObject
+            val rootObject = requireNotNull(GSON.fromJson(json, JsonObject::class.java))
             val packages = parsePackages(rootObject)
-            val enableTopLevelFallback =
-                rootObject
-                    .get("enableTopLevelFallback")
-                    ?.takeUnless { element -> element.isJsonNull }
-                    ?.asBoolean
-                    ?: false
+            val enableTopLevelFallback = rootObject.optionalBoolean("enableTopLevelFallback")
 
             YarnPnpManifest(
                 root = root,
@@ -213,12 +209,7 @@ internal class YarnPnpManifestReader {
                         locator = locator,
                         packageLocation = packageLocation,
                         packageDependencies = parseDependencies(packageData),
-                        discardFromLookup =
-                            packageData
-                                .get("discardFromLookup")
-                                ?.takeUnless { element -> element.isJsonNull }
-                                ?.asBoolean
-                                ?: false,
+                        discardFromLookup = packageData.optionalBoolean("discardFromLookup"),
                     )
             }
         }
@@ -358,6 +349,13 @@ internal class YarnPnpManifestReader {
             Files.size(path).toString() + ":" + Files.getLastModifiedTime(path).toMillis()
         }.getOrDefault("unknown")
 
+    private fun JsonObject.optionalBoolean(key: String): Boolean {
+        val value = get(key)?.takeUnless { it.isJsonNull } ?: return false
+        require(value.isJsonPrimitive && value.asJsonPrimitive.isBoolean)
+
+        return value.asBoolean
+    }
+
     private fun JsonElement.stringOrNull(): String? =
         takeUnless { element -> element.isJsonNull }
             ?.takeIf { element -> element.isJsonPrimitive }
@@ -368,6 +366,7 @@ internal class YarnPnpManifestReader {
             ?.get(index)
 
     private companion object {
+        val GSON = GsonBuilder().setStrictness(Strictness.STRICT).create()
         const val PNP_LOADER_FILE = ".pnp.cjs"
         const val PNP_DATA_FILE = ".pnp.data.json"
         const val RAW_RUNTIME_STATE = "RAW_RUNTIME_STATE"
