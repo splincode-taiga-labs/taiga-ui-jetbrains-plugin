@@ -72,7 +72,7 @@ internal class ProjectStylesheetImportCache(
 
     private fun parse(sourceFile: Path): List<String> =
         readText(sourceFile)
-            ?.let(ProjectStylesheetImportParser::parse)
+            ?.let { content -> ProjectStylesheetImportParser.parse(sourceFile, content) }
             .orEmpty()
 
     private fun cachedImports(

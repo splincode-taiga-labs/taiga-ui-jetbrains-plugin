@@ -57,12 +57,46 @@ internal class ProjectStylesheetImportResolver(
 }
 
 internal object ProjectStylesheetImportParser {
-    fun parse(content: CharSequence): List<String> =
-        IMPORT_DIRECTIVE_PATTERN
-            .findAll(content)
-            .flatMap { directive -> importPaths(directive.groupValues[2]) }
-            .filter(String::isNotEmpty)
-            .toList()
+    fun parse(
+        sourceFile: Path,
+        content: CharSequence,
+    ): List<String> {
+        val extension =
+            sourceFile.fileName
+                .toString()
+                .substringAfterLast('.')
+                .lowercase()
+
+        return parse(content, lineComments = extension == "scss" || extension == "less")
+    }
+
+    fun parse(
+        content: CharSequence,
+        lineComments: Boolean = false,
+    ): List<String> =
+        buildList {
+            val tokens = if (lineComments) PREPROCESSOR_TOKENS else CSS_TOKENS
+            var body: StringBuilder? = null
+            var previousEnd = 0
+
+            for (token in tokens.findAll(content)) {
+                body?.append(content, previousEnd, token.range.first)
+
+                when {
+                    token.groups["directive"] != null -> body = StringBuilder()
+                    token.groups["comment"] != null -> body?.append(' ')
+                    token.groups["literal"] != null -> body?.append(token.value)
+                    token.value == ";" -> {
+                        body?.let { addAll(importPaths(it.toString()).filter(String::isNotEmpty)) }
+                        body = null
+                    }
+
+                    else -> body = null
+                }
+
+                previousEnd = token.range.last + 1
+            }
+        }
 
     private fun importPaths(body: String): Sequence<String> {
         val quoted =
@@ -80,7 +114,23 @@ internal object ProjectStylesheetImportParser {
         }
     }
 
-    private val IMPORT_DIRECTIVE_PATTERN = Regex("""(?is)@(import|use|forward)\s+(.*?);""")
+    // Recognize lexical boundaries before extracting static paths. This is not a CSS/Sass evaluator.
+    private const val DOUBLE_QUOTED = """"(?:\\.|[^"\\\r\n]++)*+(?:"|(?=[\r\n]|\z))"""
+    private const val SINGLE_QUOTED = """'(?:\\.|[^'\\\r\n]++)*+(?:'|(?=[\r\n]|\z))"""
+    private const val QUOTED_TOKEN = """(?:$DOUBLE_QUOTED|$SINGLE_QUOTED)"""
+    private const val URL_TOKEN = """\burl\((?:$QUOTED_TOKEN|\\.|[^"'\\)]++)*+\)"""
+    private const val BLOCK_COMMENT = """/\*.*?(?:\*/|\z)"""
+    private const val LINE_COMMENT = """//[^\r\n]*"""
+    private const val IMPORT_DIRECTIVE = """@(?:import|use|forward)(?=\s|/\*)"""
+
+    private val CSS_TOKENS = tokens(BLOCK_COMMENT)
+    private val PREPROCESSOR_TOKENS = tokens("$BLOCK_COMMENT|$LINE_COMMENT")
+
+    private fun tokens(comments: String): Regex =
+        Regex(
+            """(?is)(?<comment>$comments)|(?<literal>$QUOTED_TOKEN|$URL_TOKEN)|(?<directive>$IMPORT_DIRECTIVE)|;|[{}]""",
+        )
+
     private val QUOTED_IMPORT_PATTERN = Regex("""[\"']([^\"']+)[\"']""")
     private val URL_IMPORT_PATTERN = Regex("""(?i)url\(\s*[^\"']*?([^\s)]+)\s*\)""")
 }

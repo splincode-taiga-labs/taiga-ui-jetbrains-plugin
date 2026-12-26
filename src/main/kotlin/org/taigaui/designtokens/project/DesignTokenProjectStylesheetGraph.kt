@@ -33,7 +33,7 @@ internal class DesignTokenProjectStylesheetGraph(
     },
     imports: (Path) -> List<String> = { path ->
         readText(path)
-            ?.let(ProjectStylesheetImportParser::parse)
+            ?.let { content -> ProjectStylesheetImportParser.parse(path, content) }
             .orEmpty()
     },
 ) {
