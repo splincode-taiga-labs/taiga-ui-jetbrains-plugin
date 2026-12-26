@@ -207,8 +207,32 @@ export function scan(path, limit = 50, signal) {
             if (!item.isFile() || !item.name.endsWith('.ts') || item.name.endsWith('.d.ts')) continue;
             try {
                 const text = load(file);
-                if (!text.includes('@angular/core') || !text.includes('Component')) continue;
+                const ordinary = text.includes('@angular/core') && text.includes('Component');
+                // Escaped module specifiers and identifier names are decoded by
+                // TypeScript. The fast text prefilter must not hide those imports.
+                if (!ordinary && (!text.includes('import') || !text.includes('\\'))) continue;
                 const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+                if (
+                    !ordinary &&
+                    !src.statements.some((stmt) => {
+                        if (
+                            !ts.isImportDeclaration(stmt) ||
+                            !ts.isStringLiteral(stmt.moduleSpecifier) ||
+                            stmt.moduleSpecifier.text !== '@angular/core' ||
+                            stmt.importClause?.isTypeOnly
+                        )
+                            return false;
+                        const bindings = stmt.importClause?.namedBindings;
+                        return (
+                            bindings &&
+                            (ts.isNamespaceImport(bindings) ||
+                                bindings.elements.some(
+                                    (item) => !item.isTypeOnly && (item.propertyName ?? item.name).text === 'Component',
+                                ))
+                        );
+                    })
+                )
+                    continue;
                 if (src.parseDiagnostics.length) {
                     skip(file, 'malformed_source');
                     continue;
