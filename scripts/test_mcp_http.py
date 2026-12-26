@@ -8,7 +8,7 @@ from mcp_client import connect
 
 
 @contextmanager
-def server_fixture(stream=False, bad_id=False, deny=None):
+def server_fixture(stream=False, bad_id=False, deny=None, response_patch=None):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -40,7 +40,8 @@ def server_fixture(stream=False, bad_id=False, deny=None):
                 result = {"tools": [{"name": "taiga_ui_convert_rem", "inputSchema": {}}]}
             else:
                 result = {"structuredContent": {"css": "20px"}}
-            message = json.dumps({"jsonrpc": "2.0", "id": -1 if bad_id else request["id"], "result": result})
+            message = json.dumps({"jsonrpc": "2.0", "id": -1 if bad_id else request["id"],
+                                  "result": result, **(response_patch or {})})
             if stream:
                 body = ("event: message\ndata: " + message + "\n\n").encode()
                 self.respond(200, body, "text/event-stream", "fixture-session" if method == "initialize" else None)
@@ -92,6 +93,18 @@ class StreamableHttpTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid JSON-RPC"):
                 with connect(endpoint, transport="http") as session:
                     session.initialize()
+
+    def test_malformed_success_envelopes_are_not_accepted(self):
+        for stream in (False, True):
+            for patch in ({"jsonrpc": "1.0"}, {"id": True}, {"result": None},
+                          {"method": "ping"}, {"error": {"code": -32603, "message": "private server detail"}}):
+                with self.subTest(stream=stream, patch=patch), server_fixture(
+                        stream=stream, response_patch=patch) as (endpoint, requests):
+                    with self.assertRaises(ValueError) as failure:
+                        with connect(endpoint, transport="http") as session:
+                            session.initialize()
+                    self.assertNotIn("private server detail", str(failure.exception))
+                    self.assertEqual([r[0] for r in requests], ["initialize", "DELETE"])
 
     def test_rejects_nonlocal_endpoint(self):
         with self.assertRaisesRegex(ValueError, "local MCP URL"):

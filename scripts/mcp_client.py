@@ -109,6 +109,17 @@ class DirectProjectSession:
         return self.session.call(name, project_arguments(self.tools, name, arguments, self.project_path))
 
 
+def response_result(message, request_id, method):
+    # IDs generated here are numeric. Python booleans compare equal to 0/1,
+    # but JSON-RPC booleans are not numeric request IDs.
+    if (not isinstance(message, dict) or message.get("jsonrpc") != "2.0"
+            or isinstance(message.get("id"), bool) or message.get("id") != request_id
+            or "method" in message or "error" in message
+            or not isinstance(message.get("result"), dict)):
+        raise ValueError(f"{method} returned an invalid JSON-RPC response or error.")
+    return message["result"]
+
+
 class McpSession:
     def __init__(self, events, post_address, timeout=60):
         self.events = events
@@ -136,10 +147,8 @@ class McpSession:
         for event, data in self.events:
             if event == "message" and data:
                 message = json.loads(data)
-                if message.get("id") == self.request_id:
-                    if "result" not in message:
-                        raise ValueError(f"{method} returned a JSON-RPC error.")
-                    return message["result"]
+                if isinstance(message, dict) and message.get("id") == self.request_id and "method" not in message:
+                    return response_result(message, self.request_id, method)
         raise ValueError(f"The MCP stream closed before the {method} response.")
 
     def initialize(self):
@@ -234,9 +243,7 @@ class StreamableHttpSession(McpSession):
                 else:
                     raise ValueError(f"{method} returned an unsupported content type.")
 
-                if not isinstance(message, dict) or message.get("id") != self.request_id or "result" not in message:
-                    raise ValueError(f"{method} returned an invalid JSON-RPC response or error.")
-                result = message["result"]
+                result = response_result(message, self.request_id, method)
                 if method == "initialize":
                     version = result.get("protocolVersion")
                     if version not in {"2025-03-26", "2025-06-18", "2025-11-25"}:
