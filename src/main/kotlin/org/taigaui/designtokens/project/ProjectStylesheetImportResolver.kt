@@ -51,6 +51,7 @@ internal class ProjectStylesheetImportResolver(
             .filter { path -> path.startsWith(workspaceRoot) }
             .filterNot { path -> ProjectStylesheetPathResolver.isNodeModulesPath(path, workspaceRoot) }
             .mapNotNull(ProjectStylesheetPathResolver::resolveSourceFile)
+            .filter { path -> ProjectStylesheetPathResolver.isWorkspaceStylesheet(path, workspaceRoot) }
             .firstOrNull()
     }
 }

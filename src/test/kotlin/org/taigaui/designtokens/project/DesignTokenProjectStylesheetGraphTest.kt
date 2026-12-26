@@ -292,6 +292,36 @@ class DesignTokenProjectStylesheetGraphTest : BasePlatformTestCase() {
             assertEquals(listOf(sourceFile.normalized()), scope.sourceFiles)
         }
 
+    fun testScopeDoesNotReadNestedDependencyOrOutOfWorkspaceEntries() =
+        withWorkspace { workspaceRoot ->
+            val source = createFile(workspaceRoot.resolve("apps/demo/styles.scss"), ":root {}")
+            val dependency = createFile(workspaceRoot.resolve("apps/demo/node_modules/pkg/styles.css"), ":root {}")
+            val reads = mutableListOf<Path>()
+
+            withWorkspace { outsideRoot ->
+                val outside = createFile(outsideRoot.resolve("styles.css"), ":root {}")
+                val graph =
+                    DesignTokenProjectStylesheetGraph(
+                        project,
+                        imports = { path ->
+                            reads.add(path)
+                            emptyList()
+                        },
+                    )
+                val scope =
+                    graph.buildScope(
+                        ProjectStylesheetIndexRequest(
+                            workspaceRoot,
+                            source.parent,
+                            listOf(source, dependency, outside),
+                        ),
+                    )
+
+                assertEquals(listOf(source.normalized()), scope.sourceFiles)
+                assertEquals(listOf(source.normalized()), reads)
+            }
+        }
+
     fun testFindsWorkspaceWithoutAnExplicitRootHint() =
         withWorkspace { workspaceRoot ->
             createFile(workspaceRoot.resolve("package.json"), "{}")

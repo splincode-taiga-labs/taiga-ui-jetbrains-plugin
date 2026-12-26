@@ -88,8 +88,7 @@ internal class DesignTokenProjectStylesheetGraph(
             val sourceFile = ProjectStylesheetPathResolver.normalize(path)
 
             if (
-                !ProjectStylesheetPathResolver.isStylesheet(sourceFile) ||
-                ProjectStylesheetPathResolver.isNodeModulesPath(sourceFile, workspaceRoot) ||
+                !ProjectStylesheetPathResolver.isWorkspaceStylesheet(sourceFile, workspaceRoot) ||
                 !visited.add(sourceFile)
             ) {
                 return
