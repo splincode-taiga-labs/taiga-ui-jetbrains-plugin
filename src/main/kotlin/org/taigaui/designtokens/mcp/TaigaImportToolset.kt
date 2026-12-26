@@ -33,6 +33,7 @@ import org.taigaui.designtokens.imports.TaigaImportMove
 import org.taigaui.designtokens.imports.findTaigaImportMoves
 import org.taigaui.designtokens.imports.taigaImports
 import org.taigaui.designtokens.imports.taigaPackageName
+import org.taigaui.designtokens.project.requireTaigaIndexes
 
 @Suppress("FunctionName", "unused")
 class TaigaImportToolset : McpToolset {
@@ -85,9 +86,11 @@ internal fun taigaImportPlan(
     file: VirtualFile,
 ): TaigaImportPlan {
     check(!file.isDirectory && file.extension == "ts") { "Select an existing TypeScript file." }
+    project.requireTaigaIndexes()
 
     return ReadAction
         .nonBlocking<TaigaImportPlan> {
+            project.requireTaigaIndexes()
             val psi = checkNotNull(PsiManager.getInstance(project).findFile(file) as? JSFile)
             val document = checkNotNull(FileDocumentManager.getInstance().getDocument(file))
             check(document.textLength <= MAX_IMPORT_FILE_LENGTH) { "Select a TypeScript file of at most 1 MiB." }
@@ -97,7 +100,6 @@ internal fun taigaImportPlan(
 
             TaigaImportPlan(file, snapshot, revisions, preview)
         }.withDocumentsCommitted(project)
-        .inSmartMode(project)
         .expireWith(project)
         .executeSynchronously()
 }
@@ -185,6 +187,7 @@ internal class TaigaImportPlan(
             .writeCommandAction(project)
             .withName(IMPORT_TITLE)
             .run<RuntimeException> {
+                project.requireTaigaIndexes()
                 check(
                     file.isValid &&
                         file.isWritable &&

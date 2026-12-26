@@ -9,6 +9,7 @@ import com.intellij.mcpserver.annotations.McpToolHintValue.TRUE
 import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
@@ -79,7 +80,8 @@ class TaigaExampleToolset : McpToolset {
                             }
                         }
                         match.toJson(snapshot != null, compact) { section ->
-                            val confirmed = section.importCandidates(section.packageNames).filter(verified::contains)
+                            val confirmed =
+                                section.importCandidates(section.packageNames).filter(verified.orEmpty()::contains)
                             put(
                                 "verifiedExports",
                                 confirmed.jsonArray { target ->
@@ -89,7 +91,10 @@ class TaigaExampleToolset : McpToolset {
                                     }
                                 },
                             )
-                            put("exportVerification", exportVerification(section, confirmed, !file.isDirectory))
+                            put(
+                                "exportVerification",
+                                exportVerification(section, confirmed, !file.isDirectory, verified == null),
+                            )
                         }
                     },
                 )
@@ -101,6 +106,7 @@ private fun exportVerification(
     section: TaigaEntityDoc,
     confirmed: List<TaigaImportTarget>,
     hasSourceFile: Boolean,
+    indexesUnavailable: Boolean,
 ) = buildJsonObject {
     val unconfirmed = section.publicSymbols - confirmed.map { it.symbol }.toSet()
     put(
@@ -114,7 +120,14 @@ private fun exportVerification(
         },
     )
     if (hasSourceFile && unconfirmed.isNotEmpty() && section.packageNames.isNotEmpty()) {
-        put("reason", "Check the installed package public exports and TypeScript resolution from this source file.")
+        put(
+            "reason",
+            if (indexesUnavailable) {
+                "Project indexes are not available; installed exports were not verified."
+            } else {
+                "Check the installed package public exports and TypeScript resolution from this source file."
+            },
+        )
     }
     put("unconfirmedSymbols", unconfirmed.sorted().jsonStrings())
 }
@@ -128,18 +141,19 @@ private fun verifyExports(
     project: Project,
     file: VirtualFile,
     candidates: List<TaigaImportTarget>,
-): Set<TaigaImportTarget> {
+): Set<TaigaImportTarget>? {
     if (candidates.isEmpty() || file.isDirectory) return emptySet()
+    if (DumbService.isDumb(project)) return null
 
     return ReadAction
-        .nonBlocking<Set<TaigaImportTarget>> {
+        .nonBlocking<Set<TaigaImportTarget>?> {
+            if (DumbService.isDumb(project)) return@nonBlocking null
             PsiManager
                 .getInstance(project)
                 .findFile(file)
                 ?.verifyTaigaExports(candidates)
                 .orEmpty()
         }.withDocumentsCommitted(project)
-        .inSmartMode(project)
         .expireWith(project)
         .executeSynchronously()
 }

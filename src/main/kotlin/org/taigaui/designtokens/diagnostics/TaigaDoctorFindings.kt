@@ -13,6 +13,7 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
 import com.intellij.util.PairProcessor
+import org.taigaui.designtokens.project.requireTaigaIndexes
 import java.nio.file.Path
 
 internal data class TaigaDoctorFinding(
@@ -37,6 +38,7 @@ internal suspend fun collectTaigaDoctorFindings(
     limit: Int,
     upgrade: UpgradeImpact? = null,
 ): TaigaDoctorFindings? {
+    project.requireTaigaIndexes()
     val scopeMode = if (upgrade == null) mode else TaigaDoctorMode.APP
     val directory = resolveTaigaDoctorDirectory(project, source, scopeMode) ?: return null
     val root = Path.of(checkNotNull(project.basePath))
@@ -50,6 +52,7 @@ internal suspend fun collectTaigaDoctorFindings(
 
         for (file in candidates.take(MAX_FILES).filter { it.length <= MAX_FILE_BYTES }) {
             indicator.checkCanceled()
+            project.requireTaigaIndexes()
             val relative = root.relativize(file.toNioPath()).joinToString("/")
             val remaining = limit + 1 - findings.size
 
@@ -59,6 +62,7 @@ internal suspend fun collectTaigaDoctorFindings(
             if (findings.size > limit) break
         }
 
+        project.requireTaigaIndexes()
         TaigaDoctorFindings(
             application,
             findings.take(limit),
@@ -82,6 +86,7 @@ private fun Project.inspectDoctorFile(
 ): List<TaigaDoctorFinding> =
     ReadAction
         .nonBlocking<List<TaigaDoctorFinding>> {
+            requireTaigaIndexes()
             val psi = PsiManager.getInstance(this).findFile(file) ?: return@nonBlocking emptyList()
             val bindings = scan.upgrade?.bindings(psi, relative, limit, scan.indicator).orEmpty()
             if (bindings.size >= limit) return@nonBlocking bindings
@@ -116,7 +121,6 @@ private fun Project.inspectDoctorFile(
                     .toList()
             bindings + findings
         }.withDocumentsCommitted(this)
-        .inSmartMode(this)
         .expireWith(this)
         .executeSynchronously()
 

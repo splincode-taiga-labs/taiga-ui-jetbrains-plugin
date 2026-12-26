@@ -3,6 +3,7 @@ package org.taigaui.designtokens.mcp
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.util.concurrency.AppExecutorUtil
@@ -74,6 +75,39 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
                 ).successData()
                 .status(),
         )
+    }
+
+    fun testImportPreviewAndApplyRejectUnavailableIndexes() {
+        val file = createImportFixture()
+        val document = requireNotNull(FileDocumentManager.getInstance().getDocument(file))
+        val preview = tool("taiga_ui_preview_import_fixes")
+        val apply = tool("taiga_ui_apply_import_fixes")
+        val initial = preview.callInProject(sourceArgs()).successData()
+        val applyArgs =
+            buildJsonObject {
+                put("source", "app.ts")
+                put("revision", requireNotNull(initial["revision"]))
+            }
+        val plan =
+            PlatformTestUtil.waitForFuture(
+                AppExecutorUtil.getAppExecutorService().submit(Callable { taigaImportPlan(project, file) }),
+            )
+
+        DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            for ((operation, arguments) in listOf(preview to sourceArgs(), apply to applyArgs)) {
+                val result = operation.callInProject(arguments)
+                assertTrue(result.isError)
+                assertTrue(result.toString().contains("Project indexes are not available"))
+            }
+            val failure = runCatching { plan.apply(project) }.exceptionOrNull()
+            assertTrue(
+                generateSequence(failure) { it.cause }.any { it.message?.contains("indexes are not available") == true },
+            )
+            assertEquals(ORIGINAL, document.text)
+        }
+
+        assertEquals("1", preview.callInProject(sourceArgs()).successData()["total"]?.jsonPrimitive?.content)
+        assertEquals(ORIGINAL, document.text)
     }
 
     private fun createImportFixture(): VirtualFile {

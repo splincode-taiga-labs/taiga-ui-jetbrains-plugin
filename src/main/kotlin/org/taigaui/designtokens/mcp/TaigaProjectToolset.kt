@@ -30,6 +30,7 @@ import org.taigaui.designtokens.icons.CdnIconCatalogCache
 import org.taigaui.designtokens.icons.IconCompletionService
 import org.taigaui.designtokens.localNode
 import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
+import org.taigaui.designtokens.project.requireTaigaIndexes
 import org.taigaui.designtokens.releases.TaigaReleaseFeed
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
@@ -97,6 +98,7 @@ class TaigaProjectToolset : McpToolset {
                     "migration", "upgrade" -> TaigaDoctorMode.MIGRATION
                     else -> error("Use app, upgrade or migration for the inspection mode.")
                 }
+            project.requireTaigaIndexes()
             val path = file.toNioPath()
             val upgrade =
                 if (mode == "upgrade") {

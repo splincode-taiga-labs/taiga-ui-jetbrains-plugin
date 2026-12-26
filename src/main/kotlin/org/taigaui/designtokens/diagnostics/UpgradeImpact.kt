@@ -10,6 +10,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import org.taigaui.designtokens.completion.verifiedSelectContract
+import org.taigaui.designtokens.project.requireTaigaIndexes
 import org.taigaui.designtokens.releases.TaigaReleaseVersion
 import java.nio.file.Path
 
@@ -98,10 +99,10 @@ private fun Project.verifiesTarget(
     ReadAction
         .nonBlocking<Boolean> {
             ProgressManager.checkCanceled()
+            requireTaigaIndexes()
             val file = PsiManager.getInstance(this).findFile(source)
             val target = file?.verifiedSelectContract()
             target?.version == version && !target.requiresNew
         }.withDocumentsCommitted(this)
-        .inSmartMode(this)
         .expireWith(this)
         .executeSynchronously()

@@ -144,7 +144,10 @@ exact color matching, icon catalog, and release feed from the IDE workflows. Too
 paths so an agent's app selection is independent of the active editor. MCP source validation rejects dependencies and
 symbolic links. Expensive filesystem work and result assembly run in the background, and source-level API lookup uses
 a read action over committed PSI that checks index readiness before scheduling and again inside the read action.
-If the selected project is in dumb mode, `api_at` returns an error rather than waiting indefinitely.
+If the selected project is in dumb mode, `api_at`, native app/migration/upgrade inspections and import preview/apply
+return an error rather than waiting indefinitely. Import writes recheck readiness under their write command.
+Examples remain available, but when indexes are unavailable the response leaves installed exports unconfirmed and
+explains why. The saved-template scanner remains independent of IDE index availability.
 
 An optional MCP tools provider uses JetBrains reflection to preserve the existing protocol names and tool descriptors.
 The provider checks the application settings when it builds the exposed list, and its tool wrappers check access again
