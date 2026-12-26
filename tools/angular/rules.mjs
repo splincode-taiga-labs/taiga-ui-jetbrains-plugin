@@ -86,19 +86,23 @@ export function inspect(text, inline, scope, report, skip) {
     function dropdown(owner, kind) {
         if (!field || !owner || owner.name !== 'tui-textfield') return;
         const children = elements(owner);
-        const template = children.find((n) => n instanceof TmplAstTemplate);
-        const marker = template?.templateAttrs[0];
-        const list = template?.children[0];
-        if (!marker || template.templateAttrs.length !== 1 || !(list instanceof TmplAstElement)) return;
         const legacy = lookup('TuiTextfieldDropdownDirective');
         const modern = lookup('TuiDropdownContent');
-        if (Boolean(legacy) === Boolean(modern) || marker.name !== (legacy ? 'tuiTextfieldDropdown' : 'tuiDropdown'))
-            return;
-        // A control inside a block shares the enclosing parent during traversal,
-        // but is not part of the proven two-element static owner.
+        if (Boolean(legacy) === Boolean(modern)) return;
+        const dropdownMarker = legacy ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+        const template = children.find(
+            (n) =>
+                n instanceof TmplAstTemplate &&
+                n.templateAttrs.length === 1 &&
+                n.templateAttrs[0].name === dropdownMarker,
+        );
+        // Structural directives, like control-flow blocks, can alter the
+        // owner's visible children. Only the known dropdown template itself
+        // is part of the proven static shape.
         if (
             owner.children.some(
                 (node) =>
+                    (node instanceof TmplAstTemplate && node !== template) ||
                     !(
                         node instanceof TmplAstElement ||
                         node instanceof TmplAstTemplate ||
@@ -111,6 +115,9 @@ export function inspect(text, inline, scope, report, skip) {
             skip('dynamic_dropdown_owner');
             return;
         }
+        const marker = template?.templateAttrs[0];
+        const list = template?.children[0];
+        if (!marker || !(list instanceof TmplAstElement)) return;
         if (children.length !== 2) return;
         const wrapper = lookup('TuiDataListWrapperComponent');
         if (
