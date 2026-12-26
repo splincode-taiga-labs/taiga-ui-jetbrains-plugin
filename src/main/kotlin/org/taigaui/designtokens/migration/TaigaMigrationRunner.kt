@@ -356,6 +356,7 @@ internal suspend fun runMigrationCommand(
         },
     )
     handler.startNotify()
+    val children = MigrationChildren()
 
     try {
         handler.processInput.close()
@@ -365,12 +366,12 @@ internal suspend fun runMigrationCommand(
                 throw MigrationDeadline()
             }
             currentCoroutineContext().ensureActive()
-            check(handler.process.descendants().use { it.limit(65).count() <= 64 }) {
+            check(children.observe(handler.process.toHandle())) {
                 "Too many migration subprocesses. Review the workspace."
             }
         }
     } finally {
-        handler.stopOwnedTree()
+        handler.stopOwnedTree(children)
     }
 
     val exitCode = checkNotNull(handler.exitCode)
@@ -380,15 +381,20 @@ internal suspend fun runMigrationCommand(
     }
 }
 
-private fun OSProcessHandler.stopOwnedTree() {
-    if (isProcessTerminated) return
-    val children = process.descendants().use { it.toList() }
-    destroyProcess()
-    val stopped = waitFor(5_000)
-    children.filter { it.isAlive }.forEach { it.destroyForcibly() }
-    if (!stopped) {
-        process.destroyForcibly()
-        check(waitFor(5_000)) { "Migration cleanup incomplete. Check the workspace." }
+private fun OSProcessHandler.stopOwnedTree(children: MigrationChildren) {
+    // Capture late children while the root is still available, but retain previously
+    // observed live handles even if they have already been reparented.
+    children.observe(process.toHandle())
+    try {
+        if (!isProcessTerminated) {
+            destroyProcess()
+            if (!waitFor(5_000)) {
+                process.destroyForcibly()
+                check(waitFor(5_000)) { "Migration cleanup incomplete. Check the workspace." }
+            }
+        }
+    } finally {
+        children.stop()
     }
 }
 
