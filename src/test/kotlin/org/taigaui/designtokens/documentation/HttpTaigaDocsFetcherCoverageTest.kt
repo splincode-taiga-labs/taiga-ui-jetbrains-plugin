@@ -2,6 +2,7 @@ package org.taigaui.designtokens.documentation
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.ServerSocket
 import java.net.URI
@@ -23,6 +24,23 @@ class HttpTaigaDocsFetcherCoverageTest {
             val fetcher = newFetcher()
 
             assertNull(fetcher.fetch(source(uri)))
+        }
+    }
+
+    @Test
+    fun `http fetcher accepts exact byte limit and rejects oversized bodies`() {
+        val atLimit = "я".repeat(TAIGA_DOCS_MAX_BYTES / 2)
+
+        for (chunked in listOf(false, true)) {
+            withServer(status = 200, body = atLimit, chunked = chunked) { uri ->
+                assertEquals(atLimit, newFetcher().fetch(source(uri)))
+            }
+            withServer(status = 200, body = atLimit + "x", chunked = chunked) { uri ->
+                assertTrue(
+                    "Oversized response must be rejected (chunked=$chunked)",
+                    newFetcher().fetch(source(uri)) == null,
+                )
+            }
         }
     }
 
@@ -59,6 +77,7 @@ class HttpTaigaDocsFetcherCoverageTest {
     private fun withServer(
         status: Int,
         body: String,
+        chunked: Boolean = false,
         block: (URI) -> Unit,
     ) {
         ServerSocket(0).use { server ->
@@ -75,15 +94,23 @@ class HttpTaigaDocsFetcherCoverageTest {
                         val reason = if (status in 200..299) "OK" else "Service Unavailable"
                         val output = socket.getOutputStream()
 
+                        val framing = if (chunked) "Transfer-Encoding: chunked" else "Content-Length: ${bytes.size}"
+
                         output.write(
                             (
                                 "HTTP/1.1 $status $reason\r\n" +
                                     "Content-Type: text/plain; charset=utf-8\r\n" +
-                                    "Content-Length: ${bytes.size}\r\n" +
+                                    "$framing\r\n" +
                                     "Connection: close\r\n\r\n"
                             ).toByteArray(),
                         )
+                        if (chunked) {
+                            output.write("${bytes.size.toString(16)}\r\n".toByteArray())
+                        }
                         output.write(bytes)
+                        if (chunked) {
+                            output.write("\r\n0\r\n\r\n".toByteArray())
+                        }
                         output.flush()
                     }
                 }
