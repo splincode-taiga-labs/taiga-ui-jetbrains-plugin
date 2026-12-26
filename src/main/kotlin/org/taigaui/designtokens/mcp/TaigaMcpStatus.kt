@@ -6,6 +6,13 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.SystemInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -29,9 +36,27 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Service(Service.Level.PROJECT)
-internal class TaigaMcpSessionStatus {
+internal class TaigaMcpSessionStatus(
+    private val scope: CoroutineScope,
+) {
     val id: String = UUID.randomUUID().toString()
     val successfulCall = AtomicBoolean()
+
+    suspend fun <T> whileOpen(action: suspend () -> T): T {
+        // Keep the MCP call's context, but let the project service own its lifetime.
+        val call = scope.async(currentCoroutineContext().minusKey(Job)) { action() }
+
+        return try {
+            call.await()
+        } finally {
+            // Cancellation of the requesting client must also stop the project-owned call.
+            if (!call.isCompleted) {
+                withContext(NonCancellable) {
+                    call.cancelAndJoin()
+                }
+            }
+        }
+    }
 }
 
 internal class TaigaMcpStatusReader(

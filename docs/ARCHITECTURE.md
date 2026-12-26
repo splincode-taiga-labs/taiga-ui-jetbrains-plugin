@@ -150,6 +150,9 @@ Examples remain available, but when indexes are unavailable the response leaves 
 explains why. The saved-template scanner remains independent of IDE index availability.
 
 An optional MCP tools provider uses JetBrains reflection to preserve the existing protocol names and tool descriptors.
+Project-dependent calls inherit the requesting MCP context and run in the corresponding project service scope.
+Closing the project or cancelling the request cancels that call without cancelling sibling projects. The pure rem
+conversion does not require the project scope.
 The provider checks the application settings when it builds the exposed list, and its tool wrappers check access again
 on every call. This enforces changes from **Apply** for clients that still have a cached list. In read-only mode the
 provider omits folder color apply and both migration execution tools. The mutation handlers recheck access after
