@@ -152,7 +152,7 @@ class WorkspaceAuditTest(unittest.TestCase):
         self.assertNotIn("/private/project", str(result))
 
     def test_explicit_project_path_scopes_all_advertised_calls(self):
-        session = Session({"convert_rem": {"css": "20px"}, "inspect_app": {"findings": [], "partial": False}})
+        session = Session({"convert_rem": {"css": "20px"}, "inspect_app": {"findings": [], "partial": False, "inspectedFiles": 1}})
         descriptors = session.list_tools()
         for name in ("inspect_project", "inspect_app"):
             descriptors[audit.PREFIX + name]["inputSchema"]["properties"] = {"projectPath": {"type": "string"}}
@@ -168,6 +168,28 @@ class WorkspaceAuditTest(unittest.TestCase):
         self.assertEqual(session.calls.count("inspect_project"), 2)
         self.assertEqual(result["tools"]["inspect_app"]["status"], "PASS")
         self.assertNotIn(path, str(result))
+
+    def test_app_inspection_requires_complete_nonempty_coverage(self):
+        cases = {name: self.cases[name] for name in ("inspect_project", "inspect_app")}
+        complete = {"application": "apps/demo", "mode": "app", "findings": [], "partial": False,
+                    "inspectedFiles": 24}
+        for changes, status, reason, overall in (
+            ({}, "PASS", "checked", "passed"),
+            ({"findings": [{"inspection": "DuplicateTaigaUIEventModifier"}]}, "PASS", "checked", "passed"),
+            ({"partial": True, "inspectedFiles": 500}, "UNAVAILABLE", "partial_app_inspection", "incomplete"),
+            ({"inspectedFiles": 0}, "UNAVAILABLE", "no_inspected_files", "incomplete"),
+            ({"inspectedFiles": True}, "FAIL", "unexpected_result", "failed"),
+            ({"inspectedFiles": -1}, "FAIL", "unexpected_result", "failed"),
+            ({"inspectedFiles": None}, "FAIL", "unexpected_result", "failed"),
+            ({"partial": "false"}, "FAIL", "unexpected_result", "failed"),
+            ({"findings": None}, "FAIL", "unexpected_result", "failed"),
+        ):
+            with self.subTest(changes=changes):
+                session = Session({"inspect_app": complete | changes}, exposed=set(cases))
+                result = audit.audit(session, cases, "4.69.0", exposure="read-only")
+                self.assertEqual(result["tools"]["inspect_app"], {"status": status, "reason": reason})
+                self.assertEqual(result["status"], overall)
+                self.assertTrue(result["networkRequestsUnchanged"])
 
     def test_target_project_error_is_not_reported_as_missing_counters(self):
         session = Session({"convert_rem": {"css": "20px"}})
