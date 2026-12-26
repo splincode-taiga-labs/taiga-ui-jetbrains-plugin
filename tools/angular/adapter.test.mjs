@@ -1460,3 +1460,25 @@ import {TuiInput} from 'previous-core';
     );
     assert.ok(scan(dir).skipped.some((s) => s.reason === 'ambiguous_version'));
 });
+
+test('escaped Angular import and decorator identifiers cannot hide template diagnostics', (t) => {
+    const dir = directory(t, root);
+    write(join(dir, 'clean.ts'), component("template:'<div></div>'"));
+    // An unrelated malformed source with escapes stays outside the scoped scan.
+    write(join(dir, 'unrelated.ts'), String.raw`import {x} from './other\u002ejs'; const broken =`);
+    write(join(dir, 'unrelated-core.ts'), String.raw`import {Injectable} from '@angular/\x63ore'; const broken =`);
+    write(join(dir, 'type-only.ts'), String.raw`import type {\u0043omponent} from '@angular/core'; const broken =`);
+    const ordinary = component("template:'<tui-tree/>'");
+    for (const encoded of [
+        ordinary.replace('@angular/core', String.raw`@angular/\x63ore`),
+        ordinary.replace('Component as C', String.raw`\u0043omponent as C`),
+        ordinary.replace('import {Component as C}', 'import * as ng').replace('@C(', String.raw`@ng.\u0043omponent(`),
+        ordinary.replace('@angular/core', '@angular/\\\ncore'),
+    ]) {
+        write(join(dir, 'bad.ts'), encoded);
+        const result = scan(dir);
+        assert.equal(result.analyzed, 2);
+        assert.equal(result.partial, false);
+        assert.ok(result.findings.some(({ id, file }) => id === 'TaigaTreeRequiredInput' && file === 'bad.ts'));
+    }
+});

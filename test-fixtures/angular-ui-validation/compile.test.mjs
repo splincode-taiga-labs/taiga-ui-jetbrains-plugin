@@ -349,3 +349,20 @@ test('recipe registry bounds compiler repair and rejects cycles and unverified c
     assert.equal(validateRecipe(broken, errors, (s) => s + ' ').status, 'failed');
     assert.equal(validateRecipe(broken, () => null).status, 'blocked');
 });
+
+test('strict Angular accepts escaped core import spellings and still validates bindings', (t) => {
+    const source = button('TuiButton', '<button tuiButton>Save</button>');
+    for (const encoded of [
+        source.replace('@angular/core', String.raw`@angular/\x63ore`),
+        source.replace('import {Component}', String.raw`import {\u0043omponent}`),
+        source.replace('import {Component}', 'import * as ng').replace('@Component(', String.raw`@ng.\u0043omponent(`),
+        source.replace('@angular/core', '@angular/\\\ncore'),
+    ]) {
+        assert.deepEqual(compile(t, encoded).errors, []);
+        expectError(
+            compile(t, encoded.replace('tuiButton>', 'tuiButton [loading]="true">')).errors,
+            -998002,
+            /bind to 'loading'/,
+        );
+    }
+});
