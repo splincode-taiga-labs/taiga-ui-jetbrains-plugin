@@ -138,6 +138,27 @@ test('unknown output can compile as a DOM event with an ignored or broad payload
     assert.deepEqual(compile(t, output('saved', '$event', 'value: number')).errors, []);
 });
 
+test('modern Select with a structural directive compiles but retains incomplete dropdown ownership', async (t) => {
+    const { scan } = await import(
+        process.env.TAIGA_SCAN_URL ?? new URL('../../tools/angular/scan.mjs', import.meta.url)
+    );
+    const template = selectTemplate({ includeNew: false }).replace('<input tuiSelect', '<input *ngIf="flag" tuiSelect');
+    const source = selectSource(template)
+        .replace(
+            "import {Component} from '@angular/core';",
+            "import {Component} from '@angular/core'; import {NgIf} from '@angular/common';",
+        )
+        .replace('imports: [', 'imports: [NgIf,');
+    const result = compile(t, source);
+    assert.deepEqual(result.errors, []);
+
+    const report = scan(result.directory);
+    assert.equal(report.analyzed, 1);
+    assert.equal(report.status, 'incomplete');
+    assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+    assert.deepEqual(report.findings, []);
+});
+
 test('modern Select resolves the installed dropdown and wrapper', (t) => {
     for (const includeNew of v5 ? [false] : [false, true]) {
         const template = selectTemplate({ includeNew });

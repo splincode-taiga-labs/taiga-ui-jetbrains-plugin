@@ -240,6 +240,59 @@ test('ComboBox dynamic dropdown owners cannot duplicate option diagnostics', (t)
     );
 });
 
+test('structural dropdown owners remain incomplete regardless of child order', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'conditional.ts');
+    const option = v4 ? 'tuiOption new' : 'tuiOption';
+    const dropdown = v4 ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+    const combo = `<tui-data-list *${dropdown}>
+        <button ${option}>Missing</button><button ${option} [value]="item">Item</button></tui-data-list>`;
+    const cases = [
+        ['<input tuiComboBox/>', combo, 'TaigaComboBoxMissingOptionValue'],
+        ...(v4
+            ? [
+                  [
+                      '<input tuiSelect/>',
+                      '<tui-data-list-wrapper *tuiTextfieldDropdown [items]="items"/>',
+                      'TaigaSelectMissingNew',
+                  ],
+              ]
+            : []),
+    ];
+    const source = (html) =>
+        write(
+            file,
+            component('template:' + JSON.stringify(html))
+                .replace('@C(', "import {NgIf} from '@angular/common';\n@C(")
+                .replace('imports:[', 'imports:[NgIf,'),
+        );
+
+    for (const [control, list, expected] of cases) {
+        const conditional = control.replace('/>', ' *ngIf="flag"/>');
+        for (const children of [
+            conditional + list,
+            list + conditional,
+            control + conditional + list,
+            list + control + conditional,
+            control + '<ng-container *ngIf="flag">' + list + '</ng-container>',
+        ]) {
+            source('<tui-textfield>' + children + '</tui-textfield>');
+            const report = scan(dir);
+            assert.equal(report.status, 'incomplete', children);
+            assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+            assert.deepEqual(report.findings, []);
+        }
+        source('<tui-textfield>' + control + list + '</tui-textfield>');
+        const report = scan(dir);
+        assert.equal(report.status, 'findings');
+        assert.deepEqual(
+            report.findings.map(({ id }) => id),
+            [expected],
+        );
+        if (expected === 'TaigaSelectMissingNew') assert.ok(report.findings[0].edit);
+    }
+});
+
 test('option diagnostics require real Angular value binding evidence', (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'combo.ts');
