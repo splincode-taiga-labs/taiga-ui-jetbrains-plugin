@@ -73,6 +73,28 @@ class CliAcceptanceTest {
     }
 
     @Test
+    fun `installed CSS token search retains declarations after slash values`() {
+        val app = app("css-slashes", "5.34.1")
+        packageVersion(app, "design-tokens", "0.310.0")
+        write(
+            app.resolve("node_modules/@taiga-ui/design-tokens/styles.css"),
+            ":root { --tui-source: //cdn.example.test; --tui-background-main: green; }",
+        )
+        val result = call("tokens", "search", "background-main", "--project", app.toString())
+
+        assertEquals(0, result.code)
+        assertEquals(
+            "--tui-background-main",
+            result.data
+                .getValue("matches")
+                .jsonArray
+                .single()
+                .jsonObject
+                .string("name"),
+        )
+    }
+
+    @Test
     fun `canonical core selects the documentation major despite npm aliases`() {
         for ((canonical, aliased) in listOf("4.69.0" to "5.37.0", "5.37.0" to "4.69.0")) {
             val app = app("alias-$canonical", canonical)

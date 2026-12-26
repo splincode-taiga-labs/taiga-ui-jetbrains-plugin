@@ -83,6 +83,55 @@ class DesignTokenDeclarationParserTest {
     }
 
     @Test
+    fun `CSS double slashes are not line comments`() {
+        for (extension in listOf("css", "CSS")) {
+            val source =
+                createSourceFile(
+                    "slashes.$extension",
+                    """
+                    :root {
+                        --tui-source: //cdn.example.test; --tui-background-main: green;
+                        --tui-url: https://example.test/a; --tui-background-card: white;
+                    }
+                    """.trimIndent(),
+                )
+            assertEquals(
+                listOf(
+                    "--tui-source" to "//cdn.example.test",
+                    "--tui-background-main" to "green",
+                    "--tui-url" to "https://example.test/a",
+                    "--tui-background-card" to "white",
+                ),
+                extractor.extract(source).map { it.name to it.value },
+            )
+        }
+    }
+
+    @Test
+    fun `Less and SCSS line comments still mask declarations`() {
+        for (extension in listOf("less", "scss")) {
+            val source =
+                createSourceFile(
+                    "comments.$extension",
+                    """
+                    :root {
+                        // --tui-fake: red;
+                        --tui-url: url(https://example.test/a);
+                        --tui-active: green;
+                    }
+                    """.trimIndent(),
+                )
+            assertEquals(
+                listOf(
+                    "--tui-url" to "url(https://example.test/a)",
+                    "--tui-active" to "green",
+                ),
+                extractor.extract(source).map { it.name to it.value },
+            )
+        }
+    }
+
+    @Test
     fun `conditional property tests are not declarations`() {
         val sourceFile =
             createSourceFile(

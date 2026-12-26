@@ -2,6 +2,7 @@ package org.taigaui.designtokens.index
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.extension
 
 class DesignTokenDeclarationParser : DesignTokenSourceExtractor {
     override fun extract(sourceFile: Path): List<DesignTokenDeclaration> {
@@ -10,7 +11,8 @@ class DesignTokenDeclarationParser : DesignTokenSourceExtractor {
             runCatching { Files.readString(normalizedSourceFile) }
                 .getOrNull()
                 ?: return emptyList()
-        val searchableContent = maskCommentsAndStrings(content)
+        val lineComments = normalizedSourceFile.extension.lowercase() in PREPROCESSOR_EXTENSIONS
+        val searchableContent = maskCommentsAndStrings(content, lineComments)
         val lineStarts = findLineStarts(content)
 
         return declarationMatches(searchableContent)
@@ -57,7 +59,10 @@ class DesignTokenDeclarationParser : DesignTokenSourceExtractor {
             }
         }
 
-    private fun maskCommentsAndStrings(content: String): String {
+    private fun maskCommentsAndStrings(
+        content: String,
+        lineComments: Boolean,
+    ): String {
         val masked = content.toCharArray()
         var index = 0
         var parenthesesDepth = 0
@@ -67,7 +72,7 @@ class DesignTokenDeclarationParser : DesignTokenSourceExtractor {
                 content.startsWith("/*", index) ->
                     index = maskUntil(masked, content, index, "*/")
 
-                content.startsWith("//", index) && parenthesesDepth == 0 ->
+                lineComments && content.startsWith("//", index) && parenthesesDepth == 0 ->
                     index = maskLineComment(masked, content, index)
 
                 content[index] == '\'' || content[index] == '"' ->
@@ -201,6 +206,7 @@ class DesignTokenDeclarationParser : DesignTokenSourceExtractor {
     }
 
     private companion object {
+        val PREPROCESSOR_EXTENSIONS = setOf("less", "scss")
         val DECLARATION = Regex("""(--tui-[A-Za-z0-9_-]+)\s*:""")
     }
 }
