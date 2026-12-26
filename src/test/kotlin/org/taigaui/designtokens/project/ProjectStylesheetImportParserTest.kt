@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.taigaui.designtokens.index.StylesheetImportParser
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -90,7 +91,7 @@ class ProjectStylesheetImportParserTest {
     fun `unterminated block comment does not create an import`() {
         assertEquals(
             listOf("./actual.css"),
-            ProjectStylesheetImportParser.parse("@import './actual.css'; /* @import './ignored.css';"),
+            StylesheetImportParser.parse("@import './actual.css'; /* @import './ignored.css';"),
         )
     }
 

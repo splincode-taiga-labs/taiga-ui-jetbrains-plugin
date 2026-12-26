@@ -155,6 +155,32 @@ class DesignTokenPackageImportGraphTest {
         assertFalse(result.containsKey("parent"))
     }
 
+    @Test
+    fun `installed import discovery keeps compact syntax and excludes Sass module directives`() {
+        val root = Files.createTempDirectory("token-import-graph-directives")
+        val entry = root.resolve("main.scss")
+        val active = root.resolve("active.css")
+        val module = root.resolve("module.scss")
+        write(active, ":root { --tui-active: green; }")
+        write(module, ":root { --tui-module: red; }")
+        write(
+            entry,
+            """
+            @import"./active.css" supports(selector([data-theme="./module.scss"]));
+            @use './module.scss';
+            @forward './module.scss';
+            """.trimIndent(),
+        )
+
+        val result =
+            DesignTokenPackageImportGraph().findReachableFiles(
+                entryFiles = listOf(entry),
+                sourcePackages = listOf(sourcePackage("@taiga-ui/core", root)),
+            )
+
+        assertEquals(listOf(active, entry), result["@taiga-ui/core"])
+    }
+
     private fun sourcePackage(
         name: String,
         root: Path,

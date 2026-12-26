@@ -1,5 +1,6 @@
 package org.taigaui.designtokens.project
 
+import org.taigaui.designtokens.index.StylesheetImportParser
 import java.nio.file.Path
 
 internal class ProjectStylesheetImportCache(
@@ -72,7 +73,7 @@ internal class ProjectStylesheetImportCache(
 
     private fun parse(sourceFile: Path): List<String> =
         readText(sourceFile)
-            ?.let { content -> ProjectStylesheetImportParser.parse(sourceFile, content) }
+            ?.let { content -> StylesheetImportParser.parse(sourceFile, content) }
             .orEmpty()
 
     private fun cachedImports(
