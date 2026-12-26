@@ -44,7 +44,11 @@ const template = readFileSync(
         new URL('../../src/main/resources/templates/person-select.ts', import.meta.url),
     'utf8',
 );
-const generated = v5 ? template.replace('*tuiTextfieldDropdown new', '*tuiDropdown') : template;
+const legacyDropdown = /\*tuiTextfieldDropdown\s+new(?=\s|\/?>)/g;
+if ([...template.matchAll(legacyDropdown)].length !== 1) {
+    throw new Error('Expected one legacy Select dropdown marker');
+}
+export const generatedSelectSource = v5 ? template.replace(legacyDropdown, '*tuiDropdown') : template;
 export const dialogCompatibilitySource = readFileSync(
     process.env.TAIGA_DIALOG_COMPAT_TEMPLATE ??
         new URL('../../skills/taiga-ui-webstorm-mcp/references/dialog-focus-compat.ts', import.meta.url),
@@ -59,7 +63,7 @@ import {TuiButton} from '@taiga-ui/core';
 export const recipes = new Map(
     [
         ['button', basic, 'button and host directive attachment'],
-        ['select', generated, 'generated Select writes'],
+        ['select', generatedSelectSource, 'generated Select writes'],
         ['forms', selectSource(selectTemplate()), 'complete select opens'],
         ['composition', families, 'named fields and keyboard selection'],
         ['comboBox', families, 'named fields and keyboard selection'],
@@ -68,7 +72,7 @@ export const recipes = new Map(
         ['tree', families, 'row rendering and tree expansion'],
         ['dialog', families, 'dialog opens and closes'],
         ['dialogCompatibility', dialogCompatibilitySource, 'dialog compatibility recipe'],
-        ['migration', generated, 'generated Select writes'],
+        ['migration', generatedSelectSource, 'generated Select writes'],
     ].map(([name, source, runtime]) => [
         name,
         { source, runtime, angular: angular.version, taiga: core.version, recommended: false },
