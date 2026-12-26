@@ -1,6 +1,5 @@
 package org.taigaui.designtokens.icons
 
-import kotlinx.serialization.json.Json
 import org.taigaui.designtokens.core.replaceCatalogAtomically
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import java.nio.file.Files
@@ -59,10 +58,7 @@ internal class CdnIconCatalogCache(
         if (content.toByteArray().size.toLong() > MAX_BYTES) {
             emptyList()
         } else {
-            runCatching {
-                Json.parseToJsonElement(content)
-                TbankIconCatalogParser.parseEntries(content)
-            }.getOrDefault(emptyList())
+            TbankIconCatalogParser.parseEntries(content)
         }
 
     private companion object {
