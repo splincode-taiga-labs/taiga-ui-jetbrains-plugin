@@ -4,6 +4,7 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.DumbModeTestUtils
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.util.concurrency.AppExecutorUtil
@@ -41,6 +42,7 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         assertEquals(ORIGINAL, document.text)
 
         WriteCommandAction.runWriteCommandAction(project) { document.setText("$ORIGINAL\n") }
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
         val stale = apply.callInProject(applyArgs)
         assertTrue(stale.isError)
         assertTrue(stale.toString().contains("Preview again"))
@@ -62,6 +64,7 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
 
         assertEquals("applied", confirm(file, true).status())
         assertUndoRedo(document, "$ORIGINAL\n", "$CORRECTED\n")
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
         val remaining = tool("taiga_ui_preview_import_fixes").callInProject(sourceArgs()).successData()
         assertEquals("0", remaining["total"]?.jsonPrimitive?.content)
         assertEquals(
@@ -100,12 +103,12 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
                 assertTrue(result.toString().contains("Project indexes are not available"))
             }
             val failure = runCatching { plan.apply(project) }.exceptionOrNull()
-            assertTrue(
-                generateSequence(failure) { it.cause }.any { it.message?.contains("indexes are not available") == true },
-            )
+            val causes = generateSequence(failure) { it.cause }
+            assertTrue(causes.any { it.message?.contains("indexes are not available") == true })
             assertEquals(ORIGINAL, document.text)
         }
 
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
         assertEquals("1", preview.callInProject(sourceArgs()).successData()["total"]?.jsonPrimitive?.content)
         assertEquals(ORIGINAL, document.text)
     }
@@ -126,6 +129,7 @@ class TaigaImportToolsetTest : TaigaMcpTestCase() {
         installPackage(path, "kit", "export declare class TuiBadge {}")
         Files.writeString(path.resolve("app.ts"), ORIGINAL)
         root.refresh(false, true)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         return requireNotNull(root.findChild("app.ts"))
     }

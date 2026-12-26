@@ -5,6 +5,7 @@
 - Read [Architecture](docs/ARCHITECTURE.md) before changing subsystem boundaries, data sources, caches, invalidation, threading, or package dependencies.
 - Read [Roadmap](docs/roadmap.md) for planned features and production hardening.
 - Preserve resolution semantics and public/proprietary icon behavior unless the task explicitly changes them.
+- Treat the 24 registered `taiga_ui_*` MCP tool names as a stable public contract. Do not rename, remove, or add names without explicit approval; keep the exact-name regression test intact.
 - Keep scanning, graph construction, PSI extraction, network access, and rendering off the EDT and outside cache locks.
 
 ## Before opening a PR

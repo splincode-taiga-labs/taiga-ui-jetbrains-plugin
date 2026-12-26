@@ -3,37 +3,41 @@ package org.taigaui.designtokens.mcp
 class TaigaMcpDescriptorTest : TaigaMcpTestCase() {
     override fun isCreateDirectoryBasedProject(): Boolean = true
 
-    fun testAllDiscoveryToolsAreRegisteredWithTheBundledMcpProvider() {
-        val names = registeredMcpTools().map { it.descriptor.name }
+    fun testRegisteredTaigaToolNamesMatchTheStablePublicContract() {
+        val expected =
+            listOf(
+                "taiga_ui_api_at",
+                "taiga_ui_apply_deprecated_tokens",
+                "taiga_ui_apply_folder_colors",
+                "taiga_ui_apply_import_fixes",
+                "taiga_ui_check_release",
+                "taiga_ui_convert_rem",
+                "taiga_ui_get_examples",
+                "taiga_ui_get_generation_context",
+                "taiga_ui_get_migration_guide",
+                "taiga_ui_inspect_app",
+                "taiga_ui_inspect_migration",
+                "taiga_ui_inspect_nx_migration_plan",
+                "taiga_ui_inspect_project",
+                "taiga_ui_match_color",
+                "taiga_ui_preview_deprecated_tokens",
+                "taiga_ui_preview_folder_colors",
+                "taiga_ui_preview_import_fixes",
+                "taiga_ui_read_api",
+                "taiga_ui_resolve_token",
+                "taiga_ui_run_migration",
+                "taiga_ui_run_nx_migration_plan",
+                "taiga_ui_search_api",
+                "taiga_ui_search_icons",
+                "taiga_ui_search_tokens",
+            )
+        val actual =
+            registeredMcpTools()
+                .map { it.descriptor.name }
+                .filter { it.startsWith("taiga_ui_") }
+                .sorted()
 
-        for (name in listOf(
-            "inspect_project",
-            "inspect_app",
-            "check_release",
-            "search_api",
-            "read_api",
-            "api_at",
-            "get_examples",
-            "get_generation_context",
-            "get_migration_guide",
-            "search_tokens",
-            "resolve_token",
-            "match_color",
-            "preview_folder_colors",
-            "apply_folder_colors",
-            "preview_deprecated_tokens",
-            "apply_deprecated_tokens",
-            "preview_import_fixes",
-            "apply_import_fixes",
-            "search_icons",
-            "convert_rem",
-            "inspect_migration",
-            "run_migration",
-            "inspect_nx_migration_plan",
-            "run_nx_migration_plan",
-        )) {
-            assertTrue(name, "taiga_ui_$name" in names)
-        }
+        assertEquals(expected, actual)
     }
 
     fun testAllTaigaToolsHaveAnExplicitEffectAndNativeHints() {

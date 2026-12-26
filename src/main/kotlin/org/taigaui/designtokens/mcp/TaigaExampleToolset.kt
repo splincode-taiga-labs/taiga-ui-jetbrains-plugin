@@ -141,19 +141,23 @@ private fun verifyExports(
     project: Project,
     file: VirtualFile,
     candidates: List<TaigaImportTarget>,
-): Set<TaigaImportTarget>? {
-    if (candidates.isEmpty() || file.isDirectory) return emptySet()
-    if (DumbService.isDumb(project)) return null
-
-    return ReadAction
-        .nonBlocking<Set<TaigaImportTarget>?> {
-            if (DumbService.isDumb(project)) return@nonBlocking null
-            PsiManager
-                .getInstance(project)
-                .findFile(file)
-                ?.verifyTaigaExports(candidates)
-                .orEmpty()
-        }.withDocumentsCommitted(project)
-        .expireWith(project)
-        .executeSynchronously()
-}
+): Set<TaigaImportTarget>? =
+    when {
+        candidates.isEmpty() || file.isDirectory -> emptySet()
+        DumbService.isDumb(project) -> null
+        else ->
+            ReadAction
+                .nonBlocking<Set<TaigaImportTarget>?> {
+                    if (DumbService.isDumb(project)) {
+                        null
+                    } else {
+                        PsiManager
+                            .getInstance(project)
+                            .findFile(file)
+                            ?.verifyTaigaExports(candidates)
+                            .orEmpty()
+                    }
+                }.withDocumentsCommitted(project)
+                .expireWith(project)
+                .executeSynchronously()
+    }

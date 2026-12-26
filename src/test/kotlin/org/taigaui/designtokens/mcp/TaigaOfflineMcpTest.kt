@@ -3,6 +3,7 @@ package org.taigaui.designtokens.mcp
 import com.intellij.openapi.components.service
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.DumbModeTestUtils
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -44,6 +45,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 Files.writeString(app.resolve(name.replace(".html", ".ts")), "export const active = true;")
             }
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
             val inspect = tool("taiga_ui_inspect_app")
             val request = buildJsonObject { put("source", "app") }
             benchmarkValidation(
@@ -92,6 +94,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 "export declare class TuiButton {}\nexport declare class TuiLink {}",
             )
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
             val search = tool("taiga_ui_search_api")
 
             repeat(2) {
@@ -200,6 +203,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 "export declare class TuiButton {}",
             )
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
 
             val examples = tool("taiga_ui_get_examples")
             val inspect = tool("taiga_ui_inspect_app")
@@ -232,6 +236,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 }
             }
 
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
             val response = examples.callInProject(arguments).successData()
             assertVerifiedCoreExport(response.getValue("results").jsonArray.single().jsonObject, "TuiButton")
             val report = inspect.callInProject(buildJsonObject { put("source", "app") }).successData()
@@ -327,6 +332,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 )
             }
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
 
             repeat(2) {
                 for ((app, version) in apps) {
@@ -507,6 +513,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                 Files.writeString(path.resolve("old.ts"), "import {TuiSelectModule} from '@taiga-ui/legacy';")
             }
             root.refresh(false, true)
+            IndexingTestUtil.waitUntilIndexesAreReady(project)
             val inspect = tool("taiga_ui_inspect_app")
 
             fun request(
@@ -552,6 +559,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             Files.writeString(app.resolve("styles.css"), "/* TODO: (Taiga UI migration) */")
         }
         root.refresh(false, true)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         val report =
             tool("taiga_ui_inspect_app")

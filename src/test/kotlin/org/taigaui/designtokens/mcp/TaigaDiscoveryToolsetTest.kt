@@ -9,6 +9,7 @@ import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.DumbModeTestUtils
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.replaceService
@@ -369,6 +370,7 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
         PsiTestUtil.addContentRoot(module, root)
         Files.writeString(root.toNioPath().resolve("plain.ts"), "export const value = 1;")
         root.refresh(false, true)
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
 
         val api = tool("taiga_ui_api_at")
         val arguments =
@@ -387,6 +389,7 @@ class TaigaDiscoveryToolsetTest : TaigaMcpTestCase() {
             assertEquals("20px", conversion.successData()["css"]?.jsonPrimitive?.content)
         }
 
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
         val result = api.callInProject(arguments)
         assertTrue(result.isError)
         assertTrue(result.toString().contains("No Taiga UI API was found at this location."))
