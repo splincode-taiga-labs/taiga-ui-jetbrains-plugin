@@ -9,6 +9,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import java.time.Duration
+import java.time.Instant
 
 class TaigaDocsCacheCoverageTest {
     @get:Rule
@@ -121,6 +124,35 @@ class TaigaDocsCacheCoverageTest {
             ).loadFresh(source),
         )
         assertNull(cache.read(source))
+    }
+
+    @Test
+    fun `future cache timestamps retain local docs but do not suppress refresh`() {
+        val root = temporaryFolder.newFolder("clock-skew-cache").toPath()
+        val cache = TaigaDocsCache(root)
+        val cacheFile = root.resolve("${source.cacheKey}-llms-full.txt")
+        assertTrue(cache.write(source, docs("Cached")))
+        val repository =
+            TaigaDocsRepository(
+                fetcher = TaigaDocsFetcher { error("Local loading must not fetch") },
+                cache = cache,
+            )
+        assertFalse(requireNotNull(repository.loadCached(source)).refreshRecommended)
+
+        val now = Instant.now()
+        for (timestamp in listOf(now.plus(Duration.ofDays(1)), now.minus(Duration.ofDays(1)))) {
+            Files.setLastModifiedTime(cacheFile, FileTime.from(timestamp))
+            val local = requireNotNull(repository.loadCached(source))
+
+            assertEquals(TaigaDocsLoadOrigin.DISK_CACHE, local.origin)
+            assertEquals(
+                "Cached",
+                local.index.entities
+                    .single()
+                    .description,
+            )
+            assertTrue(local.refreshRecommended)
+        }
     }
 
     private fun docs(description: String): String =

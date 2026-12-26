@@ -66,7 +66,12 @@ internal class TaigaDocsCache(
     fun isFresh(
         source: TaigaDocsSource,
         maxAge: Duration,
-    ): Boolean = modifiedAt(source)?.isAfter(Instant.now().minus(maxAge)) == true
+    ): Boolean {
+        val now = Instant.now()
+
+        return modifiedAt(source)?.let { modified -> !modified.isAfter(now) && modified.isAfter(now.minus(maxAge)) } ==
+            true
+    }
 
     fun modifiedAt(source: TaigaDocsSource): Instant? =
         runCatching { Files.getLastModifiedTime(cacheFile(source)).toInstant() }.getOrNull()
