@@ -84,7 +84,9 @@ internal class YarnPnpPackageMaterializer(
                 ?: return null
         val archiveVersion =
             runCatching {
-                Files.size(realArchive).toString() +
+                stablePnpHash(realArchive.toString()) +
+                    ":" +
+                    Files.size(realArchive) +
                     ":" +
                     Files.getLastModifiedTime(realArchive).toMillis()
             }.getOrNull()
@@ -112,7 +114,7 @@ internal class YarnPnpPackageMaterializer(
         return MaterializedYarnPnpPackage(
             root = target,
             contentVersion = archiveVersion,
-            invalidationRoots = setOf(realArchive),
+            invalidationRoots = setOf(archivePath, realArchive),
         )
     }
 
