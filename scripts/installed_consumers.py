@@ -12,24 +12,30 @@ HELPERS = ("playwright", "webmcp")
 
 
 def snapshot(root):
+    if not root.is_dir() or root.resolve() != root:
+        raise ValueError("Missing or redirected consumer")
+
+    def raise_error(error):
+        raise error
+
     result = {}
-    for folder, dirs, files in os.walk(root):
+    for folder, dirs, files in os.walk(root, onerror=raise_error):
         dirs[:] = [name for name in dirs if name not in {".git", "node_modules", ".idea"}]
         for name in files + dirs:
             path = Path(folder, name)
             key = path.relative_to(root)
             if path.is_symlink():
-                result[key] = os.readlink(path)
+                result[key] = ("link", os.readlink(path))
             elif path.is_file():
                 with path.open("rb") as stream:
-                    result[key] = hashlib.file_digest(stream, "sha256").digest()
+                    result[key] = ("file", hashlib.file_digest(stream, "sha256").digest())
+            elif path.is_dir():
+                result[key] = ("directory",)
     return result
 
 
 def audit(cli, root, case):
     app = root / case
-    if not app.is_dir() or app.resolve() != app:
-        raise ValueError("Missing or redirected consumer")
     before = snapshot(app)
     try:
         run = subprocess.run([str(cli), "--offline", "--project", str(app), "templates", "--json"],
