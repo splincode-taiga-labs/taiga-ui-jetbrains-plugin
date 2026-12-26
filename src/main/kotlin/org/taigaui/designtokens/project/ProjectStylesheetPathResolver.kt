@@ -13,7 +13,33 @@ internal object ProjectStylesheetPathResolver {
     fun isNodeModulesPath(
         path: Path,
         workspaceRoot: Path,
-    ): Boolean = normalize(path).startsWith(normalize(workspaceRoot).resolve(NODE_MODULES))
+    ): Boolean {
+        val root = normalize(workspaceRoot)
+        val candidate = normalize(path)
+
+        return candidate.startsWith(root) && root.relativize(candidate).any { it.toString() == NODE_MODULES }
+    }
+
+    /** Local overrides must not incorporate dependency or out-of-workspace files through aliases. */
+    fun isWorkspaceStylesheet(
+        path: Path,
+        workspaceRoot: Path,
+    ): Boolean {
+        val root = normalize(workspaceRoot)
+        val candidate = normalize(path)
+
+        return isStylesheet(candidate) &&
+            candidate.startsWith(root) &&
+            !isNodeModulesPath(candidate, root) &&
+            runCatching {
+                val realRoot = root.toRealPath()
+                val realCandidate = candidate.toRealPath()
+
+                realCandidate.startsWith(realRoot) &&
+                    !isNodeModulesPath(realCandidate, realRoot) &&
+                    Files.isRegularFile(realCandidate)
+            }.getOrDefault(false)
+    }
 
     fun resolveSourceFile(path: Path): Path? {
         val normalizedPath = normalize(path)
