@@ -193,6 +193,24 @@ test('modern Select resolves the installed dropdown and wrapper', (t) => {
     }
 });
 
+test('labeled Select reports a missing legacy option marker without proposing an automatic edit', async (t) => {
+    const { scan } = await import(
+        process.env.TAIGA_SCAN_URL ?? new URL('../../tools/angular/scan.mjs', import.meta.url)
+    );
+    for (const includeNew of v5 ? [false] : [false, true]) {
+        const template = selectTemplate({ includeNew }).replace(
+            '<input tuiSelect',
+            '<label tuiLabel>Person</label><input tuiSelect',
+        );
+        const result = compile(t, selectSource(template));
+        assert.deepEqual(result.errors, []);
+        const report = scan(result.directory);
+        assert.equal(report.status, v5 || includeNew ? 'clean' : 'findings');
+        assert.deepEqual(report.findings.map(({ id }) => id), v5 || includeNew ? [] : ['TaigaSelectMissingNew']);
+        assert.ok(report.findings.every(({ edit }) => edit === undefined));
+    }
+});
+
 test('attribute-bound new compiles without proving the static Select option mode', { skip: v5 }, (t) => {
     for (const expression of ['true', 'false', 'flag ? true : null']) {
         const template = selectTemplate().replace(' new ', ' [attr.new]="' + expression + '" ');

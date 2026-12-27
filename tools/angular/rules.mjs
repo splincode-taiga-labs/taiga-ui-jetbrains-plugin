@@ -118,7 +118,22 @@ export function inspect(text, inline, scope, report, skip) {
         const marker = template?.templateAttrs[0];
         const list = template?.children[0];
         if (!marker || !(list instanceof TmplAstElement)) return;
-        if (children.length !== 2) return;
+        const select = children.find((n) => n instanceof TmplAstElement && n.name === 'input' && plain(n, 'tuiSelect'));
+        const staticSelectOwner =
+            kind === 'Select' &&
+            legacy &&
+            list.name === 'tui-data-list-wrapper' &&
+            select &&
+            attributes(select).filter((a) => controls.has(a.name)).length === 1 &&
+            children.every(
+                (n) =>
+                    n === select ||
+                    n === template ||
+                    (n instanceof TmplAstElement &&
+                        n.name === 'label' &&
+                        n.children.every((c) => c instanceof TmplAstText || c instanceof TmplAstBoundText)),
+            );
+        if (children.length !== 2 && !staticSelectOwner) return;
         const wrapper = lookup('TuiDataListWrapperComponent');
         if (
             kind === 'Select' &&
@@ -158,24 +173,7 @@ export function inspect(text, inline, scope, report, skip) {
             return;
         }
         if (
-            kind === 'Select' &&
-            legacy &&
-            !attributes(owner).length &&
-            !owner.outputs.length &&
-            !owner.references.length &&
-            elements(owner).some(
-                (n) =>
-                    n instanceof TmplAstElement &&
-                    plain(n, 'tuiSelect') &&
-                    !n.outputs.length &&
-                    !n.references.length &&
-                    attributes(n).every((a) =>
-                        ['tuiSelect', 'formControl', 'formControlName', 'aria-label', 'id', 'placeholder'].includes(
-                            a.name,
-                        ),
-                    ),
-            ) &&
-            list.name === 'tui-data-list-wrapper' &&
+            staticSelectOwner &&
             wrapper?.selector === 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]' &&
             wrapper.inputs.some((i) => i.alias === 'items') &&
             attributes(list).length === 1 &&
@@ -186,10 +184,25 @@ export function inspect(text, inline, scope, report, skip) {
             text[marker.sourceSpan.start.offset - 1] === '*' &&
             !text.slice(marker.sourceSpan.end.offset).trimStart().startsWith('=')
         ) {
-            report('TaigaSelectMissingNew', marker.sourceSpan, 'Add new to the Select dropdown wrapper.', wrapper, {
-                offset: marker.sourceSpan.end.offset,
-                insert: ' new',
-            });
+            const edit =
+                children.length === 2 &&
+                !attributes(owner).length &&
+                !owner.outputs.length &&
+                !owner.references.length &&
+                !select.outputs.length &&
+                !select.references.length &&
+                attributes(select).every((a) =>
+                    ['tuiSelect', 'formControl', 'formControlName', 'aria-label', 'id', 'placeholder'].includes(a.name),
+                )
+                    ? {offset: marker.sourceSpan.end.offset, insert: ' new'}
+                    : undefined;
+            report(
+                'TaigaSelectMissingNew',
+                marker.sourceSpan,
+                'Add new to the Select dropdown wrapper.',
+                wrapper,
+                edit,
+            );
         }
         if (list.name !== 'tui-data-list' || !lookup('TuiDataListComponent') || !lookup('TuiOptionWithValue')) return;
         const option = lookup(legacy ? 'TuiOptionNew' : 'TuiOption');
