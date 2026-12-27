@@ -5,9 +5,9 @@ import com.intellij.mcpserver.project
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.provider.getEelDescriptor
 import kotlinx.coroutines.CancellationException
@@ -47,9 +47,11 @@ internal suspend fun Project.taigaMcpSource(source: String): VirtualFile {
     val selected = resolveTaigaMcpPath(root, source)
 
     requireTaigaEelPath(environment, selected.getEelDescriptor())
-    val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(selected)
+    val file = VirtualFileManager.getInstance().refreshAndFindFileByNioPath(selected)
     if (file != null) {
-        requireTaigaEelPath(environment, file.toNioPath().getEelDescriptor())
+        val resolved = file.toNioPath()
+        requireTaigaEelPath(environment, resolved.getEelDescriptor())
+        requireTaigaResolvedPath(selected, resolved)
     }
     val valid =
         readAction {
@@ -83,6 +85,15 @@ internal fun resolveTaigaMcpPath(
     check(selected.startsWith(root)) { "Use a path inside the IDE project, relative to its root." }
 
     return selected
+}
+
+internal fun requireTaigaResolvedPath(
+    selected: Path,
+    resolved: Path,
+) {
+    check(selected.normalize() == resolved.normalize()) {
+        "The resolved file does not match the selected project path."
+    }
 }
 
 internal fun Project.taigaMcpRoot(): Path {
