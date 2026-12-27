@@ -3,13 +3,16 @@ package org.taigaui.designtokens.events
 import com.intellij.codeInsight.completion.CompletionContributor
 import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionResultSet
+import com.intellij.openapi.project.DumbAware
 
 /**
  * Complete only the modifier inside an existing Angular event attribute.
  * Web Types may insert an entire attribute (including =""), corrupting
  * the handler that follows an already present closing parenthesis.
  */
-class HtmlEventPluginCompletionContributor : CompletionContributor() {
+class HtmlEventPluginCompletionContributor :
+    CompletionContributor(),
+    DumbAware {
     @Suppress("ReturnCount")
     override fun fillCompletionVariants(
         parameters: CompletionParameters,
