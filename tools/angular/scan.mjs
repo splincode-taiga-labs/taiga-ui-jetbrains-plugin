@@ -94,8 +94,9 @@ function components(source, skip, aliases) {
             ts.isIdentifier(node.name)
         ) {
             const pkg = namespaces.get(node.expression.text);
-            if (packages.includes(pkg) || aliases.has(pkg))
-                return [pkg, node.name.text, node.name.getStart(source), node.name.end];
+            // Treat a static namespace member like a named import. Non-Taiga
+            // dependencies are filtered from the contract scope below.
+            if (pkg !== undefined) return [pkg, node.name.text, node.name.getStart(source), node.name.end];
         }
         return null;
     }

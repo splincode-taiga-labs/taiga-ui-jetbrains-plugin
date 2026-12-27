@@ -1379,6 +1379,54 @@ class Page {}`;
     }
 });
 
+test('static non-Taiga namespace members retain the installed Taiga template scope', (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'consumer.ts');
+    const template = '<div [ngClass]="classes"><tui-tree/></div>';
+    const source = (clause, dependency, html = template) => `import {Component} from '@angular/core';
+import ${clause} from '@angular/common';
+import {TuiTree} from '@taiga-ui/kit';
+@Component({standalone: true, imports:[${dependency}, TuiTree],template:${JSON.stringify(html)}})
+class Page { classes = {active: true}; node = 'root'; }`;
+
+    // A namespace member and the corresponding direct named import identify the same
+    // external dependency. Neither contributes a Taiga contract.
+    for (const [clause, dependency] of [
+        ['{NgClass}', 'NgClass'],
+        ['* as common', 'common.NgClass'],
+    ]) {
+        const broken = source(clause, dependency);
+        write(page, broken);
+        const report = scan(dir);
+        assert.equal(report.status, 'findings');
+        assert.equal(report.analyzed, 1);
+        assert.deepEqual(report.skipped, []);
+        const [finding] = report.findings;
+        assert.equal(report.findings.length, 1);
+        assert.equal(finding.id, 'TaigaTreeRequiredInput');
+        assert.equal(finding.contract.version, version);
+        assert.equal(broken.slice(finding.start, finding.end), '<tui-tree/>');
+
+        write(page, source(clause, dependency, template.replace('<tui-tree/>', '<tui-tree [value]="node"/>')));
+        assert.equal(scan(dir).status, 'clean');
+    }
+
+    // Dynamic expressions, type-only namespaces and non-namespace values do not prove scope.
+    for (const [clause, dependency] of [
+        ['* as common', 'common[key]'],
+        ['* as common', 'common?.NgClass'],
+        ['* as common', 'common'],
+        ['type * as common', 'common.NgClass'],
+        ['{NgClass as common}', 'common.NgClass'],
+    ]) {
+        write(page, source(clause, dependency));
+        const report = scan(dir);
+        assert.equal(report.status, 'incomplete');
+        assert.equal(report.analyzed, 0);
+        assert.equal(report.skipped[0].reason, 'dynamic_scope');
+    }
+});
+
 test('unverified standalone identifiers cannot be hidden by verified imports', (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'consumer.ts');
