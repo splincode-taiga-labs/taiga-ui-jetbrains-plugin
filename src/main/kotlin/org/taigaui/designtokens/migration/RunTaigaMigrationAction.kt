@@ -40,10 +40,12 @@ internal abstract class TaigaMigrationAction(
             event.project?.takeIf { project ->
                 isProjectTrusted(project) && project.getEelDescriptor() === LocalEelDescriptor
             } ?: return
-        val selected = event.selectedProjectDirectory()?.toNioPath() ?: return
-        val root = project.basePath?.let { Path.of(it) } ?: return
+        val selected = event.selectedProjectDirectory()?.toNioPath()
+        val root = project.basePath?.let { Path.of(it) }
 
         if (
+            selected != null &&
+            root != null &&
             selected.getEelDescriptor() === LocalEelDescriptor &&
             root.getEelDescriptor() === LocalEelDescriptor
         ) {
