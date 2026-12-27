@@ -10,7 +10,9 @@ import com.intellij.openapi.project.DumbAware
  * Web Types may insert an entire attribute (including =""), corrupting
  * the handler that follows an already present closing parenthesis.
  */
-class HtmlEventPluginCompletionContributor : CompletionContributor(), DumbAware {
+class HtmlEventPluginCompletionContributor :
+    CompletionContributor(),
+    DumbAware {
     @Suppress("ReturnCount")
     override fun fillCompletionVariants(
         parameters: CompletionParameters,
