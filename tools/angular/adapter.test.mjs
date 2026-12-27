@@ -430,6 +430,43 @@ test('option diagnostics require real Angular value binding evidence', (t) => {
     assert.ok(mixed.findings.every((f) => !f.edit));
 });
 
+test('decorated value-bound option siblings still establish selection evidence', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'combo.ts');
+    const option = v4 ? 'tuiOption new' : 'tuiOption';
+    const dropdown = v4 ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+    const source = (siblings) =>
+        write(
+            file,
+            component(
+                'template:' +
+                    JSON.stringify(
+                        `<tui-textfield><input tuiComboBox/><tui-data-list *${dropdown}>
+            <button ${option}>Missing</button>${siblings}</tui-data-list></tui-textfield>`,
+                    ),
+            ),
+        );
+    for (const extra of ['[disabled]="false"', 'id="selected-item"', 'class="item"']) {
+        source(`<button ${option} [value]="item" ${extra}>Item</button>`);
+        const report = scan(dir);
+        assert.equal(report.status, 'findings', extra);
+        assert.deepEqual(
+            report.findings.map(({id}) => id),
+            ['TaigaComboBoxMissingOptionValue'],
+        );
+    }
+    for (const prefix of ['attr.', 'class.', 'style.']) {
+        source(`<button ${option} [${prefix}value]="item" [disabled]="false">Item</button>`);
+        const report = scan(dir);
+        assert.equal(report.status, 'incomplete', prefix);
+        assert.ok(report.skipped.some(({reason}) => reason === 'dynamic_option_value'));
+        assert.deepEqual(report.findings, []);
+    }
+    // A configured action is still outside the direct selectable sibling proof.
+    source(`<button ${option} [value]="item" (click)="action()">Action</button>`);
+    assert.deepEqual(scan(dir).findings, []);
+});
+
 test('installed v4 Textfield selector exclusions follow Angular binding semantics', {skip: !v4}, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'card.ts');
