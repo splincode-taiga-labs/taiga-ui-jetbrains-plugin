@@ -12,6 +12,7 @@ internal data class TaigaUiProjectContext(
     val versionSourcePackage: String,
     val installedPackages: Set<String>,
     val packageScopeIdentity: String,
+    val releasePackageVersions: Map<String, String> = emptyMap(),
 )
 
 internal class TaigaUiVersionDetector(
@@ -33,20 +34,23 @@ internal class TaigaUiVersionDetector(
                     ),
                 )
 
-        return candidates.firstNotNullOfOrNull { located ->
-            packageJsonReader
-                .readVersion(located.root.resolve(PACKAGE_JSON))
-                ?.let { version ->
-                    parseMajor(version)?.let { majorVersion ->
-                        TaigaUiProjectContext(
-                            version = version,
-                            majorVersion = majorVersion,
-                            versionSourcePackage = located.name,
-                            installedPackages = scope.packages.keys.toSortedSet(),
-                            packageScopeIdentity = scope.identity,
-                        )
-                    }
-                }
+        val versions =
+            candidates
+                .mapNotNull { located ->
+                    packageJsonReader.readVersion(located.root.resolve(PACKAGE_JSON))?.let { located.name to it }
+                }.toMap()
+
+        return versions.entries.firstNotNullOfOrNull { (name, version) ->
+            parseMajor(version)?.let { majorVersion ->
+                TaigaUiProjectContext(
+                    version = version,
+                    majorVersion = majorVersion,
+                    versionSourcePackage = name,
+                    installedPackages = scope.packages.keys.toSortedSet(),
+                    packageScopeIdentity = scope.identity,
+                    releasePackageVersions = versions,
+                )
+            }
         }
     }
 
