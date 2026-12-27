@@ -129,14 +129,13 @@ internal class YarnPnpManifestReader {
                 Files.isRegularFile(loaderFile) -> loaderFile
                 else -> return null
             }
+        val content = readBounded(source) ?: return null
         val json =
-            when (source.fileName.toString()) {
-                PNP_DATA_FILE -> runCatching { Files.readString(source) }.getOrNull()
-                else ->
-                    runCatching { Files.readString(source) }
-                        .getOrNull()
-                        ?.let(::extractInlineRuntimeState)
-            } ?: return null
+            if (source.fileName.toString() == PNP_DATA_FILE) {
+                content
+            } else {
+                extractInlineRuntimeState(content) ?: return null
+            }
 
         return parseManifest(
             root = normalizedDirectory,
@@ -153,6 +152,14 @@ internal class YarnPnpManifestReader {
             json = json,
         )
     }
+
+    private fun readBounded(source: Path): String? =
+        runCatching {
+            if (!Files.isRegularFile(source)) return null
+            if (Files.size(source) !in 1..MAX_PNP_BYTES.toLong()) return null
+            val bytes = Files.newInputStream(source).use { it.readNBytes(MAX_PNP_BYTES + 1) }
+            bytes.takeIf { it.size <= MAX_PNP_BYTES }?.decodeToString(throwOnInvalidSequence = true)
+        }.getOrNull()
 
     private fun parseManifest(
         root: Path,
@@ -367,6 +374,7 @@ internal class YarnPnpManifestReader {
 
     private companion object {
         val GSON = GsonBuilder().setStrictness(Strictness.STRICT).create()
+        const val MAX_PNP_BYTES = 32 * 1024 * 1024
         const val PNP_LOADER_FILE = ".pnp.cjs"
         const val PNP_DATA_FILE = ".pnp.data.json"
         const val RAW_RUNTIME_STATE = "RAW_RUNTIME_STATE"

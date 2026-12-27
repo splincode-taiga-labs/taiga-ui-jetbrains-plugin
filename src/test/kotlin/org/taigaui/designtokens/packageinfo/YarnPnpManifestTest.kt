@@ -242,6 +242,35 @@ class YarnPnpManifestTest {
     }
 
     @Test
+    fun `reader bounds split and inline PnP manifests`() {
+        val root = Files.createTempDirectory("pnp-reader-limit")
+        val data = root.resolve(".pnp.data.json")
+        val loader = root.resolve(".pnp.cjs")
+        val reader = YarnPnpManifestReader()
+        val limit = 32 * 1024 * 1024
+        val json = """{"packageRegistryData":[],"enableTopLevelFallback":true}"""
+        val inline = "const RAW_RUNTIME_STATE = '$json';"
+
+        try {
+            Files.writeString(loader, inline)
+            Files.writeString(data, json + " ".repeat(limit - json.length))
+            assertEquals(data, requireNotNull(reader.read(root)).primarySource)
+            Files.writeString(data, " ", java.nio.file.StandardOpenOption.APPEND)
+            assertNull(reader.read(root))
+            Files.delete(data)
+
+            Files.writeString(loader, inline + " ".repeat(limit - inline.length))
+            assertEquals(loader, requireNotNull(reader.read(root)).primarySource)
+            Files.writeString(loader, " ", java.nio.file.StandardOpenOption.APPEND)
+            assertNull(reader.read(root))
+        } finally {
+            Files.deleteIfExists(data)
+            Files.deleteIfExists(loader)
+            Files.deleteIfExists(root)
+        }
+    }
+
+    @Test
     fun `reader parses inline runtime state when data file is absent`() {
         val root = Files.createTempDirectory("pnp-reader-loader")
         val loader = root.resolve(".pnp.cjs")
