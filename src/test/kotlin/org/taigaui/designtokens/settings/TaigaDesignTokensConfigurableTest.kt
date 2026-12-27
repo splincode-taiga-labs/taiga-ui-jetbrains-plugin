@@ -1,7 +1,10 @@
 package org.taigaui.designtokens.settings
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.taigaui.designtokens.mcp.TaigaMcpServerStatus
+import org.taigaui.designtokens.mcp.runningMcpServerStatus
 import java.awt.Component
 import java.awt.Container
 import javax.swing.JCheckBox
@@ -33,6 +36,20 @@ class TaigaDesignTokensConfigurableTest : BasePlatformTestCase() {
         } finally {
             super.tearDown()
         }
+    }
+
+    fun testMcpStatusServiceIsOptional() {
+        val withoutMcp = java.lang.Boolean.getBoolean("taiga.test.withoutMcp")
+        val provider = ApplicationManager.getApplication().getService(TaigaMcpServerStatus::class.java)
+
+        if (withoutMcp) {
+            assertNull(provider)
+            assertEquals("Unavailable", runningMcpServerStatus(false))
+        } else {
+            assertNotNull(provider)
+        }
+
+        assertNotNull(TaigaDesignTokensConfigurable().createPanel())
     }
 
     fun testPanelAppliesCheckboxChangesToSettings() {
