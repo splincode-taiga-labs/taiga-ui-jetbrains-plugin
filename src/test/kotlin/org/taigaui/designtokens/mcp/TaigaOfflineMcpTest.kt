@@ -290,7 +290,12 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                         put("query", "search")
                     },
                 ).successData()
-        val icon = icons.getValue("matches").jsonArray.single().jsonObject
+        val icon =
+            icons
+                .getValue("matches")
+                .jsonArray
+                .single()
+                .jsonObject
         assertEquals("@tui.search", icon["name"]?.jsonPrimitive?.content)
 
         val templates =
