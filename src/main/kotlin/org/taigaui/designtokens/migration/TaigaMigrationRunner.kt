@@ -262,7 +262,7 @@ internal class TaigaMigrationRunner(
     }
 }
 
-private fun prepareMigration(
+internal fun prepareMigration(
     selected: Path,
     projectRoot: Path,
     existingPlan: Boolean,
@@ -271,7 +271,8 @@ private fun prepareMigration(
         val existing = prepareExistingNxMigration(selected, projectRoot)
         PreparedMigration(existing.workspace, existing)
     } else {
-        PreparedMigration(prepareTaigaMigration(selected, projectRoot))
+        val plan = prepareNewTaigaMigration(selected, projectRoot)
+        PreparedMigration(plan.workspace, newRevision = plan.revision)
     }
 
 internal data class PreparedMigration(

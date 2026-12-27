@@ -1,0 +1,99 @@
+package org.taigaui.designtokens.migration
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.nio.file.Path
+
+class TaigaMigrationRevisionTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun `new Nx migration revision changes with CLI manifest and entry point`() {
+        val root = workspace("nx.json")
+        val manifest = root.resolve("node_modules/nx/package.json")
+        write(manifest, """{"bin":{"nx":"./bin/nx.js"},"version":"22.0.0"}""")
+        write(root.resolve("node_modules/nx/bin/nx.js"), "// original entry")
+        val first = prepareNewTaigaMigration(root, root)
+        assertEquals(first, prepareNewTaigaMigration(root, root))
+
+        write(manifest, """{"bin":{"nx":"./bin/nx.js"},"version":"22.1.0"}""")
+        val second = prepareNewTaigaMigration(root, root)
+        assertNotEquals(first.revision, second.revision)
+
+        write(root.resolve("node_modules/nx/bin/other.js"), "// original entry")
+        write(manifest, """{"bin":{"nx":"./bin/other.js"},"version":"22.1.0"}""")
+        val third = prepareNewTaigaMigration(root, root)
+        assertNotEquals(second.revision, third.revision)
+        assertNotEquals(second.workspace.script, third.workspace.script)
+    }
+
+    @Test
+    fun `new Angular migration revision changes when entry contents change at same path`() {
+        val root = workspace("angular.json")
+        val script = root.resolve("node_modules/@angular/cli/bin/ng.js")
+        write(script, "// original entry")
+        val first = prepareNewTaigaMigration(root, root)
+
+        write(script, "// replaced entry")
+        val second = prepareNewTaigaMigration(root, root)
+        assertEquals(first.workspace, second.workspace)
+        assertNotEquals(first.revision, second.revision)
+
+        write(script, "// original entry")
+        assertEquals(first, prepareNewTaigaMigration(root, root))
+    }
+
+    @Test
+    fun `saved Nx migration revision changes when entry contents change at same path`() {
+        val root = workspace("nx.json")
+        write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"}}""")
+        val script = root.resolve("node_modules/nx/bin/nx.js")
+        write(script, "// original entry")
+        write(
+            root.resolve("migrations.json"),
+            """{"migrations":[{"package":"@taiga-ui/cdk","name":"updateToV5","version":"5.0.0"}]}""",
+        )
+        val first = prepareExistingNxMigration(root, root)
+        assertEquals(first, prepareExistingNxMigration(root, root))
+
+        write(script, "// replaced entry")
+        val second = prepareExistingNxMigration(root, root)
+        assertEquals(first.workspace, second.workspace)
+        assertNotEquals(first.revision, second.revision)
+    }
+
+    @Test
+    fun `Nx entry outside the installed CLI package is still rejected`() {
+        val root = workspace("nx.json")
+        write(root.resolve("node_modules/outside.js"), "// outside")
+        write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"../outside.js"}}""")
+
+        assertThrows(IllegalStateException::class.java) { prepareNewTaigaMigration(root, root) }
+    }
+
+    private fun workspace(config: String): Path {
+        val root = temporaryFolder.root.toPath()
+        write(root.resolve(config), "{}")
+        write(root.resolve("package.json"), "{}")
+        write(
+            root.resolve("node_modules/@taiga-ui/cdk/package.json"),
+            """{"name":"@taiga-ui/cdk","version":"4.69.0"}""",
+        )
+
+        return root
+    }
+
+    private fun write(
+        file: Path,
+        content: String,
+    ) {
+        Files.createDirectories(file.parent)
+        Files.writeString(file, content)
+    }
+}

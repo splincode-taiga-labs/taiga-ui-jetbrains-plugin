@@ -5,10 +5,12 @@ import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import org.taigaui.designtokens.packageinfo.PackageJsonReader
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.HexFormat
 
@@ -79,17 +81,34 @@ internal fun prepareNewTaigaMigration(
     projectRoot: Path,
 ): NewTaigaMigrationPlan {
     val workspace = prepareTaigaMigration(selected, projectRoot)
-    val manifest = Files.readString(workspace.root.resolve("package.json"))
-    val installedCdk = Files.readString(workspace.root.resolve("node_modules/@taiga-ui/cdk/package.json"))
+    return NewTaigaMigrationPlan(workspace, workspace.migrationRevision())
+}
 
-    return NewTaigaMigrationPlan(
-        workspace,
-        migrationRevision(workspace.root.toString(), workspace.cli.command, manifest, installedCdk),
+internal fun TaigaMigrationPlan.migrationRevision(snapshot: String? = null): String {
+    val cliPackage = if (cli == TaigaMigrationCli.NX) "nx" else "@angular/cli"
+    val realScript = script.toRealPath()
+    val digest = MessageDigest.getInstance("SHA-256")
+    DigestInputStream(Files.newInputStream(realScript), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+
+    val fields =
+        listOf(
+            root.toString(),
+            cli.command,
+            Files.readString(root.resolve("package.json")),
+            manifestRevision(root.resolve("node_modules/$cliPackage/package.json")),
+            realScript.toString(),
+            HexFormat.of().formatHex(digest.digest()),
+            manifestRevision(root.resolve("node_modules/@taiga-ui/cdk/package.json")),
+            if (snapshot == null) "new" else "saved:$snapshot",
+        )
+
+    return HexFormat.of().formatHex(
+        MessageDigest.getInstance("SHA-256").digest(fields.joinToString("\u0000").toByteArray()),
     )
 }
 
-internal fun migrationRevision(vararg fields: String): String =
-    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(fields.joinToString("\u0000").toByteArray()))
+private fun manifestRevision(path: Path): String =
+    if (Files.notExists(path)) "missing" else "present:" + Files.readString(path)
 
 internal fun resolveTaigaMigrationWorkspace(
     selected: Path,
@@ -148,10 +167,13 @@ private fun resolveNxBin(packageRoot: Path): Path? {
         try {
             Path.of(path)
         } catch (_: InvalidPathException) {
-            return null
+            null
         }
-    if (relative.root != null) return null
-    return packageRoot.resolve(relative).normalize().takeIf { it.startsWith(packageRoot) }
+    return relative
+        ?.takeIf { it.root == null }
+        ?.let(packageRoot::resolve)
+        ?.normalize()
+        ?.takeIf { it.startsWith(packageRoot) }
 }
 
 internal fun Path.isRegularFileWithoutFollowingLinks(): Boolean = Files.isRegularFile(this, LinkOption.NOFOLLOW_LINKS)
