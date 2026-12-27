@@ -1,392 +1,380 @@
 name: Release
 
 on:
-    schedule:
-        # 06:00 Moscow on weekdays, with retries if the external clock or CI is late.
-        - cron: '0 3 * * 1-5'
-        - cron: '37 3,6 * * 1-5'
-    workflow_dispatch:
-        inputs:
-            daily:
-                description: Apply the Moscow weekday release window
-                type: boolean
-                default: false
-            version:
-                description: Explicit numeric version, or leave empty for the next minor
-                required: false
-                type: string
-            channel:
-                description: Marketplace channel for an explicit version
-                required: true
-                default: beta
-                type: choice
-                options: [beta, default]
-            plan_only:
-                description: Verify the candidate without creating a tag or uploading a release
-                type: boolean
-                default: true
-            repair_existing:
-                description: Reconcile the exact latest public GitHub release with Marketplace (no new tag)
-                type: boolean
-                default: false
-            marketplace_absent_confirmed:
-                description: Confirm the exact version is absent from Marketplace including pending updates
-                type: boolean
-                default: false
-            marketplace_confirmed:
-                description: Recover an attempted upload only after checking its exact version and channel in Marketplace
-                type: boolean
-                default: false
-    pull_request:
-        paths:
-            - .github/workflows/release.yml
-            - .github/workflows/release-clock.yml
-            - scripts/release_state.py
-            - scripts/release_acceptance.py
-            - scripts/smoke_distribution.sh
-            - scripts/retry_release_build.py
-            - scripts/test_release*.py
+  schedule:
+    # 06:00 Moscow on weekdays, with retries if the external clock or CI is late.
+    - cron: '0 3 * * 1-5'
+    - cron: '37 3,6 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      daily:
+        description: Apply the Moscow weekday release window
+        type: boolean
+        default: false
+      version:
+        description: Explicit numeric version, or leave empty for the next minor
+        required: false
+        type: string
+      channel:
+        description: Marketplace channel for an explicit version
+        required: true
+        default: beta
+        type: choice
+        options: [beta, default]
+      plan_only:
+        description: Verify the candidate without creating a tag or uploading a release
+        type: boolean
+        default: true
+      repair_existing:
+        description: Reconcile the exact latest public GitHub release with Marketplace (no new tag)
+        type: boolean
+        default: false
+      marketplace_absent_confirmed:
+        description: Confirm the exact version is absent from Marketplace including pending updates
+        type: boolean
+        default: false
+      marketplace_confirmed:
+        description: Recover an attempted upload only after checking its exact version and channel in Marketplace
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/release-clock.yml
+      - scripts/release_state.py
+      - scripts/release_acceptance.py
+      - scripts/smoke_distribution.sh
+      - scripts/retry_release_build.py
+      - scripts/test_release*.py
 
 permissions: {}
 
 concurrency:
-    group: ${{ github.event_name == 'pull_request' && format('release-validation-{0}', github.ref) || 'release' }}
-    cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('release-validation-{0}', github.ref) || 'release' }}
+  cancel-in-progress: false
 
 jobs:
-    plan:
-        name: Select release candidate
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        permissions:
-            contents: read
-            actions: read
-        outputs:
-            version: ${{ steps.candidate.outputs.version }}
-            channel: ${{ steps.candidate.outputs.channel }}
-            sha: ${{ steps.candidate.outputs.sha }}
-            previous_tag: ${{ steps.candidate.outputs.previous_tag }}
-            publish: ${{ steps.candidate.outputs.publish }}
-        steps:
-            - uses: actions/checkout@v6
-              with:
-                  fetch-depth: 0
-                  persist-credentials: false
-            - name: Test release planning and recovery
-              run: python3 -m unittest discover -s scripts -p 'test_release*.py'
-            - name: Select version and check main CI
-              id: candidate
-              env:
-                  DAILY: ${{ github.event_name == 'schedule' || inputs.daily }}
-                  GH_TOKEN: ${{ github.token }}
-                  INPUT_VERSION: ${{ inputs.version }}
-                  INPUT_CHANNEL: ${{ inputs.channel }}
-                  PUBLISH_ENABLED: ${{ vars.TAIGA_MARKETPLACE_PUBLISH_ENABLED }}
-                  PLAN_ONLY: ${{ inputs.plan_only }}
-                  REPAIR_EXISTING: ${{ github.event_name == 'workflow_dispatch' && inputs.repair_existing }}
-                  MARKETPLACE_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_confirmed }}
-                  MARKETPLACE_ABSENT_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_absent_confirmed }}
-              run: |
-                  set -euo pipefail
-                  if [[ "$DAILY" == true ]]; then
-                      export TZ=Europe/Moscow
-                      read -r today hour weekday <<< "$(date '+%F %H %u')"
-                      if [[ "$weekday" == [67] || "$hour" < 06 ]]; then
-                          echo 'Outside the Moscow weekday release window.'
-                          exit 0
-                      fi
-                      published_at="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .published_at)"
-                      [[ "$published_at" == *Z ]] || exit 1
-                      if [[ "$(date -d "$published_at" +%F)" == "$today" ]]; then
-                          echo 'Already released today in Moscow.'
-                          exit 0
-                      fi
-                  fi
+  plan:
+    name: Select release candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.candidate.outputs.version }}
+      channel: ${{ steps.candidate.outputs.channel }}
+      sha: ${{ steps.candidate.outputs.sha }}
+      previous_tag: ${{ steps.candidate.outputs.previous_tag }}
+      publish: ${{ steps.candidate.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test release planning and recovery
+        run: python3 -m unittest discover -s scripts -p 'test_release*.py'
+      - name: Select version and check main CI
+        id: candidate
+        env:
+          DAILY: ${{ github.event_name == 'schedule' || inputs.daily }}
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          PUBLISH_ENABLED: ${{ vars.TAIGA_MARKETPLACE_PUBLISH_ENABLED }}
+          PLAN_ONLY: ${{ inputs.plan_only }}
+          REPAIR_EXISTING: ${{ github.event_name == 'workflow_dispatch' && inputs.repair_existing }}
+          MARKETPLACE_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_confirmed }}
+          MARKETPLACE_ABSENT_CONFIRMED:
+            ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_absent_confirmed }}
+        run: |
+          set -euo pipefail
+          if [[ "$DAILY" == true ]]; then
+              export TZ=Europe/Moscow
+              read -r today hour weekday <<< "$(date '+%F %H %u')"
+              if [[ "$weekday" == [67] || "$hour" < 06 ]]; then
+                  echo 'Outside the Moscow weekday release window.'
+                  exit 0
+              fi
+              published_at="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .published_at)"
+              [[ "$published_at" == *Z ]] || exit 1
+              if [[ "$(date -d "$published_at" +%F)" == "$today" ]]; then
+                  echo 'Already released today in Moscow.'
+                  exit 0
+              fi
+          fi
 
-                  python3 scripts/release_state.py plan
-                  if [[ "$PUBLISH_ENABLED" == true && ( "$GITHUB_EVENT_NAME" == schedule ||
-                        ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PLAN_ONLY" == false ) ) ]]; then
-                      echo 'publish=true' >> "$GITHUB_OUTPUT"
-                  else
-                      echo 'Publication disabled: this run will only verify the candidate.'
-                  fi
+          python3 scripts/release_state.py plan
+          if [[ "$PUBLISH_ENABLED" == true && ( "$GITHUB_EVENT_NAME" == schedule ||
+                ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PLAN_ONLY" == false ) ) ]]; then
+              echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+              echo 'Publication disabled: this run will only verify the candidate.'
+          fi
 
-    release:
-        needs: plan
-        if: needs.plan.outputs.version != ''
-        name: Verify release candidate
-        runs-on: ubuntu-latest
-        timeout-minutes: 120
-        permissions:
-            contents: read
-        defaults:
-            run:
-                working-directory: candidate
-        steps:
-            - name: Checkout workflow tooling
-              uses: actions/checkout@v6
-              with:
-                  path: release-tools
-                  persist-credentials: false
+  release:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    name: Verify release candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: candidate
+    steps:
+      - name: Checkout workflow tooling
+        uses: actions/checkout@v6
+        with:
+          path: release-tools
+          persist-credentials: false
 
-            - name: Checkout selected commit
-              uses: actions/checkout@v6
-              with:
-                  ref: ${{ needs.plan.outputs.sha }}
-                  path: candidate
-                  fetch-depth: 0
-                  persist-credentials: false
+      - name: Checkout selected commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
 
-            - name: Set up Python for Harness²
-              uses: actions/setup-python@v5
-              with:
-                  python-version: '3.12'
+      - name: Set up Python for Harness²
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-            - name: Verify learning on synthetic feedback
-              id: learning
-              if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
-              run: |
-                  python -m venv "$RUNNER_TEMP/learning"
-                  "$RUNNER_TEMP/learning/bin/python" -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
-                  "$RUNNER_TEMP/learning/bin/python" -c 'import harness2'
-                  "$RUNNER_TEMP/learning/bin/python" scripts/test_skill_learning.py -v
+      - name: Verify learning on synthetic feedback
+        id: learning
+        if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
+        run: |
+          python -m venv "$RUNNER_TEMP/learning"
+          "$RUNNER_TEMP/learning/bin/python" -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
+          "$RUNNER_TEMP/learning/bin/python" -c 'import harness2'
+          "$RUNNER_TEMP/learning/bin/python" scripts/test_skill_learning.py -v
 
-            - name: Set up Node.js
-              uses: actions/setup-node@v6
-              with:
-                  node-version: 22
-                  cache: npm
-                  cache-dependency-path: |
-                      candidate/package-lock.json
-                      candidate/test-fixtures/package-lock.json
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            candidate/package-lock.json
+            candidate/test-fixtures/package-lock.json
 
-            - name: Install root npm fixture
-              run: npm ci
+      - name: Install root npm fixture
+        run: npm ci
 
-            - name: Check repository formatting (Prettier)
-              run: npm run format:check
+      - name: Check repository formatting (Prettier)
+        run: npx prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-unknown
 
-            - name: Install Taiga UI version workspaces
-              run: npm run install:fixtures --prefix test-fixtures
+      - name: Install Taiga UI version workspaces
+        run: npm run install:fixtures --prefix test-fixtures
 
-            - name: Set up Java
-              uses: actions/setup-java@v5
-              with:
-                  distribution: temurin
-                  java-version: |
-                      25
-                      21
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
 
-            - name: Set up Gradle
-              uses: gradle/actions/setup-gradle@v6
-              with:
-                  cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-            - name: Cache IntelliJ Platform IDEs
-              uses: actions/cache@v4
-              with:
-                  path: candidate/.intellijPlatform/ides
-                  key: intellij-platform-${{ runner.os }}-${{ hashFiles('candidate/gradle.properties') }}
-                  restore-keys: |
-                      intellij-platform-${{ runner.os }}-
+      - name: Cache IntelliJ Platform IDEs
+        uses: actions/cache@v4
+        with:
+          path: candidate/.intellijPlatform/ides
+          key: intellij-platform-${{ runner.os }}-${{ hashFiles('candidate/gradle.properties') }}
+          restore-keys: |
+            intellij-platform-${{ runner.os }}-
 
-            - name: Check, build, and verify release candidate
-              id: build_verify
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: >-
-                  python3 ../release-tools/scripts/retry_release_build.py ./gradlew
-                  check
-                  buildPlugin
-                  verifyPluginStructure
-                  verifyPluginProjectConfiguration
-                  verifyPlugin
-                  -PpluginVersion=${{ needs.plan.outputs.version }}
-                  -PmarketplaceChannel=${{ needs.plan.outputs.channel }}
-                  -Djava.net.useSystemProxies=false
-                  --stacktrace
+      - name: Check, build, and verify release candidate
+        id: build_verify
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: >-
+          python3 ../release-tools/scripts/retry_release_build.py ./gradlew check buildPlugin verifyPluginStructure
+          verifyPluginProjectConfiguration verifyPlugin -PpluginVersion=${{ needs.plan.outputs.version }}
+          -PmarketplaceChannel=${{ needs.plan.outputs.channel }} -Djava.net.useSystemProxies=false --stacktrace
 
-            - name: Verify packaged plugin icons
-              run: bash scripts/verify-plugin-icons.sh
+      - name: Verify packaged plugin icons
+        run: bash scripts/verify-plugin-icons.sh
 
-            - name: Build standalone CLI
-              run: >-
-                  ./gradlew -p cli check distZip
-                  -PpluginVersion=${{ needs.plan.outputs.version }}
+      - name: Build standalone CLI
+        run: >-
+          ./gradlew -p cli check distZip -PpluginVersion=${{ needs.plan.outputs.version }}
 
-            - name: Inspect the unsigned plugin on pull requests
-              if: github.event_name == 'pull_request'
-              run: bash ../release-tools/scripts/smoke_distribution.sh build/distributions/*.zip
+      - name: Inspect the unsigned plugin on pull requests
+        if: github.event_name == 'pull_request'
+        run: bash ../release-tools/scripts/smoke_distribution.sh build/distributions/*.zip
 
-            - name: Sign and verify release candidate
-              id: signature
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
-              env:
-                  CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
-                  PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
-                  PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
-              run: >-
-                  ./gradlew
-                  signPlugin
-                  verifyPluginSignature
-                  -PpluginVersion=${{ needs.plan.outputs.version }}
-                  -PmarketplaceChannel=${{ needs.plan.outputs.channel }}
-                  -Djava.net.useSystemProxies=false
-                  --stacktrace
+      - name: Sign and verify release candidate
+        id: signature
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+        env:
+          CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
+        run: >-
+          ./gradlew signPlugin verifyPluginSignature -PpluginVersion=${{ needs.plan.outputs.version }}
+          -PmarketplaceChannel=${{ needs.plan.outputs.channel }} -Djava.net.useSystemProxies=false --stacktrace
 
-            - name: Inspect a synthetic project with the installed signed ZIP
-              id: installed
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
-              run: |
-                  sha256sum build/distributions/*-signed.zip > build/inspected.sha256
-                  bash ../release-tools/scripts/smoke_distribution.sh
+      - name: Inspect a synthetic project with the installed signed ZIP
+        id: installed
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+        run: |
+          sha256sum build/distributions/*-signed.zip > build/inspected.sha256
+          bash ../release-tools/scripts/smoke_distribution.sh
 
-            - name: Verify Angular recipes and supported releases
-              id: angular_recipes
-              if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
-              run: |
-                  npm ci --prefix tools/angular --ignore-scripts
-                  cd test-fixtures/angular-ui-validation
-                  npm ci --no-audit --no-fund
-                  node node_modules/playwright/cli.js install --with-deps chromium --only-shell
-                  npm test
-                  npm run test:releases
+      - name: Verify Angular recipes and supported releases
+        id: angular_recipes
+        if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
+        run: |
+          npm ci --prefix tools/angular --ignore-scripts
+          cd test-fixtures/angular-ui-validation
+          npm ci --no-audit --no-fund
+          node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+          npm test
+          npm run test:releases
 
-            - name: Verify MCP contracts and permissions
-              id: contracts
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
-              run: |
-                  python3 -m unittest discover -s scripts -p 'test_mcp_*.py'
-                  node --test tools/angular/*.test.mjs
+      - name: Verify MCP contracts and permissions
+        id: contracts
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_mcp_*.py'
+          node --test tools/angular/*.test.mjs
 
-            - name: Bind mandatory results before further Gradle tests replace XML
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
-              run: cp -r build/test-results/test build/acceptance-tests
+      - name: Bind mandatory results before further Gradle tests replace XML
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+        run: cp -r build/test-results/test build/acceptance-tests
 
-            - name: Compare performance with the previous release
-              id: performance
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
-              env:
-                  PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
-              run: |
-                  git worktree add --detach ../baseline "$PREVIOUS"
-                  bash scripts/compare-validation.sh ../baseline
-                  test "$(cat build/comparison/verdict.txt)" = pass
-                  sha256sum --check build/inspected.sha256
+      - name: Compare performance with the previous release
+        id: performance
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+        env:
+          PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
+        run: |
+          git worktree add --detach ../baseline "$PREVIOUS"
+          bash scripts/compare-validation.sh ../baseline
+          test "$(cat build/comparison/verdict.txt)" = pass
+          sha256sum --check build/inspected.sha256
 
-            - name: Record acceptance for the signed distribution
-              if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
-              run: >-
-                  python3 ../release-tools/scripts/release_acceptance.py collect
-                  ${{ needs.plan.outputs.sha }} ${{ github.run_id }}-${{ github.run_attempt }}
-                  ${{ steps.build_verify.outcome }} ${{ steps.signature.outcome }}
-                  ${{ steps.installed.outcome }} ${{ steps.angular_recipes.outcome }}
-                  ${{ steps.learning.outcome }} ${{ steps.contracts.outcome }} ${{ steps.performance.outcome }}
+      - name: Record acceptance for the signed distribution
+        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
+        run: >-
+          python3 ../release-tools/scripts/release_acceptance.py collect ${{ needs.plan.outputs.sha }} ${{ github.run_id
+          }}-${{ github.run_attempt }} ${{ steps.build_verify.outcome }} ${{ steps.signature.outcome }} ${{
+          steps.installed.outcome }} ${{ steps.angular_recipes.outcome }} ${{ steps.learning.outcome }} ${{
+          steps.contracts.outcome }} ${{ steps.performance.outcome }}
 
-            - name: Upload verified build artifacts
-              uses: actions/upload-artifact@v7
-              with:
-                  name: plugin-release-${{ needs.plan.outputs.version }}
-                  path: |
-                      candidate/build/distributions/*.zip
-                      candidate/build/acceptance.json
-                      candidate/cli/build/distributions/*.zip
-                  if-no-files-found: error
+      - name: Upload verified build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugin-release-${{ needs.plan.outputs.version }}
+          path: |
+            candidate/build/distributions/*.zip
+            candidate/build/acceptance.json
+            candidate/cli/build/distributions/*.zip
+          if-no-files-found: error
 
-            - name: Preview release range
-              env:
-                  PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
-              run: git log --first-parent --oneline "${PREVIOUS}..HEAD"
+      - name: Preview release range
+        env:
+          PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
+        run: git log --first-parent --oneline "${PREVIOUS}..HEAD"
 
-    publish:
-        needs: [plan, release]
-        if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true' && needs.plan.outputs.version != ''
-        outputs:
-            outcome: ${{ steps.upload.outcome }}
-        name: Publish signed release
-        runs-on: ubuntu-latest
-        timeout-minutes: 20
-        permissions:
-            contents: write
-        defaults:
-            run:
-                working-directory: candidate
-        steps:
-            - name: Checkout workflow tooling
-              uses: actions/checkout@v6
-              with:
-                  path: release-tools
-                  persist-credentials: false
+  publish:
+    needs: [plan, release]
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true' && needs.plan.outputs.version != ''
+    outputs:
+      outcome: ${{ steps.upload.outcome }}
+    name: Publish signed release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: candidate
+    steps:
+      - name: Checkout workflow tooling
+        uses: actions/checkout@v6
+        with:
+          path: release-tools
+          persist-credentials: false
 
-            - name: Checkout verified commit
-              uses: actions/checkout@v6
-              with:
-                  ref: ${{ needs.plan.outputs.sha }}
-                  path: candidate
-                  fetch-depth: 0
-                  persist-credentials: false
+      - name: Checkout verified commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
 
-            - name: Download verified build artifacts
-              uses: actions/download-artifact@v8
-              with:
-                  name: plugin-release-${{ needs.plan.outputs.version }}
-                  path: candidate
+      - name: Download verified build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: plugin-release-${{ needs.plan.outputs.version }}
+          path: candidate
 
-            - name: Recheck acceptance after artifact transfer
-              run: >-
-                  python3 ../release-tools/scripts/release_acceptance.py verify
-                  ${{ needs.plan.outputs.sha }} ${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Recheck acceptance after artifact transfer
+        run: >-
+          python3 ../release-tools/scripts/release_acceptance.py verify ${{ needs.plan.outputs.sha }} ${{ github.run_id
+          }}-${{ github.run_attempt }}
 
-            - name: Generate release notes
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  TAG: v${{ needs.plan.outputs.version }}
-                  PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
-                  SHA: ${{ needs.plan.outputs.sha }}
-              run: |
-                  set -euo pipefail
-                  gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-                      -f "tag_name=${TAG}" -f "target_commitish=${SHA}" -f "previous_tag_name=${PREVIOUS}" \
-                      --jq '.body // empty' > release-notes.md
-                  test -s release-notes.md
+      - name: Generate release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.plan.outputs.version }}
+          PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f "tag_name=${TAG}" -f "target_commitish=${SHA}" -f "previous_tag_name=${PREVIOUS}" \
+              --jq '.body // empty' > release-notes.md
+          test -s release-notes.md
 
-            - name: Publish signed artifact and finalize GitHub Release
-              id: upload
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
-                  VERSION: ${{ needs.plan.outputs.version }}
-                  CHANNEL: ${{ needs.plan.outputs.channel }}
-                  SHA: ${{ needs.plan.outputs.sha }}
-                  PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
-                  REPAIR_EXISTING: ${{ github.event_name == 'workflow_dispatch' && inputs.repair_existing }}
-                  MARKETPLACE_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_confirmed }}
-                  MARKETPLACE_ABSENT_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_absent_confirmed }}
-              run: |
-                  set -euo pipefail
-                  test -n "$PUBLISH_TOKEN"
-                  gh auth setup-git --hostname github.com
-                  python3 ../release-tools/scripts/release_state.py publish
+      - name: Publish signed artifact and finalize GitHub Release
+        id: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
+          REPAIR_EXISTING: ${{ github.event_name == 'workflow_dispatch' && inputs.repair_existing }}
+          MARKETPLACE_CONFIRMED: ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_confirmed }}
+          MARKETPLACE_ABSENT_CONFIRMED:
+            ${{ github.event_name == 'workflow_dispatch' && inputs.marketplace_absent_confirmed }}
+        run: |
+          set -euo pipefail
+          test -n "$PUBLISH_TOKEN"
+          gh auth setup-git --hostname github.com
+          python3 ../release-tools/scripts/release_state.py publish
 
-    publication:
-        name: Confirm requested publication
-        needs: [plan, release, publish]
-        if: >-
-            !cancelled() && needs.plan.result == 'success' &&
-            needs.plan.outputs.publish == 'true' && needs.plan.outputs.version != ''
-        runs-on: ubuntu-latest
-        timeout-minutes: 2
-        permissions: {}
-        steps:
-            - name: Require successful Marketplace upload and GitHub finalization
-              env:
-                  VERSION: ${{ needs.plan.outputs.version }}
-                  VERIFY: ${{ needs.release.result }}
-                  PUBLISH: ${{ needs.publish.result }}
-                  UPLOAD: ${{ needs.publish.outputs.outcome }}
-              run: |
-                  if [[ "$VERIFY" != success || "$PUBLISH" != success || "$UPLOAD" != success ]]; then
-                      echo "::error::v$VERSION incomplete (verify=$VERIFY, publish=$PUBLISH, upload=${UPLOAD:-missing}). Check Marketplace before retrying."
-                      exit 1
-                  fi
-                  echo "v$VERSION accepted by Marketplace and finalized on GitHub. Approval may be pending." >> "$GITHUB_STEP_SUMMARY"
+  publication:
+    name: Confirm requested publication
+    needs: [plan, release, publish]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' &&
+      needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require successful Marketplace upload and GitHub finalization
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          VERIFY: ${{ needs.release.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          UPLOAD: ${{ needs.publish.outputs.outcome }}
+        run: |
+          if [[ "$VERIFY" != success || "$PUBLISH" != success || "$UPLOAD" != success ]]; then
+              echo "::error::v$VERSION incomplete (verify=$VERIFY, publish=$PUBLISH, upload=${UPLOAD:-missing}). Check Marketplace before retrying."
+              exit 1
+          fi
+          echo "v$VERSION accepted by Marketplace and finalized on GitHub. Approval may be pending." >> "$GITHUB_STEP_SUMMARY"

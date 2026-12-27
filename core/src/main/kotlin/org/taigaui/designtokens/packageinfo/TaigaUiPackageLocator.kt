@@ -118,9 +118,14 @@ internal class TaigaUiPackageLocator(
             return null
         }
 
+        val directDependencies = manifest.packages[issuer]?.packageDependencies.orEmpty()
         val packages =
             reachablePackages
-                .mapNotNull { packageInfo ->
+                .filter { packageInfo ->
+                    val direct = packageInfo.locator.name?.let(directDependencies::get)
+
+                    direct == null || packageInfo.locator == YarnPnpLocator(direct.name, direct.reference)
+                }.mapNotNull { packageInfo ->
                     materializePnpPackage(manifest, packageInfo)
                 }.associateBy(LocatedTaigaUiPackage::name)
 

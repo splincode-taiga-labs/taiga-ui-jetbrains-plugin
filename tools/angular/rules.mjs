@@ -29,7 +29,7 @@ const controls = new Map([
 ]);
 
 export function inspect(text, inline, scope, report, skip) {
-    const tree = parseTemplate(text, 'template', { escapedString: inline, preserveLineEndings: true });
+    const tree = parseTemplate(text, 'template', {escapedString: inline, preserveLineEndings: true});
     if (tree.errors?.length) return skip('malformed_template');
     const lookup = (name) => scope.find((c) => c.symbol === name);
     const field = lookup('TuiTextfieldComponent');
@@ -80,7 +80,7 @@ export function inspect(text, inline, scope, report, skip) {
             )
         )
             return;
-        return { offset: start + tag.length - 1, insert: ' multi' };
+        return {offset: start + tag.length - 1, insert: ' multi'};
     }
 
     function dropdown(owner, kind) {

@@ -1,5 +1,5 @@
-import { Component, DestroyRef, inject, Input, signal } from '@angular/core';
-import { TuiDialog } from '@taiga-ui/core';
+import {Component, DestroyRef, inject, Input, signal} from '@angular/core';
+import {TuiDialog} from '@taiga-ui/core';
 
 // A single-dialog application example for deployments with reproduced focus loss.
 // Install inside the application's existing TuiRoot. Do not modify the portal DOM.
@@ -7,14 +7,25 @@ import { TuiDialog } from '@taiga-ui/core';
     selector: 'app-dialog-focus-compat',
     imports: [TuiDialog],
     template: `
-        <button #opener type="button" (click)="show(opener)">Open settings</button>
+        <button
+            #opener
+            type="button"
+            (click)="show(opener)"
+        >
+            Open settings
+        </button>
         <ng-template
             [tuiDialog]="open()"
-            [tuiDialogOptions]="{ label: 'Settings' }"
+            [tuiDialogOptions]="{label: 'Settings'}"
             (tuiDialogChange)="setOpen($event)"
         >
             <section [id]="contentId">
-                <button type="button" (click)="setOpen(false)">Done</button>
+                <button
+                    type="button"
+                    (click)="setOpen(false)"
+                >
+                    Done
+                </button>
             </section>
         </ng-template>
     `,
@@ -22,7 +33,7 @@ import { TuiDialog } from '@taiga-ui/core';
 export class DialogFocusCompatibilityExample {
     // The application supplies a unique DOM id per instance.
     protected readonly open = signal(false);
-    @Input({ required: true }) contentId!: string;
+    @Input({required: true}) contentId!: string;
 
     private opener?: HTMLButtonElement;
     private stop?: () => void;
@@ -105,12 +116,21 @@ function restoreFocusAfterClose(
         stop();
 
         // Preserve native restoration or an intentional focus move by the app.
-        if (document.activeElement === document.body && !opener.disabled && opener.getClientRects().length) {
-            opener.focus({ preventScroll: true });
+        if (
+            document.activeElement === document.body &&
+            !opener.disabled &&
+            opener.getClientRects().length
+        ) {
+            opener.focus({preventScroll: true});
         }
     }
 
-    observer.observe(root, { attributes: true, attributeFilter: ['inert'], childList: true, subtree: true });
+    observer.observe(root, {
+        attributes: true,
+        attributeFilter: ['inert'],
+        childList: true,
+        subtree: true,
+    });
     queueMicrotask(check);
 
     return stop;

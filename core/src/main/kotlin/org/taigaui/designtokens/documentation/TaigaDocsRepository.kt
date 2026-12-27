@@ -1,12 +1,12 @@
 package org.taigaui.designtokens.documentation
 
+import org.taigaui.designtokens.core.BoundedUtf8BodySubscriber
 import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import org.taigaui.designtokens.settings.TaigaNetworkMode
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.Instant
@@ -106,7 +106,7 @@ private class HttpTaigaDocsFetcher : TaigaDocsFetcher {
                     .GET()
                     .build()
             NetworkRequestDiagnostics.record(NetworkRequestKind.DOCUMENTATION)
-            val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+            val response = client.send(request) { BoundedUtf8BodySubscriber(TAIGA_DOCS_MAX_BYTES.toLong()) }
 
             response.body().takeIf { response.statusCode() in HTTP_SUCCESS }
         }.getOrNull()

@@ -341,8 +341,8 @@ The current source model is:
 1. detect the nearest installed Taiga UI package scope for the source file;
 2. prefer `@taiga-ui/core` as the project version source and derive the installed major version from local `package.json`;
 3. map supported majors to the official documentation source:
-    - Taiga UI 4 → `https://taiga-ui.dev/v4/llms-full.txt`;
-    - Taiga UI 5 → `https://taiga-ui.dev/llms-full.txt`;
+   - Taiga UI 4 → `https://taiga-ui.dev/v4/llms-full.txt`;
+   - Taiga UI 5 → `https://taiga-ui.dev/llms-full.txt`;
 4. parse the import map, entity sections, and agent guidance into an immutable index;
 5. expose lookup by public symbol, selector, and documentation section ID where the source provides enough metadata.
 
@@ -493,7 +493,7 @@ Current source precedence is part of the product contract:
 2. proprietary project with installed `@taiga-ui/tds-icons` → local proprietary icons;
 3. proprietary project without local `tds-icons` → T-Bank CDN fallback.
 
-For proprietary CDN requests, the plugin tries `cdn.tbank.ru` first, then `cdn.tbank-online.com`, then `cdn.t-bank-app.ru`. This order applies to both `data.json` catalog loading and individual SVG previews. Unavailable, unsuccessful, or invalid catalog responses and unreadable SVGs trigger the next CDN; unrelated remote URLs are never rewritten. CDN catalog names are read only from direct strings in arrays under the top-level `icons` object. Nested metadata and non-string members are not icon names. Local icons and public-project resolution are unchanged.
+For proprietary CDN requests, the plugin tries `cdn.tbank.ru` first, then `cdn.tbank-online.com`, then `cdn.t-bank-app.ru`. This order applies to both `data.json` catalog loading and individual SVG previews. Unavailable, unsuccessful, or invalid catalog responses and unreadable SVGs trigger the next CDN; unrelated remote URLs are never rewritten. CDN catalog names are read only from direct strings in arrays under the top-level `icons` object. Nested metadata and non-string members are not icon names. Icon SVG previews read at most 1 MiB of UTF-8 data from any local or remote source; an oversized source is treated as unreadable. Local icon discovery and public-project resolution are unchanged.
 
 The icon subsystem is independent from the token-resolution graph.
 

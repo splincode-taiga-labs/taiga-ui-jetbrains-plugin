@@ -9,16 +9,12 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import core from './node_modules/@taiga-ui/core/package.json' with { type: 'json' };
 import { v5, optionTemplate } from './select-template.mjs';
-import { dialogCompatibilitySource } from './recipes.mjs';
+import { dialogCompatibilitySource, generatedSelectSource } from './recipes.mjs';
 
 let browser;
 let bundle;
 
 before(async () => {
-    const path =
-        process.env.TAIGA_SELECT_TEMPLATE ??
-        new URL('../../src/main/resources/templates/person-select.ts', import.meta.url);
-    const source = readFileSync(path, 'utf8');
     const artifact = await build({
         plugins: [
             {
@@ -29,7 +25,7 @@ before(async () => {
                         namespace: 'generated',
                     }));
                     builder.onLoad({ filter: /.*/, namespace: 'generated' }, () => ({
-                        contents: v5 ? source.replace('*tuiTextfieldDropdown new', '*tuiDropdown') : source,
+                        contents: generatedSelectSource,
                         loader: 'ts',
                         resolveDir: fileURLToPath(new URL('.', import.meta.url)),
                     }));

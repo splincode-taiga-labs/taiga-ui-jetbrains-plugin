@@ -2,6 +2,7 @@ package org.taigaui.designtokens.icons
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.Authenticator
 import java.net.CookieHandler
@@ -12,10 +13,12 @@ import java.net.http.HttpHeaders
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.net.http.WebSocket
+import java.nio.ByteBuffer
 import java.time.Duration
 import java.util.Optional
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
+import java.util.concurrent.Flow
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSession
@@ -97,6 +100,23 @@ class TbankIconCatalogFetcherCoverageTest {
         assertEquals(ICONS_BASE_URLS.take(2).map { URI.create("$it/data.json") }, client.requestedUris)
     }
 
+    @Test
+    fun `oversized primary catalog is canceled before parsing and the next mirror is used`() {
+        val catalog = """{"icons":{"flags":["ab"]}}"""
+        val limit = 8 * 1024 * 1024
+        val atLimit = catalog.padEnd(limit)
+        val (fetcher, client) = newFetcher(listOf(200 to "$atLimit ", 200 to catalog))
+
+        assertTrue("Expected the next mirror's catalog", fetcher.fetch() == catalog)
+        assertEquals(ICONS_BASE_URLS.take(2).map { URI.create("$it/data.json") }, client.requestedUris)
+        assertEquals(listOf(URI.create("$ICONS_BASE_URL/data.json")), client.cancelledUris)
+
+        val (exact, exactClient) = newFetcher(listOf(200 to atLimit))
+        assertTrue("Expected the complete exact-limit catalog", exact.fetch() == atLimit)
+        assertEquals(listOf(URI.create("$ICONS_BASE_URL/data.json")), exactClient.requestedUris)
+        assertTrue(exactClient.cancelledUris.isEmpty())
+    }
+
     private fun newFetcher(
         status: Int,
         body: String,
@@ -118,6 +138,7 @@ class TbankIconCatalogFetcherCoverageTest {
         private val responses: List<Pair<Int, String>>,
     ) : HttpClient() {
         val requestedUris = mutableListOf<URI>()
+        val cancelledUris = mutableListOf<URI>()
 
         override fun cookieHandler(): Optional<CookieHandler> = Optional.empty()
 
@@ -144,12 +165,37 @@ class TbankIconCatalogFetcherCoverageTest {
             requestedUris += request.uri()
             val (status, body) = responses.getOrElse(requestedUris.lastIndex) { responses.last() }
 
-            @Suppress("UNCHECKED_CAST")
-            return StubResponse(
-                request = request,
-                status = status,
-                body = body as T,
+            val subscriber =
+                responseBodyHandler.apply(
+                    object : HttpResponse.ResponseInfo {
+                        override fun statusCode(): Int = status
+
+                        override fun headers(): HttpHeaders = HttpHeaders.of(emptyMap()) { _, _ -> true }
+
+                        override fun version(): Version = Version.HTTP_1_1
+                    },
+                )
+            var cancelled = false
+            subscriber.onSubscribe(
+                object : Flow.Subscription {
+                    override fun request(n: Long) = Unit
+
+                    override fun cancel() {
+                        cancelled = true
+                        cancelledUris += request.uri()
+                    }
+                },
             )
+            val bytes = body.toByteArray()
+            var offset = 0
+            while (!cancelled && offset < bytes.size) {
+                val size = minOf(64 * 1024, bytes.size - offset)
+                subscriber.onNext(listOf(ByteBuffer.wrap(bytes, offset, size)))
+                offset += size
+            }
+            if (!cancelled) subscriber.onComplete()
+
+            return StubResponse(request, status, subscriber.body.toCompletableFuture().join())
         }
 
         override fun <T : Any?> sendAsync(

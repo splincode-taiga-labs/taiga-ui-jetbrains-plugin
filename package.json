@@ -4,12 +4,14 @@
     "private": true,
     "description": "NPM fixtures used by integration tests for the Taiga xUI Community Plugin.",
     "scripts": {
-        "format": "prettier . --write --ignore-unknown",
-        "format:check": "prettier . --check --ignore-unknown"
+        "format": "prettier . --write --ignore-path .gitignore --ignore-path .prettierignore --ignore-unknown",
+        "format:check": "prettier . --check --ignore-path .gitignore --ignore-path .prettierignore --ignore-unknown"
     },
     "devDependencies": {
         "@taiga-ui/design-tokens": "0.310.0",
         "@taiga-ui/icons": "5.18.0",
-        "prettier": "3.6.2"
+        "@taiga-ui/prettier-config": "0.577.0",
+        "prettier": "3.8.4",
+        "prettier-plugin-taiga-mdast": "0.3.0"
     }
 }

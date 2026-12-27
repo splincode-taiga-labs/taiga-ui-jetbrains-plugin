@@ -98,7 +98,7 @@ class IconSvgPreviewRendererCoverageTest {
 
             Files.writeString(source, svg)
 
-            assertEquals(svg, invoke("readSvg", source.toUri()))
+            assertEquals(svg, readSvg(source.toUri()))
 
             preview = invoke("writePreviewSvg", svg) as Path
 

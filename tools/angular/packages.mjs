@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, isAbsolute, sep } from 'node:path';
+import {existsSync, readFileSync, realpathSync, statSync} from 'node:fs';
+import {dirname, join, relative, resolve, isAbsolute, sep} from 'node:path';
 
 export function within(root, file) {
     const path = relative(root, file);
@@ -28,7 +28,7 @@ export function installed(app, name, root = workspace(app), canonical = name) {
             if (!within(root, path)) return;
             const pkg = JSON.parse(read(join(path, 'package.json')));
             if (pkg.name !== canonical || !/^\d+\.\d+\.\d+$/.test(pkg.version)) return;
-            return { path, pkg };
+            return {path, pkg};
         }
         if (dir === root) break;
     }

@@ -10,7 +10,10 @@
     <depends>JavaScript</depends>
     <depends>AngularJS</depends>
     <depends>com.intellij.css</depends>
-    <depends optional="true" config-file="taiga-mcp.xml">com.intellij.mcpServer</depends>
+    <depends
+        optional="true"
+        config-file="taiga-mcp.xml"
+    >com.intellij.mcpServer</depends>
 
     <actions>
         <action
@@ -19,8 +22,14 @@
             text="Show Taiga UI Card"
             description="Open the interactive Taiga UI API card at the caret"
         >
-            <keyboard-shortcut keymap="$default" first-keystroke="alt shift Q" />
-            <add-to-group group-id="EditorPopupMenu" anchor="last" />
+            <keyboard-shortcut
+                keymap="$default"
+                first-keystroke="alt shift Q"
+            />
+            <add-to-group
+                group-id="EditorPopupMenu"
+                anchor="last"
+            />
         </action>
         <group
             id="TaigaUI.ProjectViewActions"
@@ -29,7 +38,10 @@
             text="Taiga UI"
             popup="true"
         >
-            <add-to-group group-id="ProjectViewPopupMenu" anchor="last" />
+            <add-to-group
+                group-id="ProjectViewPopupMenu"
+                anchor="last"
+            />
             <action
                 id="TaigaUI.RunMigration"
                 class="org.taigaui.designtokens.migration.RunTaigaMigrationAction"
@@ -69,7 +81,11 @@
     </projectListeners>
 
     <extensions defaultExtensionNs="com.intellij">
-        <notificationGroup id="Taiga UI Releases" displayType="BALLOON" isLogByDefault="true" />
+        <notificationGroup
+            id="Taiga UI Releases"
+            displayType="BALLOON"
+            isLogByDefault="true"
+        />
         <postStartupActivity implementation="org.taigaui.designtokens.releases.TaigaReleaseStartupActivity" />
         <postStartupActivity implementation="org.taigaui.designtokens.skills.TaigaAgentSkillStartupActivity" />
         <intentionAction>
@@ -80,7 +96,7 @@
             <className>org.taigaui.designtokens.completion.ReplaceColorWithTaigaTokenIntention</className>
             <category>Taiga UI</category>
         </intentionAction>
-        <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
+        <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter" />
         <applicationConfigurable
             id="org.taigaui.designtokens.settings"
             parentId="tools"
@@ -282,9 +298,7 @@
             implementation="org.taigaui.designtokens.icons.IconCompletionAutoPopupHandler"
             order="first, before completionAutoPopup"
         />
-        <typedHandler
-            implementation="org.taigaui.designtokens.completion.DesignTokenCompletionAutoPopupHandler"
-        />
+        <typedHandler implementation="org.taigaui.designtokens.completion.DesignTokenCompletionAutoPopupHandler" />
         <typedHandler
             implementation="org.taigaui.designtokens.events.TypeScriptHostEventPluginCompletionAutoPopupHandler"
             order="first, before completionAutoPopup"
@@ -339,9 +353,7 @@
             descriptionKey="inlay.rem.px.description"
             providerId="taiga.rem.px.embedded.styles"
         />
-        <editorFactoryMouseListener
-            implementation="org.taigaui.designtokens.events.EventPluginsHoverPopupListener"
-        />
+        <editorFactoryMouseListener implementation="org.taigaui.designtokens.events.EventPluginsHoverPopupListener" />
         <editorFactoryMouseMotionListener
             implementation="org.taigaui.designtokens.events.EventPluginsHoverPopupListener"
         />
@@ -357,12 +369,8 @@
         <editorFactoryMouseMotionListener
             implementation="org.taigaui.designtokens.documentation.DesignTokenHoverPopupListener"
         />
-        <editorFactoryMouseListener
-            implementation="org.taigaui.designtokens.icons.IconHoverPopupListener"
-        />
-        <editorFactoryMouseMotionListener
-            implementation="org.taigaui.designtokens.icons.IconHoverPopupListener"
-        />
+        <editorFactoryMouseListener implementation="org.taigaui.designtokens.icons.IconHoverPopupListener" />
+        <editorFactoryMouseMotionListener implementation="org.taigaui.designtokens.icons.IconHoverPopupListener" />
     </extensions>
     <actions>
         <action
@@ -371,7 +379,10 @@
             text="Taiga UI: Copy Review Prompt"
             description="Copy instructions for an AI agent to review Angular and Taiga UI changes"
         >
-            <add-to-group group-id="ToolsMenu" anchor="last" />
+            <add-to-group
+                group-id="ToolsMenu"
+                anchor="last"
+            />
         </action>
         <action
             id="TaigaUI.BrowseIcons"
@@ -379,7 +390,10 @@
             text="Taiga UI: Browse Icons..."
             description="Browse, copy, and insert icons from the current project's Taiga UI catalog"
         >
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <add-to-group
+                group-id="ToolsMenu"
+                anchor="last"
+            />
         </action>
     </actions>
 </idea-plugin>

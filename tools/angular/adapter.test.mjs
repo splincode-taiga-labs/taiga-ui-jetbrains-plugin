@@ -1,7 +1,7 @@
-import { EventEmitter } from 'node:events';
-import { spawnSync } from 'node:child_process';
+import {EventEmitter} from 'node:events';
+import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import { runtimeGap } from './worker.mjs';
+import {runtimeGap} from './worker.mjs';
 import assert from 'node:assert/strict';
 import {
     mkdtempSync,
@@ -15,12 +15,12 @@ import {
     chmodSync,
     readdirSync,
 } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { scan } from './scan.mjs';
-import { capabilities, readControl, checkSelection, verifyApplication } from './integrations.mjs';
-import { resolver } from './contracts.mjs';
+import {join, dirname} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {scan} from './scan.mjs';
+import {capabilities, readControl, checkSelection, verifyApplication} from './integrations.mjs';
+import {resolver} from './contracts.mjs';
 test('worker reports unsupported Node versions without a clean result', () => {
     for (const version of ['22.22.3', '22.23.0', '24.15.0', '24.24.0', '26.0.0', '26.3.1'])
         assert.equal(runtimeGap(version), null);
@@ -38,7 +38,7 @@ test('worker reports unsupported Node versions without a clean result', () => {
 const fixture = fileURLToPath(new URL('../../test-fixtures/angular-ui-validation/', import.meta.url));
 const root = process.env.TAIGA_AST_FIXTURE ?? fixture;
 const write = (file, text) => {
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), {recursive: true});
     writeFileSync(file, text);
 };
 test('offline button exports come from each installed public entry on cold and warm reads', () => {
@@ -74,7 +74,7 @@ class Page {}`;
 }
 function directory(t, base) {
     const dir = mkdtempSync(join(base, 'adapter-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    t.after(() => rmSync(dir, {recursive: true, force: true}));
     return dir;
 }
 test('installed contracts, source offsets, control flow, static failures, cancellation and safe repeat', (t) => {
@@ -118,13 +118,13 @@ test('installed contracts, source offsets, control flow, static failures, cancel
     assert.equal(html.slice(input.start, input.end), field);
     assert.equal(readFileSync(page, 'utf8'), inline);
     if (v4) {
-        const { edit } = result.findings.find((f) => f.edit);
+        const {edit} = result.findings.find((f) => f.edit);
         write(page, inline.slice(0, edit.offset) + edit.insert + inline.slice(edit.offset));
         assert.ok(!scan(dir).findings.some((f) => f.edit));
     }
-    assert.throws(() => scan(dir, 50, AbortSignal.abort()), { name: 'AbortError' });
+    assert.throws(() => scan(dir, 50, AbortSignal.abort()), {name: 'AbortError'});
 });
-test('Select distinguishes the static new marker from attribute bindings', { skip: !v4 }, (t) => {
+test('Select distinguishes the static new marker from attribute bindings', {skip: !v4}, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'select.ts');
     const source = (marker) => component('template:' + JSON.stringify(legacy.replace('[items]', marker + ' [items]')));
@@ -160,7 +160,7 @@ test('Select distinguishes the static new marker from attribute bindings', { ski
     assert.deepEqual(unresolved.findings, []);
 });
 
-test('Select never proposes a new marker for a wrapper with only DOM items bindings', { skip: !v4 }, (t) => {
+test('Select never proposes a new marker for a wrapper with only DOM items bindings', {skip: !v4}, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'select.ts');
     const template = (html) => write(file, component('template:' + JSON.stringify(html)));
@@ -169,14 +169,14 @@ test('Select never proposes a new marker for a wrapper with only DOM items bindi
             template(legacy.replace('[items]', marker + '[' + prefix + 'items]'));
             const report = scan(dir);
             assert.equal(report.status, 'incomplete', prefix + marker);
-            assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_select_items'));
+            assert.ok(report.skipped.some(({reason}) => reason === 'dynamic_select_items'));
             assert.deepEqual(report.findings, []);
         }
     }
     template(legacy);
     const normal = scan(dir);
     assert.deepEqual(
-        normal.findings.map(({ id }) => id),
+        normal.findings.map(({id}) => id),
         ['TaigaSelectMissingNew'],
     );
     assert.ok(normal.findings[0].edit);
@@ -184,7 +184,7 @@ test('Select never proposes a new marker for a wrapper with only DOM items bindi
     assert.equal(scan(dir).status, 'clean');
 });
 
-test('Select never proposes duplicate edits across dynamic dropdown owners', { skip: !v4 }, (t) => {
+test('Select never proposes duplicate edits across dynamic dropdown owners', {skip: !v4}, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'select.ts');
     for (const branch of ['@if (flag) {<input tuiSelect/>}', '@for (i of items; track i) {<input tuiSelect/>}']) {
@@ -194,7 +194,7 @@ test('Select never proposes duplicate edits across dynamic dropdown owners', { s
         );
         const report = scan(dir);
         assert.equal(report.status, 'incomplete');
-        assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+        assert.ok(report.skipped.some(({reason}) => reason === 'dynamic_dropdown_owner'));
         assert.deepEqual(report.findings, []);
     }
     write(
@@ -205,13 +205,13 @@ test('Select never proposes duplicate edits across dynamic dropdown owners', { s
     );
     const conditional = scan(dir);
     assert.equal(conditional.status, 'incomplete');
-    assert.ok(conditional.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+    assert.ok(conditional.skipped.some(({reason}) => reason === 'dynamic_dropdown_owner'));
     assert.deepEqual(conditional.findings, []);
     for (const html of [legacy, legacy.replace('<input tuiSelect/>', '@let available = items; <input tuiSelect/>')]) {
         write(file, component('template:' + JSON.stringify(html)));
         const normal = scan(dir);
         assert.deepEqual(
-            normal.findings.map(({ id }) => id),
+            normal.findings.map(({id}) => id),
             ['TaigaSelectMissingNew'],
         );
         assert.ok(normal.findings[0].edit);
@@ -230,12 +230,12 @@ test('ComboBox dynamic dropdown owners cannot duplicate option diagnostics', (t)
         source(normal.replace('</tui-textfield>', branch + '</tui-textfield>'));
         const report = scan(dir);
         assert.equal(report.status, 'incomplete');
-        assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+        assert.ok(report.skipped.some(({reason}) => reason === 'dynamic_dropdown_owner'));
         assert.deepEqual(report.findings, []);
     }
     source(normal);
     assert.deepEqual(
-        scan(dir).findings.map(({ id }) => id),
+        scan(dir).findings.map(({id}) => id),
         ['TaigaComboBoxMissingOptionValue'],
     );
 });
@@ -279,14 +279,14 @@ test('structural dropdown owners remain incomplete regardless of child order', (
             source('<tui-textfield>' + children + '</tui-textfield>');
             const report = scan(dir);
             assert.equal(report.status, 'incomplete', children);
-            assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_dropdown_owner'));
+            assert.ok(report.skipped.some(({reason}) => reason === 'dynamic_dropdown_owner'));
             assert.deepEqual(report.findings, []);
         }
         source('<tui-textfield>' + control + list + '</tui-textfield>');
         const report = scan(dir);
         assert.equal(report.status, 'findings');
         assert.deepEqual(
-            report.findings.map(({ id }) => id),
+            report.findings.map(({id}) => id),
             [expected],
         );
         if (expected === 'TaigaSelectMissingNew') assert.ok(report.findings[0].edit);
@@ -313,26 +313,26 @@ test('option diagnostics require real Angular value binding evidence', (t) => {
         template('[' + prefix + 'value]');
         const report = scan(dir);
         assert.equal(report.status, 'incomplete', prefix);
-        assert.ok(report.skipped.some(({ reason }) => reason === 'dynamic_option_value'));
+        assert.ok(report.skipped.some(({reason}) => reason === 'dynamic_option_value'));
         assert.deepEqual(report.findings, []);
     }
     template('[value]');
     const normal = scan(dir);
     assert.deepEqual(
-        normal.findings.map(({ id }) => id),
+        normal.findings.map(({id}) => id),
         ['TaigaComboBoxMissingOptionValue'],
     );
     template('[attr.value]', `<button ${option} [value]="item">Real</button>`);
     const mixed = scan(dir);
     assert.equal(mixed.status, 'incomplete');
     assert.deepEqual(
-        mixed.findings.map(({ id }) => id),
+        mixed.findings.map(({id}) => id),
         ['TaigaComboBoxMissingOptionValue'],
     );
     assert.ok(mixed.findings.every((f) => !f.edit));
 });
 
-test('installed v4 Textfield selector exclusions follow Angular binding semantics', { skip: !v4 }, (t) => {
+test('installed v4 Textfield selector exclusions follow Angular binding semantics', {skip: !v4}, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'card.ts');
     const template = (marker) =>
@@ -429,17 +429,17 @@ test('unreadable directories preserve sibling findings and suppress edits until 
             assert.ok(['EACCES', 'EPERM'].includes(error.code));
         }
         const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
-        const result = spawnSync(process.execPath, [worker, dir, '50'], { encoding: 'utf8', timeout: 15000 });
+        const result = spawnSync(process.execPath, [worker, dir, '50'], {encoding: 'utf8', timeout: 15000});
         assert.ifError(result.error);
         assert.equal(result.status, 0, result.stderr);
         const report = JSON.parse(result.stdout);
         assert.deepEqual(report, scan(dir));
         assert.equal(report.status, 'incomplete');
         assert.equal(report.analyzed, 1);
-        assert.deepEqual(report.skipped, [{ file: 'unreadable', reason: 'unavailable_directory' }]);
+        assert.deepEqual(report.skipped, [{file: 'unreadable', reason: 'unavailable_directory'}]);
         assert.deepEqual(
             report.findings,
-            complete.findings.map(({ edit, ...finding }) => finding),
+            complete.findings.map(({edit, ...finding}) => finding),
         );
     } finally {
         chmodSync(locked, 0o700);
@@ -455,7 +455,7 @@ test('type-only re-exports cannot supply runtime directives or authorize edits',
         JSON.stringify({
             name: '@taiga-ui/core',
             version: '4.69.0',
-            exports: { '.': { types: './index.d.ts' } },
+            exports: {'.': {types: './index.d.ts'}},
         }),
     );
     write(
@@ -495,14 +495,14 @@ test('missing export and version replacement invalidate evidence on the next sca
     const manifest = (v) =>
         write(
             join(file, 'package.json'),
-            JSON.stringify({ name: '@taiga-ui/core', version: v, exports: { '.': { types: './index.d.ts' } } }),
+            JSON.stringify({name: '@taiga-ui/core', version: v, exports: {'.': {types: './index.d.ts'}}}),
         );
     const lookup = () => resolver(dir, dir, new Map()).contracts('@taiga-ui/core', 'Field');
     manifest('4.69.0');
     const alias = file + '-previous';
     write(
         join(alias, 'package.json'),
-        JSON.stringify({ name: '@taiga-ui/core', version: '5.36.0', typings: './index.d.ts' }),
+        JSON.stringify({name: '@taiga-ui/core', version: '5.36.0', typings: './index.d.ts'}),
     );
     write(
         join(alias, 'index.d.ts'),
@@ -517,20 +517,20 @@ test('missing export and version replacement invalidate evidence on the next sca
     assert.equal(lookup()[0].inputs[0].alias, 'publicName');
     manifest('5.36.0');
     assert.equal(lookup()[0].version, '5.36.0');
-    rmSync(file, { recursive: true });
+    rmSync(file, {recursive: true});
     assert.deepEqual(lookup(), []);
 });
 test('Playwright cancellation interrupts a pending selection without reading the model', async (t) => {
     const dir = directory(t, tmpdir());
     const peer = 'node_modules/@playwright/test';
-    cpSync(join(fixture, peer), join(dir, peer), { recursive: true });
+    cpSync(join(fixture, peer), join(dir, peer), {recursive: true});
     const pack = join(dir, 'node_modules/@taiga-ui-labs/playwright');
     write(
         join(pack, 'package.json'),
         JSON.stringify({
             name: '@taiga-ui-labs/playwright',
             version: '1.2.0',
-            exports: { '.': { types: './index.d.ts', default: './index.mjs' } },
+            exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
         }),
     );
     write(
@@ -547,13 +547,13 @@ test('Playwright cancellation interrupts a pending selection without reading the
     let closes = 0;
     let reads = 0;
     const host = {
-        page: () => ({ close: async () => ++closes }),
+        page: () => ({close: async () => ++closes}),
         selectOption: () => {
             started.resolve();
             return pending.promise;
         },
     };
-    const result = checkSelection(dir, { host, label: 'Ada', selected: () => ++reads, signal: controller.signal });
+    const result = checkSelection(dir, {host, label: 'Ada', selected: () => ++reads, signal: controller.signal});
     await Promise.race([started.promise, result]);
     controller.abort();
     await assert.rejects(Promise.race([result, new Promise((resolve) => setImmediate(resolve))]), {
@@ -569,14 +569,14 @@ test('Playwright evidence never reuses a replaced helper or validates a removed 
     const install = () => {
         const dir = directory(t, tmpdir());
         const peer = 'node_modules/@playwright/test';
-        cpSync(join(fixture, peer), join(dir, peer), { recursive: true });
+        cpSync(join(fixture, peer), join(dir, peer), {recursive: true});
         const pack = join(dir, 'node_modules/@taiga-ui-labs/playwright');
         write(
             join(pack, 'package.json'),
             JSON.stringify({
                 name: '@taiga-ui-labs/playwright',
                 version: '1.2.0',
-                exports: { '.': { types: './index.d.ts', default: './index.mjs' } },
+                exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
             }),
         );
         write(
@@ -587,13 +587,13 @@ test('Playwright evidence never reuses a replaced helper or validates a removed 
             join(pack, 'index.mjs'),
             'export function tuiSelect(host) { return host; } export function tuiComboBox() {}',
         );
-        return { dir, pack };
+        return {dir, pack};
     };
-    const { dir, pack } = install();
+    const {dir, pack} = install();
     let actions = 0;
     let reads = 0;
     const selection = {
-        host: { selectOption: async () => ++actions },
+        host: {selectOption: async () => ++actions},
         label: 'Ada',
         selected: () => {
             reads++;
@@ -612,7 +612,7 @@ test('Playwright evidence never reuses a replaced helper or validates a removed 
         'export function tuiSelect() { throw Error("replacement"); } export function tuiComboBox() {}',
     );
     assert.equal(capabilities(dir).playwright, '1.2.0');
-    assert.deepEqual(await checkSelection(dir, selection), { status: 'skipped', reason: 'helper_changed' });
+    assert.deepEqual(await checkSelection(dir, selection), {status: 'skipped', reason: 'helper_changed'});
     assert.equal(actions, 2);
     assert.equal(reads, 2);
 
@@ -620,9 +620,9 @@ test('Playwright evidence never reuses a replaced helper or validates a removed 
     assert.equal((await checkSelection(peerChanged.dir, selection)).status, 'passed');
     const peerManifest = join(peerChanged.dir, 'node_modules/@playwright/test/package.json');
     const peer = JSON.parse(readFileSync(peerManifest));
-    write(peerManifest, JSON.stringify({ ...peer, version: '1.99.0' }));
+    write(peerManifest, JSON.stringify({...peer, version: '1.99.0'}));
     assert.equal(capabilities(peerChanged.dir).playwright, '1.2.0');
-    assert.deepEqual(await checkSelection(peerChanged.dir, selection), { status: 'skipped', reason: 'helper_changed' });
+    assert.deepEqual(await checkSelection(peerChanged.dir, selection), {status: 'skipped', reason: 'helper_changed'});
     assert.equal(actions, 3);
     assert.equal(reads, 3);
 
@@ -639,9 +639,9 @@ test('Playwright evidence never reuses a replaced helper or validates a removed 
         },
     });
     await Promise.race([started.promise, result]);
-    rmSync(other.pack, { recursive: true });
+    rmSync(other.pack, {recursive: true});
     pending.resolve();
-    assert.deepEqual(await result, { status: 'skipped', reason: 'helper_changed' });
+    assert.deepEqual(await result, {status: 'skipped', reason: 'helper_changed'});
     assert.equal(reads, 3);
 });
 
@@ -650,7 +650,7 @@ test('Playwright rejects replaced public peer and declaration entries despite ca
         const dir = directory(t, tmpdir());
         write(join(dir, 'angular.json'), '{}');
         const peer = join(dir, 'node_modules/@playwright/test');
-        cpSync(join(fixture, 'node_modules/@playwright/test'), peer, { recursive: true });
+        cpSync(join(fixture, 'node_modules/@playwright/test'), peer, {recursive: true});
         const peerEntry = join(peer, JSON.parse(readFileSync(join(peer, 'package.json'))).exports['.'].import);
         write(peerEntry, 'export function expect() { return true; }');
         const consumer = (name) => {
@@ -661,7 +661,7 @@ test('Playwright rejects replaced public peer and declaration entries despite ca
                 JSON.stringify({
                     name: '@taiga-ui-labs/playwright',
                     version: '1.2.0',
-                    exports: { '.': { types: './index.d.ts', default: './index.mjs' } },
+                    exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
                 }),
             );
             write(
@@ -672,18 +672,18 @@ test('Playwright rejects replaced public peer and declaration entries despite ca
                 join(pack, 'index.mjs'),
                 "import {expect} from '@playwright/test'; export function tuiSelect(host) { if (!expect()) throw Error('replaced peer'); return host; } export function tuiComboBox() {}",
             );
-            return { app, types: join(pack, 'index.d.ts') };
+            return {app, types: join(pack, 'index.d.ts')};
         };
-        return { peerEntry, consumer };
+        return {peerEntry, consumer};
     };
     for (const kind of ['same-helper', 'other-helper', 'pending-declarations', 'pending-peer']) {
         await t.test(kind, async () => {
-            const { peerEntry, consumer } = install();
+            const {peerEntry, consumer} = install();
             const first = consumer('first');
             let actions = 0;
             let reads = 0;
             const selection = {
-                host: { selectOption: async () => ++actions },
+                host: {selectOption: async () => ++actions},
                 label: 'Ada',
                 selected: () => {
                     reads++;
@@ -714,12 +714,12 @@ test('Playwright rejects replaced public peer and declaration entries despite ca
                     write(peerEntry, 'export function expect() { return false; }');
                 }
                 pending.resolve();
-                assert.deepEqual(await operation, { status: 'skipped', reason: 'helper_changed' });
+                assert.deepEqual(await operation, {status: 'skipped', reason: 'helper_changed'});
             } else {
                 write(peerEntry, 'export function expect() { return false; }');
                 const app = kind === 'same-helper' ? first.app : consumer('second').app;
                 assert.equal(capabilities(app).playwright, '1.2.0');
-                assert.deepEqual(await checkSelection(app, selection), { status: 'skipped', reason: 'helper_changed' });
+                assert.deepEqual(await checkSelection(app, selection), {status: 'skipped', reason: 'helper_changed'});
                 assert.equal(actions, 2);
             }
             assert.equal(reads, 2);
@@ -739,10 +739,10 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
     const location = (app, name) => join(app, 'node_modules/@taiga-ui-labs', name);
     for (const name of ['webmcp', 'playwright']) {
         const store = join(dir, 'node_modules/.pnpm', name);
-        cpSync(location(fixture, name), store, { recursive: true });
+        cpSync(location(fixture, name), store, {recursive: true});
         for (const app of [both, name === 'webmcp' ? web : pw]) {
             const dest = location(app, name);
-            mkdirSync(dirname(dest), { recursive: true });
+            mkdirSync(dirname(dest), {recursive: true});
             symlinkSync(store, dest, 'dir');
         }
     }
@@ -755,8 +755,8 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
             [true, true],
         ],
     );
-    assert.equal((await checkSelection(none, { host: {}, selected: () => true })).status, 'skipped');
-    const { tuiWebMcpReadTool } = await import(
+    assert.equal((await checkSelection(none, {host: {}, selected: () => true})).status, 'skipped');
+    const {tuiWebMcpReadTool} = await import(
         pathToFileURL(join(location(fixture, 'webmcp'), 'fesm2022/taiga-ui-labs-webmcp.mjs'))
     );
     let calls = 0;
@@ -765,15 +765,15 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
         description: 'status',
         read: () => {
             calls++;
-            return { selected: true, secret: 'never return' };
+            return {selected: true, secret: 'never return'};
         },
     });
-    const bridge = { project: none, connected: true, tool };
+    const bridge = {project: none, connected: true, tool};
     assert.equal((await readControl(none, bridge)).status, 'skipped');
     assert.equal((await readControl(web, bridge)).status, 'skipped');
     assert.equal(calls, 0);
     bridge.project = web;
-    assert.deepEqual(await readControl(web, bridge), { status: 'passed', data: { selected: true } });
+    assert.deepEqual(await readControl(web, bridge), {status: 'passed', data: {selected: true}});
     const pending = readControl(web, bridge);
     bridge.connected = false;
     assert.equal((await pending).status, 'skipped');
@@ -789,7 +789,7 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
         assert.equal(result.playwright.status, 'skipped');
         assert.equal(result.webmcp.status, 'skipped');
     }
-    await assert.rejects(checkSelection(pw, { host: {}, selected: () => true, signal: AbortSignal.abort() }), {
+    await assert.rejects(checkSelection(pw, {host: {}, selected: () => true, signal: AbortSignal.abort()}), {
         name: 'AbortError',
     });
     rmSync(location(web, 'webmcp'));
@@ -807,23 +807,23 @@ test('published WebMCP versions retain discovery and authorized read compatibili
         const app = directory(t, tmpdir());
         const source = join(fixture, 'node_modules', name);
         const target = join(app, 'node_modules/@taiga-ui-labs/webmcp');
-        cpSync(source, target, { recursive: true });
+        cpSync(source, target, {recursive: true});
         const report = scan(app);
         assert.equal(report.integrations.webmcp, version);
         assert.ok(report.webmcpExports.includes('tuiWebMcpReadTool'));
         const manifest = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
-        const { tuiWebMcpReadTool } = await import(pathToFileURL(join(source, manifest.exports['.'].default)));
+        const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, manifest.exports['.'].default)));
         const tool = tuiWebMcpReadTool({
             name: 'status',
             description: 'Read selection',
-            read: () => ({ selected: true, internal: 'not returned' }),
+            read: () => ({selected: true, internal: 'not returned'}),
         });
-        assert.deepEqual(await readControl(app, { project: app, connected: true, tool }), {
+        assert.deepEqual(await readControl(app, {project: app, connected: true, tool}), {
             status: 'passed',
-            data: { selected: true },
+            data: {selected: true},
         });
-        assert.deepEqual(await readControl(app, { project: app, connected: false, tool }), { status: 'skipped' });
-        write(join(target, 'package.json'), JSON.stringify({ ...manifest, version: '0.6.0' }));
+        assert.deepEqual(await readControl(app, {project: app, connected: false, tool}), {status: 'skipped'});
+        write(join(target, 'package.json'), JSON.stringify({...manifest, version: '0.6.0'}));
         assert.equal(capabilities(app).webmcp, null);
     }
 });
@@ -833,7 +833,7 @@ test('template inspection lists only WebMCP helpers exported by both public entr
     const pack = 'node_modules/@taiga-ui-labs/webmcp';
     const target = join(app, pack);
     assert.equal(scan(app).webmcpExports, undefined);
-    cpSync(join(fixture, pack), target, { recursive: true });
+    cpSync(join(fixture, pack), target, {recursive: true});
     assert.deepEqual(scan(app).webmcpExports, [
         'tuiWebMcpFilterTool',
         'tuiWebMcpMultiSelectionTool',
@@ -863,7 +863,7 @@ test('template inspection lists only WebMCP helpers exported by both public entr
     `,
     );
     assert.deepEqual(scan(app).webmcpExports, ['tuiWebMcpReadTool']);
-    rmSync(target, { recursive: true });
+    rmSync(target, {recursive: true});
     assert.equal(scan(app).webmcpExports, undefined);
 });
 
@@ -878,7 +878,7 @@ test('discovery ignores commented, renamed and type-only helper exports without 
             JSON.stringify({
                 name: '@taiga-ui-labs/webmcp',
                 version: '0.1.1',
-                exports: { '.': { types: './index.d.ts', default: './index.mjs' } },
+                exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
             }),
         );
         write(join(path, 'index.d.ts'), 'export declare function tuiWebMcpReadTool(): void;');
@@ -965,8 +965,8 @@ test('native WebMCP only invokes an authorized read on the original page', async
     const name = 'readSelection';
     const read = {
         name,
-        annotations: { readOnly: true },
-        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        annotations: {readOnly: true},
+        inputSchema: {type: 'object', properties: {}, additionalProperties: false},
     };
     const frame = {};
     let calls = 0;
@@ -983,30 +983,30 @@ test('native WebMCP only invokes an authorized read on the original page', async
         },
     });
     const project = realpathSync(fixture);
-    const bridge = { project, connected: true, page, url, name };
-    assert.deepEqual(await readControl(project, { ...bridge, url: url + 'other' }), { status: 'skipped' });
+    const bridge = {project, connected: true, page, url, name};
+    assert.deepEqual(await readControl(project, {...bridge, url: url + 'other'}), {status: 'skipped'});
     for (const tools of [
         [],
         [read, read],
-        [{ ...read, name: 'other' }],
-        [{ ...read, annotations: { readOnly: false } }],
-        [{ ...read, inputSchema: { ...read.inputSchema, properties: { id: { type: 'string' } } } }],
+        [{...read, name: 'other'}],
+        [{...read, annotations: {readOnly: false}}],
+        [{...read, inputSchema: {...read.inputSchema, properties: {id: {type: 'string'}}}}],
     ]) {
         page.webmcp.tools = async () => tools;
-        assert.deepEqual(await readControl(project, bridge), { status: 'failed' });
+        assert.deepEqual(await readControl(project, bridge), {status: 'failed'});
     }
     const discovery = Promise.withResolvers();
     page.webmcp.tools = () => discovery.promise;
     const controller = new AbortController();
     const pending = readControl(project, bridge, controller.signal);
     controller.abort();
-    await assert.rejects(pending, { name: 'AbortError' });
+    await assert.rejects(pending, {name: 'AbortError'});
     discovery.resolve([read]);
     await discovery.promise;
     page.webmcp.tools = async () => [read];
     const reload = readControl(project, bridge);
     page.emit('framenavigated', frame);
-    assert.deepEqual(await reload, { status: 'skipped' });
+    assert.deepEqual(await reload, {status: 'skipped'});
     assert.equal(calls, 0);
     assert.equal(page.listenerCount('framenavigated'), 0);
 });
@@ -1015,31 +1015,31 @@ test('WebMCP discards evidence after a consumer switch or compatible package rep
     const dir = directory(t, tmpdir());
     const pack = 'node_modules/@taiga-ui-labs/webmcp';
     const target = join(dir, pack);
-    cpSync(join(fixture, pack), target, { recursive: true });
+    cpSync(join(fixture, pack), target, {recursive: true});
     const manifest = join(target, 'package.json');
     const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
     let finish;
     const tool = {
-        annotations: { readOnlyHint: true },
+        annotations: {readOnlyHint: true},
         execute: () =>
             new Promise((resolve) => {
-                finish = () => resolve({ content: [{ type: 'text', text: '{"selected":true}' }] });
+                finish = () => resolve({content: [{type: 'text', text: '{"selected":true}'}]});
             }),
     };
-    const bridge = { project: dir, connected: true, tool };
+    const bridge = {project: dir, connected: true, tool};
     const switched = readControl(dir, bridge);
     bridge.project = fixture;
     finish();
-    assert.deepEqual(await switched, { status: 'skipped' });
+    assert.deepEqual(await switched, {status: 'skipped'});
     bridge.project = dir;
     const upgraded = readControl(dir, bridge);
-    write(manifest, JSON.stringify({ ...pkg, version: '0.1.99' }));
+    write(manifest, JSON.stringify({...pkg, version: '0.1.99'}));
     finish();
-    assert.deepEqual(await upgraded, { status: 'skipped' });
+    assert.deepEqual(await upgraded, {status: 'skipped'});
     const controller = new AbortController();
     const cancelled = readControl(dir, bridge, controller.signal);
     controller.abort();
-    await assert.rejects(cancelled, { name: 'AbortError' });
+    await assert.rejects(cancelled, {name: 'AbortError'});
     finish();
 });
 
@@ -1048,12 +1048,12 @@ for (const kind of ['default', 'types']) {
         const dir = directory(t, tmpdir());
         const pack = 'node_modules/@taiga-ui-labs/webmcp';
         const target = join(dir, pack);
-        cpSync(join(fixture, pack), target, { recursive: true });
+        cpSync(join(fixture, pack), target, {recursive: true});
         const pkg = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
         const pending = Promise.withResolvers();
-        const result = { content: [{ type: 'text', text: '{"selected":true}' }] };
-        const tool = { annotations: { readOnlyHint: true }, execute: () => pending.promise };
-        const bridge = { project: dir, connected: true, tool };
+        const result = {content: [{type: 'text', text: '{"selected":true}'}]};
+        const tool = {annotations: {readOnlyHint: true}, execute: () => pending.promise};
+        const bridge = {project: dir, connected: true, tool};
         const read = readControl(dir, bridge);
         const file = join(target, pkg.exports['.'][kind]);
         const original = readFileSync(file, 'utf8');
@@ -1065,9 +1065,9 @@ for (const kind of ['default', 'types']) {
         );
         assert.equal(capabilities(dir).webmcp, pkg.version);
         pending.resolve(result);
-        assert.deepEqual(await read, { status: 'skipped' });
+        assert.deepEqual(await read, {status: 'skipped'});
         write(file, original);
-        assert.deepEqual(await readControl(dir, bridge), { status: 'passed', data: { selected: true } });
+        assert.deepEqual(await readControl(dir, bridge), {status: 'passed', data: {selected: true}});
     });
 }
 
@@ -1075,7 +1075,7 @@ test('native WebMCP never dispatches after a same-version entry replacement duri
     const project = directory(t, tmpdir());
     const pack = 'node_modules/@taiga-ui-labs/webmcp';
     const target = join(project, pack);
-    cpSync(join(fixture, pack), target, { recursive: true });
+    cpSync(join(fixture, pack), target, {recursive: true});
     const pkg = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
     const entry = join(target, pkg.exports['.'].default);
     const original = readFileSync(entry, 'utf8');
@@ -1092,26 +1092,26 @@ test('native WebMCP never dispatches after a same-version entry replacement duri
             tools: () => discovery.promise,
             callTool: async () => {
                 calls++;
-                return { content: [{ type: 'text', text: '{"selected":true}' }] };
+                return {content: [{type: 'text', text: '{"selected":true}'}]};
             },
         },
     });
-    const bridge = { project, connected: true, page, url, name };
+    const bridge = {project, connected: true, page, url, name};
     const pending = readControl(project, bridge);
     write(entry, 'export function tuiWebMcpReadTool() { return null; }');
     assert.equal(capabilities(project).webmcp, pkg.version);
     discovery.resolve([
         {
             name,
-            annotations: { readOnly: true },
-            inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+            annotations: {readOnly: true},
+            inputSchema: {type: 'object', properties: {}, additionalProperties: false},
         },
     ]);
-    assert.deepEqual(await pending, { status: 'skipped' });
+    assert.deepEqual(await pending, {status: 'skipped'});
     assert.equal(calls, 0);
     assert.equal(page.listenerCount('framenavigated'), 0);
     write(entry, original);
-    assert.deepEqual(await readControl(project, bridge), { status: 'passed', data: { selected: true } });
+    assert.deepEqual(await readControl(project, bridge), {status: 'passed', data: {selected: true}});
     assert.equal(calls, 1);
 });
 
@@ -1124,7 +1124,7 @@ test('workspace boundaries and sibling packages never authorize fixes', (t) => {
         write(join(dir, app, 'project.json'), '{}');
         write(
             join(dir, app, 'node_modules/@taiga-ui/core/package.json'),
-            JSON.stringify({ name: '@taiga-ui/core', version }),
+            JSON.stringify({name: '@taiga-ui/core', version}),
         );
         write(join(dir, app, 'page.ts'), component("templateUrl:'../shared/view.html'"));
     }
@@ -1148,7 +1148,7 @@ test('multi edits target the bare chip owner and preserve the diagnostic range',
     const report = scan(dir);
     assert.deepEqual(report.skipped, []);
     assert.equal(report.findings.length, 3);
-    const before = await verifyApplication(dir, { report });
+    const before = await verifyApplication(dir, {report});
     assert.equal(before.templates.status, 'failed');
     assert.equal(readFileSync(external, 'utf8'), html);
     for (const f of report.findings.reverse()) {
@@ -1156,18 +1156,18 @@ test('multi edits target the bare chip owner and preserve the diagnostic range',
         const text = readFileSync(file, 'utf8');
         assert.equal(text.slice(f.start, f.end), 'tuiInputChip');
         assert.equal(f.id, 'TaigaMultiSelectMulti');
-        const { offset, insert } = f.edit;
+        const {offset, insert} = f.edit;
         assert.equal(insert, ' multi');
         assert.equal(text.slice(offset - 14, offset + 1), '<tui-textfield>');
         write(file, text.slice(0, offset) + insert + text.slice(offset));
     }
     const corrected = scan(dir);
     assert.equal(corrected.status, 'clean');
-    const after = await verifyApplication(dir, { report: corrected });
+    const after = await verifyApplication(dir, {report: corrected});
     assert.equal(after.templates.status, 'passed');
     assert.equal(after.compiler, 'skipped');
-    for (const invalid of [{ analyzed: 0 }, { analyzed: -1 }, { skipped: [{}] }, { status: undefined }]) {
-        await assert.rejects(verifyApplication(dir, { report: { ...corrected, ...invalid } }), /template report/);
+    for (const invalid of [{analyzed: 0}, {analyzed: -1}, {skipped: [{}]}, {status: undefined}]) {
+        await assert.rejects(verifyApplication(dir, {report: {...corrected, ...invalid}}), /template report/);
     }
     write(
         external,
@@ -1197,7 +1197,7 @@ test('DOM attribute, class and style bindings do not satisfy required Angular in
         const report = scan(dir);
         assert.equal(report.status, 'findings', binding);
         assert.deepEqual(
-            report.findings.map(({ id }) => id),
+            report.findings.map(({id}) => id),
             ['TaigaTreeRequiredInput'],
         );
     }
@@ -1210,7 +1210,7 @@ test('DOM attribute, class and style bindings do not satisfy required Angular in
         template(`<tui-textfield ${binding}>${chip}</tui-textfield>`);
         const report = scan(dir);
         assert.deepEqual(
-            report.findings.map(({ id }) => id),
+            report.findings.map(({id}) => id),
             ['TaigaMultiSelectMulti'],
             binding,
         );
@@ -1232,12 +1232,12 @@ test('table context uses Angular selector markers instead of DOM attribute bindi
     template(valid.replace('tuiTable', '[attr.tuiTable]="true"'));
     const table = scan(dir);
     assert.equal(table.status, 'incomplete');
-    assert.ok(table.skipped.some(({ reason }) => reason === 'unknown_table'));
+    assert.ok(table.skipped.some(({reason}) => reason === 'unknown_table'));
     for (const marker of ['tuiTbody', 'tuiTr']) {
         template(valid.replace(marker, `[attr.${marker}]="true"`));
         const report = scan(dir);
         assert.ok(
-            report.findings.some(({ id }) => id === 'TaigaTableContext'),
+            report.findings.some(({id}) => id === 'TaigaTableContext'),
             marker,
         );
         assert.ok(report.findings.every((f) => !f.edit));
@@ -1291,9 +1291,9 @@ test('mixed scopes report unknown values outside the known directive families', 
     write(file, source);
     const report = scan(dir);
     assert.equal(report.status, 'incomplete');
-    const missing = report.skipped.filter(({ reason }) => reason === 'missing_exports');
+    const missing = report.skipped.filter(({reason}) => reason === 'missing_exports');
     assert.deepEqual(
-        missing.map(({ start, end }) => source.slice(start, end)),
+        missing.map(({start, end}) => source.slice(start, end)),
         ['TuiImaginary', 'NotAnExport'],
     );
     assert.equal(scan(dir, 1).skipped.length, 1);
@@ -1346,12 +1346,12 @@ test('unverified standalone identifiers cannot be hidden by verified imports', (
     assert.equal(report.status, 'incomplete');
     assert.equal(report.analyzed, 0);
     assert.deepEqual(report.findings, []);
-    const gaps = report.skipped.filter(({ reason }) => reason === 'unconfirmed_scope_import');
+    const gaps = report.skipped.filter(({reason}) => reason === 'unconfirmed_scope_import');
     assert.deepEqual(
-        gaps.map(({ start, end }) => source.slice(start, end)),
+        gaps.map(({start, end}) => source.slice(start, end)),
         ['TypesOnly', 'Undeclared'],
     );
-    assert.ok(gaps.every(({ verification }) => verification === 'unconfirmed'));
+    assert.ok(gaps.every(({verification}) => verification === 'unconfirmed'));
 
     // A type-only import used solely as a type doesn't invalidate this scan.
     write(file, source.replace('imports:[TypesOnly, Undeclared, ', 'imports:[') + '\ntype Alias = TypesOnly;');
@@ -1362,7 +1362,7 @@ test('only standalone tuple declarations can contribute directive contracts', (t
     const dir = directory(t, tmpdir());
     const pkg = '@taiga-ui/core';
     const pack = join(dir, 'node_modules', pkg);
-    write(join(pack, 'package.json'), JSON.stringify({ name: pkg, version: '4.69.0', typings: './index.d.ts' }));
+    write(join(pack, 'package.json'), JSON.stringify({name: pkg, version: '4.69.0', typings: './index.d.ts'}));
     write(
         join(pack, 'field.d.ts'),
         'export declare class Field { static ɵdir: x.ɵɵDirectiveDeclaration<Field,"input[tuiInput]",never,{}, {}, never, never,true>; }',
@@ -1387,11 +1387,11 @@ class Page {}`;
         const report = scan(dir);
         assert.equal(report.status, 'incomplete');
         assert.deepEqual(report.findings, []);
-        const gap = report.skipped.find(({ reason }) => reason === 'missing_exports');
+        const gap = report.skipped.find(({reason}) => reason === 'missing_exports');
         assert.equal(source.slice(gap.start, gap.end), name);
     }
     assert.deepEqual(
-        api.contracts(pkg, 'TuiInputAlias').map(({ symbol }) => symbol),
+        api.contracts(pkg, 'TuiInputAlias').map(({symbol}) => symbol),
         ['Field'],
     );
 });
@@ -1400,7 +1400,7 @@ test('non-standalone imports cannot establish a supported standalone template sc
     const dir = directory(t, tmpdir());
     const pkg = '@taiga-ui/core';
     const pack = join(dir, 'node_modules', pkg);
-    write(join(pack, 'package.json'), JSON.stringify({ name: pkg, version: '4.69.0', typings: './index.d.ts' }));
+    write(join(pack, 'package.json'), JSON.stringify({name: pkg, version: '4.69.0', typings: './index.d.ts'}));
     const declaration = (standalone, other = true) => `export declare class TuiInput {
  static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{}, {}, never, never${standalone}>;
 }
@@ -1419,7 +1419,7 @@ class Page {}`;
             const report = scan(dir);
             assert.equal(report.status, 'incomplete', name + standalone);
             assert.deepEqual(report.findings, []);
-            assert.ok(report.skipped.some(({ reason }) => reason === 'unverified_standalone'));
+            assert.ok(report.skipped.some(({reason}) => reason === 'unverified_standalone'));
         }
         write(join(pack, 'index.d.ts'), declaration(',true'));
         const report = scan(dir);
@@ -1431,14 +1431,14 @@ class Page {}`;
     }
     write(join(pack, 'index.d.ts'), declaration(',true', false));
     assert.equal(scan(dir).status, 'incomplete');
-    assert.ok(scan(dir).skipped.some(({ reason }) => reason === 'unverified_standalone'));
+    assert.ok(scan(dir).skipped.some(({reason}) => reason === 'unverified_standalone'));
 });
 
 test('consumer standalone scope requires explicit true or a verified Angular standalone default', (t) => {
     const dir = directory(t, tmpdir());
     const pkg = '@taiga-ui/core';
     const pack = join(dir, 'node_modules', pkg);
-    write(join(pack, 'package.json'), JSON.stringify({ name: pkg, version: '4.69.0', typings: './index.d.ts' }));
+    write(join(pack, 'package.json'), JSON.stringify({name: pkg, version: '4.69.0', typings: './index.d.ts'}));
     write(
         join(pack, 'index.d.ts'),
         'export declare class TuiInput { static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{}, {}, never, never,true>; }',
@@ -1462,14 +1462,14 @@ class Page {}`;
         ['18.2.14', 'standalone: true,', true],
         [null, 'standalone: true,', true],
     ]) {
-        if (version) write(manifest, JSON.stringify({ name: '@angular/core', version }));
-        else rmSync(dirname(manifest), { recursive: true, force: true });
+        if (version) write(manifest, JSON.stringify({name: '@angular/core', version}));
+        else rmSync(dirname(manifest), {recursive: true, force: true});
         write(join(dir, 'consumer.ts'), source(metadata, '<div></div>'));
         const report = scan(dir);
         assert.equal(report.status, allowed ? 'clean' : 'incomplete', `${version} ${metadata}`);
         assert.equal(report.analyzed, allowed ? 1 : 0);
         if (!allowed) {
-            assert.ok(report.skipped.some(({ reason }) => reason === 'unverified_component_standalone'));
+            assert.ok(report.skipped.some(({reason}) => reason === 'unverified_component_standalone'));
             write(join(dir, 'consumer.ts'), source(metadata, '<section><input tuiInput/></section>'));
             assert.deepEqual(scan(dir).findings, []);
         }
@@ -1478,16 +1478,13 @@ class Page {}`;
 
 test('declared npm alias selects the imported major and preserves Angular metadata', (t) => {
     const dir = directory(t, tmpdir());
-    write(
-        join(dir, 'package.json'),
-        JSON.stringify({ dependencies: { 'previous-core': 'npm:@taiga-ui/core@4.69.0' } }),
-    );
+    write(join(dir, 'package.json'), JSON.stringify({dependencies: {'previous-core': 'npm:@taiga-ui/core@4.69.0'}}));
     for (const [name, version] of [
         ['previous-core', '4.69.0'],
         ['@taiga-ui/core', '5.37.0'],
     ]) {
         const pack = join(dir, 'node_modules', name);
-        write(join(pack, 'package.json'), JSON.stringify({ name: '@taiga-ui/core', version, typings: './index.d.ts' }));
+        write(join(pack, 'package.json'), JSON.stringify({name: '@taiga-ui/core', version, typings: './index.d.ts'}));
         write(
             join(pack, 'index.d.ts'),
             `/** @deprecated */
@@ -1500,9 +1497,9 @@ export declare class TuiInput<T> {
 import {TuiInput} from 'previous-core';
 @Component({standalone: true, imports:[TuiInput],template:'<section><input tuiInput/></section>'}) class Page {}`;
     write(join(dir, 'app.ts'), source);
-    const { contract } = scan(dir).findings[0];
+    const {contract} = scan(dir).findings[0];
     assert.equal(contract.version, '4.69.0');
-    assert.deepEqual(contract.metadata.outputs, [{ name: 'changed', alias: 'change' }]);
+    assert.deepEqual(contract.metadata.outputs, [{name: 'changed', alias: 'change'}]);
     assert.deepEqual(contract.metadata.projection, ['*']);
     assert.equal(contract.metadata.hostDirectives[0].inputs[0].alias, 'fieldSize');
     assert.equal(contract.metadata.deprecated, true);
@@ -1532,6 +1529,6 @@ test('escaped Angular import and decorator identifiers cannot hide template diag
         const result = scan(dir);
         assert.equal(result.analyzed, 2);
         assert.equal(result.partial, false);
-        assert.ok(result.findings.some(({ id, file }) => id === 'TaigaTreeRequiredInput' && file === 'bad.ts'));
+        assert.ok(result.findings.some(({id, file}) => id === 'TaigaTreeRequiredInput' && file === 'bad.ts'));
     }
 });

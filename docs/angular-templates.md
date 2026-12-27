@@ -40,7 +40,7 @@ The IDE verifies the original content and applies approved file changes together
 Use the CLI distribution's `angular/integrations.mjs` from an authorized application test. Resolve the real app directory first. Pass only a dedicated test page and the expected state of a known fixture. Cancelling a Playwright selection closes that page. Cancelling a WebMCP read stops waiting and leaves the page with its owner. The caller controls navigation, authentication and test data.
 
 ```js
-import { verifyApplication } from './angular/integrations.mjs';
+import {verifyApplication} from './angular/integrations.mjs';
 
 const result = await verifyApplication(appDirectory, {
     report, // parsed templates JSON from this consumer
@@ -61,15 +61,15 @@ Omit selection and bridge by default. An installed `@taiga-ui-labs/playwright` 1
 For native browser evidence, register a snapshot with Angular in the component that owns the control. Use a dedicated test page. This example uses Angular 22.2.6, WebMCP 0.5.0 and Playwright 1.65.2.
 
 ```ts
-import { declareExperimentalWebMcpTool } from '@angular/core';
-import { tuiWebMcpReadTool } from '@taiga-ui-labs/webmcp';
+import {declareExperimentalWebMcpTool} from '@angular/core';
+import {tuiWebMcpReadTool} from '@taiga-ui-labs/webmcp';
 
 // In the component constructor, with person bound to the Select
 void declareExperimentalWebMcpTool(
     tuiWebMcpReadTool({
         name: 'readSelection',
         description: 'Check the fixture selection',
-        read: () => ({ selected: this.person.value === 'Ada' }),
+        read: () => ({selected: this.person.value === 'Ada'}),
     }),
 );
 ```

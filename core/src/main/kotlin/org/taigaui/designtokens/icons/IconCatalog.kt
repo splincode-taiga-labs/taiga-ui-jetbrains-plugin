@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.taigaui.designtokens.core.BoundedUtf8BodySubscriber
 import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
 import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageLocator
@@ -12,7 +13,6 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
@@ -252,7 +252,7 @@ internal class TbankIconCatalogFetcher(
 
     private fun send(request: HttpRequest): HttpResponse<String> {
         NetworkRequestDiagnostics.record(NetworkRequestKind.ICON_CATALOG)
-        return client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        return client.send(request) { BoundedUtf8BodySubscriber(CDN_ICON_CATALOG_MAX_BYTES) }
     }
 
     private companion object {

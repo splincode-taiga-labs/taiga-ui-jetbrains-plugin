@@ -1,23 +1,23 @@
 build:
-    maxIssues: 0
+  maxIssues: 0
 
 config:
-    validation: true
+  validation: true
 
 complexity:
-    LongMethod:
-        excludes:
-            - '**/test/**'
-    LongParameterList:
-        excludes:
-            - '**/test/**'
-    TooManyFunctions:
-        excludes:
-            - '**/test/**'
-            - '**/DesignTokenHoverPopupPanel.kt'
+  LongMethod:
+    excludes:
+      - '**/test/**'
+  LongParameterList:
+    excludes:
+      - '**/test/**'
+  TooManyFunctions:
+    excludes:
+      - '**/test/**'
+      - '**/DesignTokenHoverPopupPanel.kt'
 
 style:
-    MagicNumber:
-        active: false
-    MaxLineLength:
-        active: false
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: false

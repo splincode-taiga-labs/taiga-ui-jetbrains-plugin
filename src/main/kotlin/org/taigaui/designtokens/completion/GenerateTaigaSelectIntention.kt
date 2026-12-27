@@ -31,9 +31,7 @@ internal class GenerateTaigaSelectIntention : ModCommandAction {
 
     override fun perform(context: ActionContext): ModCommand {
         val file = context.file().originalFile
-        val contract = file.selectTarget() ?: return ModCommand.nop()
-        val source =
-            if (contract.requiresNew) TEMPLATE else TEMPLATE.replace("*tuiTextfieldDropdown new", "*tuiDropdown")
+        val source = file.selectTarget()?.let(::selectTemplate) ?: return ModCommand.nop()
         return ModUpdateFileText(
             file.virtualFile,
             "",
@@ -43,8 +41,15 @@ internal class GenerateTaigaSelectIntention : ModCommandAction {
     }
 }
 
+private val LEGACY_DROPDOWN = Regex("""\*tuiTextfieldDropdown\s+new(?=\s|/?>)""")
+
 private val TEMPLATE by lazy {
     requireNotNull(GenerateTaigaSelectIntention::class.java.getResource("/templates/person-select.ts")).readText()
+}
+
+private fun selectTemplate(contract: SelectContract): String? {
+    val marker = LEGACY_DROPDOWN.findAll(TEMPLATE).singleOrNull() ?: return null
+    return if (contract.requiresNew) TEMPLATE else TEMPLATE.replaceRange(marker.range, "*tuiDropdown")
 }
 
 private const val CORE = "@taiga-ui/core"

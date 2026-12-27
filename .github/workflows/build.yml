@@ -1,505 +1,490 @@
 name: Build
 
 on:
-    push:
-        branches:
-            - main
-    pull_request:
-    workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
 
 permissions:
-    contents: read
-    id-token: write
-    pull-requests: write
+  contents: read
+  id-token: write
+  pull-requests: write
 
 concurrency:
-    group: build-${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-    learning:
-        runs-on: ubuntu-latest
-        permissions:
-            contents: read
-        steps:
-            - uses: actions/checkout@v4
-              with:
-                  persist-credentials: false
-            - uses: actions/setup-python@v5
-              with:
-                  python-version: '3.12'
-            - name: Test local feedback and Harness² with a synthetic CLI
-              run: |
-                  python -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
-                  python scripts/test_skill_learning.py -v
+  learning:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test local feedback and Harness² with a synthetic CLI
+        run: |
+          python -m pip install --no-deps git+https://github.com/google-research/harness2.git@6868817518876de8fd170c6a8354daca273b6191
+          python scripts/test_skill_learning.py -v
 
-    build:
-        runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-        steps:
-            - name: Checkout
-              uses: actions/checkout@v4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-            - name: Set up Node.js
-              uses: actions/setup-node@v4
-              with:
-                  node-version: 22
-                  cache: npm
-                  cache-dependency-path: |
-                      package-lock.json
-                      test-fixtures/package-lock.json
-                      test-fixtures/angular-ui-validation/package-lock.json
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            test-fixtures/package-lock.json
+            test-fixtures/angular-ui-validation/package-lock.json
 
-            - name: Install root npm fixture
-              run: npm ci
+      - name: Install root npm fixture
+        run: npm ci
 
-            - name: Check repository formatting (Prettier)
-              run: npm run format:check
+      - name: Check repository formatting (Prettier)
+        run: npx prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-unknown
 
-            - name: Verify MCP smoke client
-              run: python3 -m unittest discover -s scripts -p 'test_mcp_*.py'
+      - name: Verify MCP smoke client
+        run: python3 -m unittest discover -s scripts -p 'test_mcp_*.py'
 
-            - name: Install Taiga UI version workspaces
-              run: npm run install:fixtures --prefix test-fixtures
+      - name: Install Taiga UI version workspaces
+        run: npm run install:fixtures --prefix test-fixtures
 
-            - name: Verify Angular UI validation fixtures
-              working-directory: test-fixtures/angular-ui-validation
-              run: |
-                  npm ci --no-audit --no-fund
-                  npm ci --prefix ../../tools/angular --ignore-scripts --no-audit --no-fund
-                  node node_modules/playwright/cli.js install --with-deps chromium --only-shell
-                  npm test
+      - name: Verify Angular UI validation fixtures
+        working-directory: test-fixtures/angular-ui-validation
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix ../../tools/angular --ignore-scripts --no-audit --no-fund
+          node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+          npm test
 
-            - name: Check Angular adapter and optional consumer integrations
-              run: |
-                  node --test tools/angular/adapter.test.mjs tools/angular/webmcp-result.test.mjs
-                  node test-fixtures/angular-ui-validation/generate-load.mjs
-                  node tools/angular/benchmark.mjs >> "$GITHUB_STEP_SUMMARY"
+      - name: Check Angular adapter and optional consumer integrations
+        run: |
+          node --test tools/angular/adapter.test.mjs tools/angular/webmcp-result.test.mjs
+          node test-fixtures/angular-ui-validation/generate-load.mjs
+          node tools/angular/benchmark.mjs >> "$GITHUB_STEP_SUMMARY"
 
-            - name: Verify pnpm workspace frozen install
-              working-directory: test-fixtures/package-manager-workspaces/pnpm-workspaces
-              run: |
-                  corepack pnpm install --frozen-lockfile --ignore-scripts
-                  test -L apps/demo/node_modules/@taiga-ui/design-tokens
-                  test -f apps/demo/node_modules/@taiga-ui/design-tokens/package.json
-                  test "$(node -p "require('./apps/demo/node_modules/@taiga-ui/design-tokens/package.json').version")" = "0.322.0"
-                  git diff --exit-code -- pnpm-lock.yaml
+      - name: Verify pnpm workspace frozen install
+        working-directory: test-fixtures/package-manager-workspaces/pnpm-workspaces
+        run: |
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+          test -L apps/demo/node_modules/@taiga-ui/design-tokens
+          test -f apps/demo/node_modules/@taiga-ui/design-tokens/package.json
+          test "$(node -p "require('./apps/demo/node_modules/@taiga-ui/design-tokens/package.json').version")" = "0.322.0"
+          git diff --exit-code -- pnpm-lock.yaml
 
-            - name: Set up Java
-              uses: actions/setup-java@v4
-              with:
-                  distribution: temurin
-                  java-version: |
-                      25
-                      21
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
 
-            - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6
 
-            - name: Verify Kotlin style
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: >-
-                  ./gradlew ktlintCheck detekt
-                  -Djava.net.useSystemProxies=false --continue --stacktrace
+      - name: Verify Kotlin style
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: >-
+          ./gradlew ktlintCheck detekt -Djava.net.useSystemProxies=false --continue --stacktrace
 
-            - name: Verify WebStorm inspections, offline icons and Undo without MCP Server
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: >-
-                  ./gradlew test -PwithoutMcp --rerun
-                  --tests '*TaigaSelectInspectionTest.testInstalledSelectAndDependencyChange'
-                  --tests '*TaigaSelectInspectionTest.testUpgradeRequiresAnInstalledDropdownAndTargetEvidence'
-                  --tests '*GenerateTaigaSelectIntentionTest.testNativeActionAndUndoInMixedWorkspace'
-                  --tests '*IconSvgPreviewRendererTest.testOfflineModeDoesNotReadRemoteSvgAndOnlineRetryCanRenderIt'
-                  -Djava.net.useSystemProxies=false --stacktrace
+      - name: Verify WebStorm inspections, offline icons and Undo without MCP Server
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: >-
+          ./gradlew test -PwithoutMcp --rerun --tests
+          '*TaigaSelectInspectionTest.testInstalledSelectAndDependencyChange' --tests
+          '*TaigaSelectInspectionTest.testUpgradeRequiresAnInstalledDropdownAndTargetEvidence' --tests
+          '*GenerateTaigaSelectIntentionTest.testNativeActionAndUndoInMixedWorkspace' --tests
+          '*IconSvgPreviewRendererTest.testOfflineModeDoesNotReadRemoteSvgAndOnlineRetryCanRenderIt'
+          -Djava.net.useSystemProxies=false --stacktrace
 
-            - name: Verify token cache and inspection regressions
-              id: token-regressions
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: >-
-                  ./gradlew
-                  test
-                  --tests 'org.taigaui.designtokens.documentation.TaigaDocsIndexStoreCoverageTest'
-                  --tests 'org.taigaui.designtokens.completion.DeprecatedDesignTokenIntegrationTest'
-                  -Djava.net.useSystemProxies=false
-                  --stacktrace
+      - name: Verify token cache and inspection regressions
+        id: token-regressions
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: >-
+          ./gradlew test --tests 'org.taigaui.designtokens.documentation.TaigaDocsIndexStoreCoverageTest' --tests
+          'org.taigaui.designtokens.completion.DeprecatedDesignTokenIntegrationTest' -Djava.net.useSystemProxies=false
+          --stacktrace
 
-            - name: Verify contextual documentation
-              id: documentation-regressions
-              timeout-minutes: 5
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: |
-                  mkdir -p build/reports/quick-documentation
-                  (
-                      sleep 120
-                      jps -l | while read -r documentation_pid documentation_main; do
-                          if [[ "$documentation_main" == *GradleWorkerMain ]]; then
-                              jcmd "$documentation_pid" Thread.print > "build/reports/quick-documentation/thread-$documentation_pid.txt"
-                          fi
-                      done
-                  ) >/dev/null 2>&1 &
-                  documentation_watchdog=$!
-                  set +e
-                  ./gradlew test \
-                      --tests 'org.taigaui.designtokens.documentation.TaigaQuickDocumentation*' \
-                      --tests 'org.taigaui.designtokens.documentation.TaigaLocalDocumentationTest' \
-                      -Djava.net.useSystemProxies=false --stacktrace
-                  documentation_status=$?
-                  kill "$documentation_watchdog" 2>/dev/null || true
-                  wait "$documentation_watchdog" 2>/dev/null || true
-                  exit "$documentation_status"
+      - name: Verify contextual documentation
+        id: documentation-regressions
+        timeout-minutes: 5
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: |
+          mkdir -p build/reports/quick-documentation
+          (
+              sleep 120
+              jps -l | while read -r documentation_pid documentation_main; do
+                  if [[ "$documentation_main" == *GradleWorkerMain ]]; then
+                      jcmd "$documentation_pid" Thread.print > "build/reports/quick-documentation/thread-$documentation_pid.txt"
+                  fi
+              done
+          ) >/dev/null 2>&1 &
+          documentation_watchdog=$!
+          set +e
+          ./gradlew test \
+              --tests 'org.taigaui.designtokens.documentation.TaigaQuickDocumentation*' \
+              --tests 'org.taigaui.designtokens.documentation.TaigaLocalDocumentationTest' \
+              -Djava.net.useSystemProxies=false --stacktrace
+          documentation_status=$?
+          kill "$documentation_watchdog" 2>/dev/null || true
+          wait "$documentation_watchdog" 2>/dev/null || true
+          exit "$documentation_status"
 
-            - name: Check and build plugin
-              id: plugin-build
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: >-
-                  ./gradlew
-                  check
-                  -PvalidationBenchmark
-                  buildPlugin
-                  verifyPluginStructure
-                  verifyPluginProjectConfiguration
-                  -Djava.net.useSystemProxies=false
-                  --stacktrace
+      - name: Check and build plugin
+        id: plugin-build
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: >-
+          ./gradlew check -PvalidationBenchmark buildPlugin verifyPluginStructure verifyPluginProjectConfiguration
+          -Djava.net.useSystemProxies=false --stacktrace
 
-            - name: Summarize synthetic MCP fixture calls
-              run: |
-                  test -n "$(find build/reports/mcp-fixtures -name '*.tsv' -print -quit)"
-                  awk '{n[$1]++; if ($2 > max[$1]) max[$1]=$2; ns[$1]+=$3}
-                      END {for (k in n) print k, "calls=" n[k], "maxStructuredBytes=" max[k], "meanMs=" ns[k]/n[k]/1000000}' \
-                      build/reports/mcp-fixtures/*.tsv | sort
+      - name: Summarize synthetic MCP fixture calls
+        run: |
+          test -n "$(find build/reports/mcp-fixtures -name '*.tsv' -print -quit)"
+          awk '{n[$1]++; if ($2 > max[$1]) max[$1]=$2; ns[$1]+=$3}
+              END {for (k in n) print k, "calls=" n[k], "maxStructuredBytes=" max[k], "meanMs=" ns[k]/n[k]/1000000}' \
+              build/reports/mcp-fixtures/*.tsv | sort
 
-            - name: Summarize WebStorm validation timings
-              run: python3 scripts/validation_benchmark.py build/reports/validation | tee -a "$GITHUB_STEP_SUMMARY"
-              shell: bash
+      - name: Summarize WebStorm validation timings
+        run: python3 scripts/validation_benchmark.py build/reports/validation | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
 
-            - name: Upload WebStorm validation samples
-              uses: actions/upload-artifact@v4
-              with:
-                  name: validation-timings
-                  path: build/reports/validation/*.json
-                  if-no-files-found: error
+      - name: Upload WebStorm validation samples
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-timings
+          path: build/reports/validation/*.json
+          if-no-files-found: error
 
-            - name: Generate JaCoCo report after failed tests
-              if: >-
-                  failure() &&
-                  (steps.token-regressions.outcome == 'failure' ||
-                  steps.documentation-regressions.outcome == 'failure' ||
-                  steps.plugin-build.outcome == 'failure')
-              continue-on-error: true
-              run: ./gradlew jacocoTestReport -x test -Djava.net.useSystemProxies=false --stacktrace
+      - name: Generate JaCoCo report after failed tests
+        if: >-
+          failure() && (steps.token-regressions.outcome == 'failure' || steps.documentation-regressions.outcome ==
+          'failure' || steps.plugin-build.outcome == 'failure')
+        continue-on-error: true
+        run: ./gradlew jacocoTestReport -x test -Djava.net.useSystemProxies=false --stacktrace
 
-            - name: Collect JaCoCo coverage metrics
-              if: always() && hashFiles('build/reports/jacoco/test/jacocoTestReport.xml') != ''
-              id: jacoco
-              run: |
-                  python - <<'PY'
-                  import os
-                  import xml.etree.ElementTree as ET
-                  from pathlib import Path
+      - name: Collect JaCoCo coverage metrics
+        if: always() && hashFiles('build/reports/jacoco/test/jacocoTestReport.xml') != ''
+        id: jacoco
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
 
-                  report = Path("build/reports/jacoco/test/jacocoTestReport.xml")
-                  root = ET.parse(report).getroot()
+          report = Path("build/reports/jacoco/test/jacocoTestReport.xml")
+          root = ET.parse(report).getroot()
 
-                  def counter(kind):
-                      item = next(
-                          (c for c in root.findall("counter") if c.attrib["type"] == kind),
-                          None,
+          def counter(kind):
+              item = next(
+                  (c for c in root.findall("counter") if c.attrib["type"] == kind),
+                  None,
+              )
+              if item is None:
+                  return 0, 0, 0, 100.0
+
+              missed = int(item.attrib["missed"])
+              covered = int(item.attrib["covered"])
+              total = missed + covered
+              percent = 100.0 if total == 0 else covered * 100.0 / total
+
+              return covered, missed, total, percent
+
+          output = Path(os.environ["GITHUB_OUTPUT"])
+
+          with output.open("a") as github_output:
+              for kind in ("LINE", "BRANCH", "METHOD", "CLASS"):
+                  covered, missed, total, percent = counter(kind)
+                  key = kind.lower()
+
+                  print(
+                      f"COVERAGE {kind}: {percent:.2f}% "
+                      f"(covered={covered}, missed={missed}, total={total})"
+                  )
+
+                  github_output.write(f"{key}_percent={percent:.2f}%\n")
+                  github_output.write(f"{key}_covered={covered}\n")
+                  github_output.write(f"{key}_missed={missed}\n")
+                  github_output.write(f"{key}_total={total}\n")
+
+          uncovered_files = []
+          partial_files = []
+          for package in root.findall("package"):
+              package_name = package.attrib["name"]
+
+              for source in package.findall("sourcefile"):
+                  path = f"{package_name}/{source.attrib['name']}"
+                  uncovered_lines = []
+                  partial_lines = []
+
+                  for line in source.findall("line"):
+                      missed = int(line.attrib.get("mi", "0"))
+                      covered = int(line.attrib.get("ci", "0"))
+
+                      if missed > 0 and covered == 0:
+                          uncovered_lines.append(line.attrib["nr"])
+                      elif missed > 0 and covered > 0:
+                          partial_lines.append(line.attrib["nr"])
+
+                  if uncovered_lines:
+                      uncovered_files.append(
+                          (
+                              len(uncovered_lines),
+                              path,
+                              uncovered_lines,
+                          ),
                       )
-                      if item is None:
-                          return 0, 0, 0, 100.0
 
-                      missed = int(item.attrib["missed"])
-                      covered = int(item.attrib["covered"])
-                      total = missed + covered
-                      percent = 100.0 if total == 0 else covered * 100.0 / total
+                  if partial_lines:
+                      partial_files.append(
+                          (
+                              len(partial_lines),
+                              path,
+                              partial_lines,
+                          ),
+                      )
 
-                      return covered, missed, total, percent
+          print("FULLY UNCOVERED SOURCE LINES:")
+          for missed, path, lines in sorted(uncovered_files, reverse=True):
+              print(f"UNCOVERED {missed:4d} {path}: {','.join(lines)}")
 
-                  output = Path(os.environ["GITHUB_OUTPUT"])
+          print(f"UNCOVERED SOURCE FILES: {len(uncovered_files)}")
+          print("PARTIALLY COVERED SOURCE LINES:")
+          for partial, path, lines in sorted(partial_files, reverse=True):
+              print(f"PARTIAL {partial:4d} {path}: {','.join(lines)}")
 
-                  with output.open("a") as github_output:
-                      for kind in ("LINE", "BRANCH", "METHOD", "CLASS"):
-                          covered, missed, total, percent = counter(kind)
-                          key = kind.lower()
+          print(f"PARTIAL SOURCE FILES: {len(partial_files)}")
+          PY
 
-                          print(
-                              f"COVERAGE {kind}: {percent:.2f}% "
-                              f"(covered={covered}, missed={missed}, total={total})"
-                          )
+      - name: Publish JaCoCo coverage to pull request
+        if: always() && github.event_name == 'pull_request' && steps.jacoco.outcome == 'success'
+        uses: actions/github-script@v8
+        env:
+          LINE_PERCENT: ${{ steps.jacoco.outputs.line_percent }}
+          LINE_COVERED: ${{ steps.jacoco.outputs.line_covered }}
+          LINE_MISSED: ${{ steps.jacoco.outputs.line_missed }}
+          LINE_TOTAL: ${{ steps.jacoco.outputs.line_total }}
+          BRANCH_PERCENT: ${{ steps.jacoco.outputs.branch_percent }}
+          BRANCH_COVERED: ${{ steps.jacoco.outputs.branch_covered }}
+          BRANCH_MISSED: ${{ steps.jacoco.outputs.branch_missed }}
+          BRANCH_TOTAL: ${{ steps.jacoco.outputs.branch_total }}
+          METHOD_PERCENT: ${{ steps.jacoco.outputs.method_percent }}
+          METHOD_COVERED: ${{ steps.jacoco.outputs.method_covered }}
+          METHOD_MISSED: ${{ steps.jacoco.outputs.method_missed }}
+          METHOD_TOTAL: ${{ steps.jacoco.outputs.method_total }}
+          CLASS_PERCENT: ${{ steps.jacoco.outputs.class_percent }}
+          CLASS_COVERED: ${{ steps.jacoco.outputs.class_covered }}
+          CLASS_MISSED: ${{ steps.jacoco.outputs.class_missed }}
+          CLASS_TOTAL: ${{ steps.jacoco.outputs.class_total }}
+        with:
+          script: |
+            const marker = '<!-- jacoco-coverage-report -->';
+            const body = [
+                marker,
+                '## JaCoCo Coverage',
+                '',
+                '| Metric | Coverage | Covered | Missed | Total |',
+                '| --- | ---: | ---: | ---: | ---: |',
+                `| Lines | **${process.env.LINE_PERCENT}** | ${process.env.LINE_COVERED} | ${process.env.LINE_MISSED} | ${process.env.LINE_TOTAL} |`,
+                `| Branches | **${process.env.BRANCH_PERCENT}** | ${process.env.BRANCH_COVERED} | ${process.env.BRANCH_MISSED} | ${process.env.BRANCH_TOTAL} |`,
+                `| Methods | **${process.env.METHOD_PERCENT}** | ${process.env.METHOD_COVERED} | ${process.env.METHOD_MISSED} | ${process.env.METHOD_TOTAL} |`,
+                `| Classes | **${process.env.CLASS_PERCENT}** | ${process.env.CLASS_COVERED} | ${process.env.CLASS_MISSED} | ${process.env.CLASS_TOTAL} |`,
+                '',
+                `Updated for commit \`${context.sha.slice(0, 7)}\`.`,
+            ].join('\n');
 
-                          github_output.write(f"{key}_percent={percent:.2f}%\n")
-                          github_output.write(f"{key}_covered={covered}\n")
-                          github_output.write(f"{key}_missed={missed}\n")
-                          github_output.write(f"{key}_total={total}\n")
+            const comments = await github.paginate(github.rest.issues.listComments, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                per_page: 100,
+            });
 
-                  uncovered_files = []
-                  partial_files = []
-                  for package in root.findall("package"):
-                      package_name = package.attrib["name"]
+            const existing = comments.find(
+                (comment) =>
+                    comment.user?.type === 'Bot' &&
+                    comment.body?.includes(marker),
+            );
 
-                      for source in package.findall("sourcefile"):
-                          path = f"{package_name}/{source.attrib['name']}"
-                          uncovered_lines = []
-                          partial_lines = []
+            if (existing) {
+                await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existing.id,
+                    body,
+                });
+            } else {
+                await github.rest.issues.createComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: context.issue.number,
+                    body,
+                });
+            }
 
-                          for line in source.findall("line"):
-                              missed = int(line.attrib.get("mi", "0"))
-                              covered = int(line.attrib.get("ci", "0"))
+      - name: Upload coverage to Codecov
+        if: always() && steps.jacoco.outcome == 'success'
+        uses: codecov/codecov-action@v5
+        with:
+          use_oidc: true
+          files: ./build/reports/jacoco/test/jacocoTestReport.xml
+          disable_search: true
+          flags: unit
+          name: unit-tests
+          fail_ci_if_error: false
 
-                              if missed > 0 and covered == 0:
-                                  uncovered_lines.append(line.attrib["nr"])
-                              elif missed > 0 and covered > 0:
-                                  partial_lines.append(line.attrib["nr"])
+      - name: Upload plugin and contextual documentation previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: taiga-ui-contextual-documentation
+          if-no-files-found: ignore
+          path: |
+            build/distributions/*.zip
+            build/reports/quick-documentation/*.png
+            build/reports/quick-documentation/*.txt
+            build/test-results/test/TEST-*Documentation*.xml
+            build/reports/jacoco/test/jacocoTestReport.xml
 
-                          if uncovered_lines:
-                              uncovered_files.append(
-                                  (
-                                      len(uncovered_lines),
-                                      path,
-                                      uncovered_lines,
-                                  ),
-                              )
+      - name: Verify packaged plugin icons
+        run: bash scripts/verify-plugin-icons.sh
 
-                          if partial_lines:
-                              partial_files.append(
-                                  (
-                                      len(partial_lines),
-                                      path,
-                                      partial_lines,
-                                  ),
-                              )
+  standalone-cli:
+    name: CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # A cancelled macOS queue can fail Build even with continue-on-error.
+        # Run all three platforms when a maintainer dispatches Build manually.
+        os: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch'
+              && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+              || '["ubuntu-latest", "windows-latest"]') }}
 
-                  print("FULLY UNCOVERED SOURCE LINES:")
-                  for missed, path, lines in sorted(uncovered_files, reverse=True):
-                      print(f"UNCOVERED {missed:4d} {path}: {','.join(lines)}")
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Verify standalone build and coverage
+        shell: bash
+        run: ./gradlew -p cli check installDist distZip jacocoTestReport
+      - name: Set up Node for installed consumer checks
+        if: runner.os == 'Linux'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify installed CLI with native WebMCP and Playwright consumers
+        if: runner.os == 'Linux'
+        working-directory: test-fixtures/angular-ui-validation
+        env:
+          TAIGA_CANDIDATE_CLI: ${{ github.workspace }}/cli/build/install/taiga/bin/taiga
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix ../../tools/angular --ignore-scripts --no-audit --no-fund
+          node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+          node --test --test-name-pattern="installed Playwright helper" runtime.test.mjs
+      - name: Smoke test POSIX launcher
+        if: runner.os != 'Windows'
+        run: cli/build/install/taiga/bin/taiga --offline search button --version 5 --limit 1
+      - name: Compare offline context bytes
+        if: runner.os == 'Linux'
+        run: |
+          for major in 4 5; do
+              cli=cli/build/install/taiga/bin/taiga
+              full=$("$cli" --offline --json context --version "$major" | wc -c)
+              compact=$("$cli" --offline --json context --version "$major" --compact | wc -c)
+              echo "Context v$major full=$full compact=$compact"
+              test "$compact" -lt "$full"
+          done
+      - name: Smoke test Windows launcher
+        if: runner.os == 'Windows'
+        run: .\cli\build\install\taiga\bin\taiga.bat --offline search button --version 5 --limit 1
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the bundled Agent Skill launcher
+        run: python scripts/test_skill_launcher.py
+      - name: Upload CLI and coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: standalone-cli-${{ matrix.os }}
+          path: |
+            cli/build/distributions/*.zip
+            cli/build/reports/jacoco/test/jacocoTestReport.xml
 
-                  print(f"UNCOVERED SOURCE FILES: {len(uncovered_files)}")
-                  print("PARTIALLY COVERED SOURCE LINES:")
-                  for partial, path, lines in sorted(partial_files, reverse=True):
-                      print(f"PARTIAL {partial:4d} {path}: {','.join(lines)}")
+  angular-runtime:
+    name: Angular worker (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24, 26]
 
-                  print(f"PARTIAL SOURCE FILES: {len(partial_files)}")
-                  PY
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: tools/angular/package-lock.json
+      - run: npm ci --prefix tools/angular --ignore-scripts --no-audit --no-fund
+        if: matrix.node != 20
+      - run: node --test tools/angular/worker-runtime.test.mjs
+        env:
+          TAIGA_EXPECT_SUPPORTED: ${{ matrix.node != 20 }}
 
-            - name: Publish JaCoCo coverage to pull request
-              if: always() && github.event_name == 'pull_request' && steps.jacoco.outcome == 'success'
-              uses: actions/github-script@v8
-              env:
-                  LINE_PERCENT: ${{ steps.jacoco.outputs.line_percent }}
-                  LINE_COVERED: ${{ steps.jacoco.outputs.line_covered }}
-                  LINE_MISSED: ${{ steps.jacoco.outputs.line_missed }}
-                  LINE_TOTAL: ${{ steps.jacoco.outputs.line_total }}
-                  BRANCH_PERCENT: ${{ steps.jacoco.outputs.branch_percent }}
-                  BRANCH_COVERED: ${{ steps.jacoco.outputs.branch_covered }}
-                  BRANCH_MISSED: ${{ steps.jacoco.outputs.branch_missed }}
-                  BRANCH_TOTAL: ${{ steps.jacoco.outputs.branch_total }}
-                  METHOD_PERCENT: ${{ steps.jacoco.outputs.method_percent }}
-                  METHOD_COVERED: ${{ steps.jacoco.outputs.method_covered }}
-                  METHOD_MISSED: ${{ steps.jacoco.outputs.method_missed }}
-                  METHOD_TOTAL: ${{ steps.jacoco.outputs.method_total }}
-                  CLASS_PERCENT: ${{ steps.jacoco.outputs.class_percent }}
-                  CLASS_COVERED: ${{ steps.jacoco.outputs.class_covered }}
-                  CLASS_MISSED: ${{ steps.jacoco.outputs.class_missed }}
-                  CLASS_TOTAL: ${{ steps.jacoco.outputs.class_total }}
-              with:
-                  script: |
-                      const marker = '<!-- jacoco-coverage-report -->';
-                      const body = [
-                          marker,
-                          '## JaCoCo Coverage',
-                          '',
-                          '| Metric | Coverage | Covered | Missed | Total |',
-                          '| --- | ---: | ---: | ---: | ---: |',
-                          `| Lines | **${process.env.LINE_PERCENT}** | ${process.env.LINE_COVERED} | ${process.env.LINE_MISSED} | ${process.env.LINE_TOTAL} |`,
-                          `| Branches | **${process.env.BRANCH_PERCENT}** | ${process.env.BRANCH_COVERED} | ${process.env.BRANCH_MISSED} | ${process.env.BRANCH_TOTAL} |`,
-                          `| Methods | **${process.env.METHOD_PERCENT}** | ${process.env.METHOD_COVERED} | ${process.env.METHOD_MISSED} | ${process.env.METHOD_TOTAL} |`,
-                          `| Classes | **${process.env.CLASS_PERCENT}** | ${process.env.CLASS_COVERED} | ${process.env.CLASS_MISSED} | ${process.env.CLASS_TOTAL} |`,
-                          '',
-                          `Updated for commit \`${context.sha.slice(0, 7)}\`.`,
-                      ].join('\n');
+  plugin-verifier:
+    name: Plugin Verifier
+    needs: build
+    runs-on: ubuntu-latest
 
-                      const comments = await github.paginate(github.rest.issues.listComments, {
-                          owner: context.repo.owner,
-                          repo: context.repo.repo,
-                          issue_number: context.issue.number,
-                          per_page: 100,
-                      });
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-                      const existing = comments.find(
-                          (comment) =>
-                              comment.user?.type === 'Bot' &&
-                              comment.body?.includes(marker),
-                      );
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
 
-                      if (existing) {
-                          await github.rest.issues.updateComment({
-                              owner: context.repo.owner,
-                              repo: context.repo.repo,
-                              comment_id: existing.id,
-                              body,
-                          });
-                      } else {
-                          await github.rest.issues.createComment({
-                              owner: context.repo.owner,
-                              repo: context.repo.repo,
-                              issue_number: context.issue.number,
-                              body,
-                          });
-                      }
+      - uses: gradle/actions/setup-gradle@v6
 
-            - name: Upload coverage to Codecov
-              if: always() && steps.jacoco.outcome == 'success'
-              uses: codecov/codecov-action@v5
-              with:
-                  use_oidc: true
-                  files: ./build/reports/jacoco/test/jacocoTestReport.xml
-                  disable_search: true
-                  flags: unit
-                  name: unit-tests
-                  fail_ci_if_error: false
+      - name: Cache IntelliJ Platform IDEs
+        uses: actions/cache@v4
+        with:
+          path: .intellijPlatform/ides
+          key: intellij-platform-${{ runner.os }}-${{ hashFiles('gradle.properties') }}
+          restore-keys: |
+            intellij-platform-${{ runner.os }}-
 
-            - name: Upload plugin and contextual documentation previews
-              if: always()
-              uses: actions/upload-artifact@v4
-              with:
-                  name: taiga-ui-contextual-documentation
-                  if-no-files-found: ignore
-                  path: |
-                      build/distributions/*.zip
-                      build/reports/quick-documentation/*.png
-                      build/reports/quick-documentation/*.txt
-                      build/test-results/test/TEST-*Documentation*.xml
-                      build/reports/jacoco/test/jacocoTestReport.xml
-
-            - name: Verify packaged plugin icons
-              run: bash scripts/verify-plugin-icons.sh
-
-    standalone-cli:
-        name: CLI (${{ matrix.os }})
-        runs-on: ${{ matrix.os }}
-        continue-on-error: ${{ matrix.os == 'macos-latest' }}
-        strategy:
-            fail-fast: false
-            matrix:
-                # A cancelled macOS queue can fail Build even with continue-on-error.
-                # Run all three platforms when a maintainer dispatches Build manually.
-                os: >-
-                    ${{ fromJSON(github.event_name == 'workflow_dispatch'
-                        && '["ubuntu-latest", "windows-latest", "macos-latest"]'
-                        || '["ubuntu-latest", "windows-latest"]') }}
-
-        steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-java@v4
-              with:
-                  distribution: temurin
-                  java-version: 21
-            - uses: gradle/actions/setup-gradle@v6
-            - name: Verify standalone build and coverage
-              shell: bash
-              run: ./gradlew -p cli check installDist distZip jacocoTestReport
-            - name: Set up Node for installed consumer checks
-              if: runner.os == 'Linux'
-              uses: actions/setup-node@v4
-              with:
-                  node-version: 24
-            - name: Verify installed CLI with native WebMCP and Playwright consumers
-              if: runner.os == 'Linux'
-              working-directory: test-fixtures/angular-ui-validation
-              env:
-                  TAIGA_CANDIDATE_CLI: ${{ github.workspace }}/cli/build/install/taiga/bin/taiga
-              run: |
-                  npm ci --no-audit --no-fund
-                  npm ci --prefix ../../tools/angular --ignore-scripts --no-audit --no-fund
-                  node node_modules/playwright/cli.js install --with-deps chromium --only-shell
-                  node --test --test-name-pattern="installed Playwright helper" runtime.test.mjs
-            - name: Smoke test POSIX launcher
-              if: runner.os != 'Windows'
-              run: cli/build/install/taiga/bin/taiga --offline search button --version 5 --limit 1
-            - name: Compare offline context bytes
-              if: runner.os == 'Linux'
-              run: |
-                  for major in 4 5; do
-                      cli=cli/build/install/taiga/bin/taiga
-                      full=$("$cli" --offline --json context --version "$major" | wc -c)
-                      compact=$("$cli" --offline --json context --version "$major" --compact | wc -c)
-                      echo "Context v$major full=$full compact=$compact"
-                      test "$compact" -lt "$full"
-                  done
-            - name: Smoke test Windows launcher
-              if: runner.os == 'Windows'
-              run: .\cli\build\install\taiga\bin\taiga.bat --offline search button --version 5 --limit 1
-            - name: Set up Python
-              uses: actions/setup-python@v5
-              with:
-                  python-version: '3.12'
-            - name: Verify the bundled Agent Skill launcher
-              run: python scripts/test_skill_launcher.py
-            - name: Upload CLI and coverage
-              uses: actions/upload-artifact@v4
-              with:
-                  name: standalone-cli-${{ matrix.os }}
-                  path: |
-                      cli/build/distributions/*.zip
-                      cli/build/reports/jacoco/test/jacocoTestReport.xml
-
-    angular-runtime:
-        name: Angular worker (Node ${{ matrix.node }})
-        runs-on: ubuntu-latest
-        strategy:
-            fail-fast: false
-            matrix:
-                node: [20, 22, 24, 26]
-
-        steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: ${{ matrix.node }}
-                  cache: npm
-                  cache-dependency-path: tools/angular/package-lock.json
-            - run: npm ci --prefix tools/angular --ignore-scripts --no-audit --no-fund
-              if: matrix.node != 20
-            - run: node --test tools/angular/worker-runtime.test.mjs
-              env:
-                  TAIGA_EXPECT_SUPPORTED: ${{ matrix.node != 20 }}
-
-    plugin-verifier:
-        name: Plugin Verifier
-        needs: build
-        runs-on: ubuntu-latest
-
-        steps:
-            - name: Checkout
-              uses: actions/checkout@v4
-
-            - name: Set up Java
-              uses: actions/setup-java@v4
-              with:
-                  distribution: temurin
-                  java-version: |
-                      25
-                      21
-
-            - uses: gradle/actions/setup-gradle@v6
-
-            - name: Cache IntelliJ Platform IDEs
-              uses: actions/cache@v4
-              with:
-                  path: .intellijPlatform/ides
-                  key: intellij-platform-${{ runner.os }}-${{ hashFiles('gradle.properties') }}
-                  restore-keys: |
-                      intellij-platform-${{ runner.os }}-
-
-            - name: Verify plugin compatibility
-              env:
-                  JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-              run: >-
-                  ./gradlew
-                  verifyPlugin
-                  -Djava.net.useSystemProxies=false
-                  --stacktrace
+      - name: Verify plugin compatibility
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: >-
+          ./gradlew verifyPlugin -Djava.net.useSystemProxies=false --stacktrace

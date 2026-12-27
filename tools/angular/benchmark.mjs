@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile, fork } from 'node:child_process';
-import { once } from 'node:events';
-import { availableParallelism, platform, arch } from 'node:os';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { scan } from './scan.mjs';
+import {execFile, fork} from 'node:child_process';
+import {once} from 'node:events';
+import {availableParallelism, platform, arch} from 'node:os';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+import {scan} from './scan.mjs';
 
 const app = fileURLToPath(new URL('../../test-fixtures/angular-ui-validation/build/load/', import.meta.url));
 const script = fileURLToPath(import.meta.url);
@@ -24,17 +24,17 @@ function measure() {
     const cpu = process.cpuUsage();
     const start = performance.now();
     let checkpoints = 0;
-    const result = scan(app, 50, { throwIfAborted: () => checkpoints++ });
+    const result = scan(app, 50, {throwIfAborted: () => checkpoints++});
     const elapsed = performance.now() - start;
-    const { user, system } = process.cpuUsage(cpu);
-    const { heapUsed, rss } = process.memoryUsage();
+    const {user, system} = process.cpuUsage(cpu);
+    const {heapUsed, rss} = process.memoryUsage();
     check(result);
-    return { elapsed, cpu: (user + system) / 1000, heap: heapUsed / 1048576, rss: rss / 1048576, checkpoints };
+    return {elapsed, cpu: (user + system) / 1000, heap: heapUsed / 1048576, rss: rss / 1048576, checkpoints};
 }
 
 function samples() {
     const first = measure();
-    const repeats = Array.from({ length: count }, measure);
+    const repeats = Array.from({length: count}, measure);
     const peak = process.resourceUsage().maxRSS / 1024;
     for (const sample of repeats) assert.equal(sample.checkpoints, first.checkpoints);
     // Interrupt both discovery and analysis, including the final checkpoint.
@@ -52,19 +52,19 @@ function samples() {
             (error) => error === reason,
         );
         assert.equal(checkpoints, at);
-        return { at, elapsed: performance.now() - start };
+        return {at, elapsed: performance.now() - start};
     });
     check(scan(app));
-    return { first, repeats, peak, cancellation };
+    return {first, repeats, peak, cancellation};
 }
 
 async function run(signal) {
-    const { stdout } = await promisify(execFile)(process.execPath, [script, '--sample'], { timeout: 600_000, signal });
+    const {stdout} = await promisify(execFile)(process.execPath, [script, '--sample'], {timeout: 600_000, signal});
     return JSON.parse(stdout);
 }
 
 async function concurrent() {
-    const load = fork(script, ['--load'], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+    const load = fork(script, ['--load'], {stdio: ['ignore', 'ignore', 'inherit', 'ipc']});
     const exited = once(load, 'exit');
     const controller = new AbortController();
     let completed = 0;
@@ -72,7 +72,7 @@ async function concurrent() {
     try {
         // Do not sample until the companion has proved it can scan the same fixture.
         await Promise.race([
-            once(load, 'message', { signal: AbortSignal.timeout(60_000) }),
+            once(load, 'message', {signal: AbortSignal.timeout(60_000)}),
             exited.then(() => {
                 throw new Error('Companion exited before readiness');
             }),
@@ -84,7 +84,7 @@ async function concurrent() {
             }),
         ]);
         assert.ok(completed > 1, 'No concurrent scan completed during sampling');
-        return { ...report, companionScans: completed };
+        return {...report, companionScans: completed};
     } finally {
         controller.abort();
         load.kill();
@@ -93,7 +93,7 @@ async function concurrent() {
 }
 
 function print(mode, report) {
-    const { first, repeats, peak, cancellation, companionScans } = report;
+    const {first, repeats, peak, cancellation, companionScans} = report;
     console.log(`\n${mode}`);
     console.log('| Metric | First | Repeat p50 | Repeat p95 |');
     console.log('| --- | ---: | ---: | ---: |');
@@ -111,7 +111,7 @@ function print(mode, report) {
     if (companionScans !== undefined)
         console.log(`- Companion scans completed (including readiness): ${companionScans}`);
     console.log(
-        `- Cooperative abort (start to throw): ${cancellation.map(({ at, elapsed }) => `${at}: ${elapsed.toFixed(1)} ms`).join(', ')}`,
+        `- Cooperative abort (start to throw): ${cancellation.map(({at, elapsed}) => `${at}: ${elapsed.toFixed(1)} ms`).join(', ')}`,
     );
 }
 

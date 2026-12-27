@@ -25,9 +25,9 @@ internal class CdnIconCatalogCache(
 
     fun read(): CdnIconSnapshot? =
         runCatching {
-            if (!Files.isRegularFile(file) || Files.size(file) !in 1..MAX_BYTES) return null
+            if (!Files.isRegularFile(file) || Files.size(file) !in 1..CDN_ICON_CATALOG_MAX_BYTES) return null
             val modified = Files.getLastModifiedTime(file).toInstant()
-            val bytes = Files.newInputStream(file).use { it.readNBytes(MAX_BYTES.toInt() + 1) }
+            val bytes = Files.newInputStream(file).use { it.readNBytes(CDN_ICON_CATALOG_MAX_BYTES.toInt() + 1) }
             val entries = parse(bytes.decodeToString())
             entries.takeIf { it.isNotEmpty() }?.let { CdnIconSnapshot(IconCatalog(it), modified) }
         }.getOrNull()
@@ -55,16 +55,14 @@ internal class CdnIconCatalogCache(
     }
 
     private fun parse(content: String): List<IconCatalogEntry> =
-        if (content.toByteArray().size.toLong() > MAX_BYTES) {
+        if (content.toByteArray().size.toLong() > CDN_ICON_CATALOG_MAX_BYTES) {
             emptyList()
         } else {
             TbankIconCatalogParser.parseEntries(content)
         }
-
-    private companion object {
-        const val MAX_BYTES = 8L * 1024 * 1024
-    }
 }
+
+internal const val CDN_ICON_CATALOG_MAX_BYTES = 8L * 1024 * 1024
 
 internal class CdnIconCatalogRepository(
     private val network: TaigaNetworkAccess,
