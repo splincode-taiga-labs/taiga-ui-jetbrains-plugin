@@ -39,11 +39,10 @@ class RemInlayHintsProviderCoverageTest : BasePlatformTestCase() {
     fun testStylesheetCollectorPublishesHintPresentation() {
         val file = myFixture.configureByText("styles.css", ".demo { gap: 1rem; }")
         val sink = RecordingSink()
-        val collector =
-            RemInlayHintsProvider()
-                .createCollector(file, myFixture.editor) as SharedBypassCollector
-
         DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            val collector =
+                RemInlayHintsProvider()
+                    .createCollector(file, myFixture.editor) as SharedBypassCollector
             collector.collectFromElement(file, sink)
         }
 
@@ -58,11 +57,10 @@ class RemInlayHintsProviderCoverageTest : BasePlatformTestCase() {
                 """<div [style.gap.rem]="1"></div>""",
             )
         val sink = RecordingSink()
-        val collector =
-            RemInlayHintsProvider()
-                .createCollector(file, myFixture.editor) as SharedBypassCollector
-
         DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            val collector =
+                RemInlayHintsProvider()
+                    .createCollector(file, myFixture.editor) as SharedBypassCollector
             collector.collectFromElement(file, sink)
         }
 
