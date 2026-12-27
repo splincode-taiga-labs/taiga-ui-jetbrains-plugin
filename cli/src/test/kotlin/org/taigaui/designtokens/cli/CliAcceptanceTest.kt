@@ -424,6 +424,26 @@ class CliAcceptanceTest {
     }
 
     @Test
+    fun `validation checks aligned addons without treating independent packages as mismatches`() {
+        val app = app("app", "5.37.0")
+        packageVersion(app, "addon-table", "4.69.0")
+        packageVersion(app, "event-plugins", "5.2.1")
+        val result = call("validate", "packages", "--project", app.toString())
+
+        assertEquals(1, result.code)
+        val finding =
+            result.data
+                .getValue("findings")
+                .jsonArray
+                .single()
+                .jsonObject
+        assertEquals("TaigaPackageVersionMismatch", finding.string("id"))
+        assertEquals("5.37.0", finding.string("expected"))
+        assertEquals("4.69.0", finding.string("installed"))
+        assertTrue(finding.string("file").orEmpty().endsWith("@taiga-ui/addon-table/package.json"))
+    }
+
+    @Test
     fun `unsupported template analysis and missing dependencies cannot pass validation`() {
         val app = app("app", "4.69.0")
         val partial = call("validate", "--project", app.toString())

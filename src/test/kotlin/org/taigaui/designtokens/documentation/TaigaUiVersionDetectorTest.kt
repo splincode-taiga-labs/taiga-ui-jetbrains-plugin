@@ -65,6 +65,35 @@ class TaigaUiVersionDetectorTest {
     }
 
     @Test
+    fun ignoresIndependentlyVersionedPackagesWhenCoreIsMissing() {
+        val workspace = temporaryFolder.newFolder().toPath()
+        createPackage(workspace, "design-tokens", "0.322.0")
+        createPackage(workspace, "event-plugins", "4.8.0")
+        createPackage(workspace, "polymorpheus", "5.0.1")
+        createPackage(workspace, "prettier-config", "0.577.0")
+        val source = createSource(workspace)
+
+        assertNull(detector.detect(source))
+
+        createPackage(workspace, "kit", "5.37.0")
+        val context = requireNotNull(detector.detect(source))
+        assertEquals("5.37.0", context.version)
+        assertEquals("@taiga-ui/kit", context.versionSourcePackage)
+        assertEquals(5, context.installedPackages.size)
+    }
+
+    @Test
+    fun supportsAnInstalledReleaseAddonWithoutCore() {
+        val workspace = temporaryFolder.newFolder().toPath()
+        createPackage(workspace, "addon-table", "4.69.0")
+        createPackage(workspace, "event-plugins", "5.2.1")
+
+        val context = requireNotNull(detector.detect(createSource(workspace)))
+        assertEquals("4.69.0", context.version)
+        assertEquals("@taiga-ui/addon-table", context.versionSourcePackage)
+    }
+
+    @Test
     fun skipsPackageWithInvalidVersionAndUsesNextCandidate() {
         val workspace = temporaryFolder.newFolder("invalid-core-version").toPath()
         createPackage(workspace, "core", "workspace:*")

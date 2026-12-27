@@ -95,11 +95,11 @@ tool permissions or installed API evidence.
 
 The **Doctor** tab loads an on-demand package report for the active file, with the IDE project root as the fallback.
 It uses the existing package locator, including its installed package scope rules, and reads versions from installed
-manifests in the background. It compares common packages that share the Taiga UI release version against installed
+manifests in the background. It compares packages published together from the Taiga UI monorepo (including addons, i18n and testing) against installed
 `core` (or another package from that family when `core` is unavailable). Independently versioned packages appear in
 the report without participating in the comparison. The tab supports explicit reload after dependency changes.
 
-The report reuses the active package scope for design-token source discovery, icon source selection, and documentation
+Documentation major-version detection and CLI package validation use the same release-family list as Doctor. The report reuses the active package scope for design-token source discovery, icon source selection, and documentation
 major-version detection. It also displays the application-wide Taiga UI network policy and bundled snapshot availability. Source status checks run off the EDT. They use package metadata, icon directories, the
 in-memory documentation index, and the presence of its disk cache file. They do not load catalogs, parse cached
 documentation, or make network requests.

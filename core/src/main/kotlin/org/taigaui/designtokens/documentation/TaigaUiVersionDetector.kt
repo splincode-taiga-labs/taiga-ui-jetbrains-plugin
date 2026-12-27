@@ -1,6 +1,7 @@
 package org.taigaui.designtokens.documentation
 
 import org.taigaui.designtokens.packageinfo.PackageJsonReader
+import org.taigaui.designtokens.packageinfo.TAIGA_UI_RELEASE_PACKAGES
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageLocator
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageScope
 import java.nio.file.Path
@@ -24,7 +25,7 @@ internal class TaigaUiVersionDetector(
             scope
                 .packages
                 .values
-                .filterNot { located -> located.name in INDEPENDENT_VERSION_PACKAGES }
+                .filter { located -> located.name in TAIGA_UI_RELEASE_PACKAGES }
                 .sortedWith(
                     compareBy(
                         { located -> if (located.name == CORE_PACKAGE) 0 else 1 },
@@ -59,7 +60,6 @@ internal class TaigaUiVersionDetector(
     private companion object {
         const val CORE_PACKAGE = "@taiga-ui/core"
         const val PACKAGE_JSON = "package.json"
-        val INDEPENDENT_VERSION_PACKAGES = setOf("@taiga-ui/design-tokens")
         val MAJOR_VERSION = Regex("^(\\d+)(?:\\.|-|$)")
     }
 }
