@@ -6,6 +6,8 @@ import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
 import com.intellij.javascript.nodejs.interpreter.local.NodeJsLocalInterpreter
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.SystemInfo
+import com.intellij.platform.eel.provider.LocalEelDescriptor
+import com.intellij.platform.eel.provider.getEelDescriptor
 import java.io.File
 
 private const val MAX_PATH_ENTRIES = 128
@@ -15,16 +17,26 @@ internal fun requireLocalNode(project: Project): File =
 
 internal fun localNode(project: Project): File? {
     check(isProjectTrusted(project)) { "Select a trusted project to run Node.js." }
-    val configured = NodeJsInterpreterManager.getInstance(project).getInterpreter(false) as? NodeJsLocalInterpreter
-    val executable = configured?.interpreterSystemDependentPath?.let(::File)
+    check(project.getEelDescriptor() === LocalEelDescriptor) {
+        "Node.js execution in a non-local project environment is not supported yet."
+    }
+    val interpreter = NodeJsInterpreterManager.getInstance(project).getInterpreter(false)
+    val executable = (interpreter as? NodeJsLocalInterpreter)?.interpreterSystemDependentPath?.let(::File)
 
-    return resolveLocalNode(executable) { nodeOnPath(System.getenv("PATH")) }
+    val isLocal = interpreter == null || interpreter is NodeJsLocalInterpreter
+    return resolveLocalNode(executable, isLocalInterpreter = isLocal) {
+        nodeOnPath(System.getenv("PATH"))
+    }
 }
 
 internal fun resolveLocalNode(
     configured: File?,
+    isLocalInterpreter: Boolean = true,
     fromPath: () -> File?,
-): File? = configured?.takeIf { it.isAbsolute && it.isExecutableFile() } ?: fromPath()
+): File? {
+    check(isLocalInterpreter) { "A non-local Node.js interpreter is selected. Host PATH fallback is not supported." }
+    return configured?.takeIf { it.isAbsolute && it.isExecutableFile() } ?: fromPath()
+}
 
 internal fun nodeOnPath(path: String?): File? {
     val extensions =

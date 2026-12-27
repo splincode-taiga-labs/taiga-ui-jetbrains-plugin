@@ -101,8 +101,7 @@ the report without participating in the comparison. The tab supports explicit re
 
 Documentation major-version detection and CLI package validation use the same release-family list as Doctor. The report reuses the active package scope for design-token source discovery, icon source selection, and documentation
 major-version detection. It also displays the application-wide Taiga UI network policy and bundled snapshot availability. Source status checks run off the EDT. They use package metadata, icon directories, the
-in-memory documentation index, and the presence of its disk cache file. They do not load catalogs, parse cached
-documentation, or make network requests.
+in-memory documentation index, and metadata for its disk cache file (regular, nonempty, and at most 4 MiB). This status does not establish that the content parses successfully. They do not load catalogs, parse cached documentation, or make network requests.
 
 **Analyze App** resolves the active application's directory using Nx project markers, Angular workspace project roots,
 or the nearest npm package boundary. It passes that directory and a temporary profile containing the existing Taiga UI
@@ -611,7 +610,7 @@ When extending the plugin:
 
 ## On-demand Angular template analysis
 
-Project View and MCP resolve the local Node.js interpreter through WebStorm's project interpreter manager after checking project trust. If the file is absent or not executable, the resolver checks only absolute directories among the first 128 entries of the IDE process PATH and stops at the first executable. The CLI uses its process PATH. The plugin never sources shell profiles or installs Node.js. The worker checks its version before importing the compiler. An unsupported runtime, failed launch or unusable worker report yields incomplete coverage with configuration guidance.
+Project View and MCP resolve the local Node.js interpreter through WebStorm's project interpreter manager after checking project trust. The project Eel descriptor and selected interpreter must both be local (an unset interpreter is allowed); otherwise execution stops rather than falling back to the IDE host. If the local file is absent or not executable, the resolver checks only absolute directories among the first 128 entries of the IDE process PATH and stops at the first executable. The CLI uses its process PATH. The plugin never sources shell profiles or installs Node.js. The worker checks its version before importing the compiler. An unsupported runtime, failed launch or unusable worker report yields incomplete coverage with configuration guidance.
 
 The CLI templates command, Project View review and the templates mode of the existing MCP inspection share one invocation of the same Node worker per request. Editor highlighting and package validation never start it automatically. Gradle stages the locked TypeScript parser and Angular compiler in the build directory with lifecycle scripts disabled and packages their notices. Node runs the bundled files from a temporary directory. The worker reads saved TypeScript, external templates and installed declarations as strict UTF-8, preserving the BOM for source offsets. Bounded descriptor reads reject files whose observed length changes during reading. It ignores project compiler plugins, application JavaScript and tsconfig execution. The caller cancels or times out the worker and removes the temporary files.
 

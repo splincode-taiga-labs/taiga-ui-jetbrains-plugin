@@ -22,7 +22,7 @@ internal class TaigaDocsCache(
         runCatching {
             val attributes = Files.readAttributes(cacheFile(source), BasicFileAttributes::class.java)
 
-            attributes.isRegularFile && attributes.size() > 0
+            attributes.isRegularFile && attributes.size() in 1..TAIGA_DOCS_MAX_BYTES.toLong()
         }.getOrDefault(false)
 
     fun read(source: TaigaDocsSource): String? {
