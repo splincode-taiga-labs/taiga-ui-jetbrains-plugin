@@ -147,6 +147,7 @@ exact color matching, icon catalog, and release feed from the IDE workflows. Too
 paths so an agent's app selection is independent of the active editor. MCP source validation rejects dependencies and
 symbolic links. The project root, selected NIO path and resolved VFS path must carry the requesting project's Eel descriptor;
 relative inputs are parsed by the checked root's NIO filesystem provider rather than the IDE host's default provider;
+VFS lookup uses the platform's NIO-path entry point and rejects a resolved path different from the selected path;
 migration inspection reuses the same checked root. A mismatch fails before inspecting workspace contents. This guard does
 not establish remote execution or filesystem compatibility. Expensive filesystem work and result assembly run in the background, and source-level API lookup uses
 a read action over committed PSI that checks index readiness before scheduling and again inside the read action.
