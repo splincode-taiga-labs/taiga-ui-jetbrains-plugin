@@ -75,6 +75,47 @@ class PackageJsonReaderTest {
     }
 
     @Test
+    fun `bounds manifest bytes before parsing metadata`() {
+        val file = Files.createTempFile("package-limit", ".json")
+        try {
+            val reader = PackageJsonReader()
+            val manifest = """{"name":"@taiga-ui/core","version":"5.0.0"}"""
+            val limit = 1024 * 1024
+            Files.writeString(file, manifest + " ".repeat(limit - manifest.length))
+            assertEquals("5.0.0", reader.readVersion(file))
+
+            Files.writeString(file, manifest + " ".repeat(limit - manifest.length + 1))
+            assertNull(reader.readMetadata(file))
+
+            val prefix = manifest.dropLast(1) + ",\"description\":\""
+            val suffix = "\"}"
+            val characters = (limit - prefix.length - suffix.length) / 2 + 1
+            Files.writeString(file, prefix + "é".repeat(characters) + suffix)
+            assertTrue(Files.size(file) > limit)
+            assertNull(reader.readMetadata(file))
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
+    fun `preserves UTF-8 manifest decoding`() {
+        val file = Files.createTempFile("package-encoding", ".json")
+        try {
+            val reader = PackageJsonReader()
+            val manifest = """{"name":"@taiga-ui/core","version":"5.0.0"}"""
+            Files.writeString(file, "\uFEFF" + manifest)
+            assertEquals("5.0.0", reader.readVersion(file))
+
+            val prefix = manifest.dropLast(1) + ",\"description\":\""
+            Files.write(file, prefix.toByteArray() + byteArrayOf(0xc3.toByte(), 0x28) + "\"}".toByteArray())
+            assertNull(reader.readMetadata(file))
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
     fun `uses only top level package identity`() {
         val file = Files.createTempFile("package-identity", ".json")
         try {
