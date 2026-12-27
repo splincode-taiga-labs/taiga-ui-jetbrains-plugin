@@ -11,6 +11,7 @@ import org.taigaui.designtokens.icons.IconCatalogContext
 import org.taigaui.designtokens.packageinfo.DesignTokenSourcePackage
 import org.taigaui.designtokens.packageinfo.DesignTokensPackageResolver
 import org.taigaui.designtokens.packageinfo.PackageJsonReader
+import org.taigaui.designtokens.packageinfo.TAIGA_UI_RELEASE_PACKAGES
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageLocator
 import org.taigaui.designtokens.packageinfo.TaigaUiPackageScope
 import java.nio.file.Files
@@ -195,17 +196,8 @@ internal class TaigaProjectDoctor(
     private fun String.release(): String = substringBefore('+')
 
     companion object {
+        val RELEASE_PACKAGES = TAIGA_UI_RELEASE_PACKAGES
         private val RELEASE_VERSION = Regex("""\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?""")
-        val RELEASE_PACKAGES =
-            setOf(
-                "@taiga-ui/cdk",
-                "@taiga-ui/core",
-                "@taiga-ui/icons",
-                "@taiga-ui/kit",
-                "@taiga-ui/layout",
-                "@taiga-ui/legacy",
-                "@taiga-ui/styles",
-            )
     }
 }
 

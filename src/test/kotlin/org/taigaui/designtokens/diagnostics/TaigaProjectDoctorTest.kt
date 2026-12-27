@@ -64,6 +64,38 @@ class TaigaProjectDoctorTest {
     }
 
     @Test
+    fun reportsReleaseAddonAndI18nDriftButNotIndependentPackages() {
+        val workspace = temporaryFolder.newFolder().toPath()
+        install(workspace, "core", "5.37.0")
+        install(workspace, "addon-table", "4.69.0")
+        install(workspace, "i18n", "4.69.0")
+        install(workspace, "event-plugins", "5.2.1")
+        install(workspace, "polymorpheus", "5.0.1")
+
+        val report = doctor.inspect(workspace)
+        assertEquals("@taiga-ui/core", report.reference?.name)
+        assertEquals(listOf("@taiga-ui/addon-table", "@taiga-ui/i18n"), report.warnings().map(TaigaDoctorPackage::name))
+        assertTrue(report.warnings().all { it.expectedVersion == "5.37.0" })
+    }
+
+    @Test
+    fun documentationAndDoctorShareTheReleaseSourceWithoutCore() {
+        val workspace = temporaryFolder.newFolder().toPath()
+        install(workspace, "event-plugins", "4.8.0")
+        install(workspace, "kit", "5.37.0")
+        val report = doctor.inspectWithSources(workspace) { TaigaDocsCacheStatus.NOT_CACHED }
+
+        assertEquals("@taiga-ui/kit", report.reference?.name)
+        assertEquals(
+            5,
+            report.sources
+                ?.documentation
+                ?.source
+                ?.majorVersion,
+        )
+    }
+
+    @Test
     fun copiesAReportScopedToTheSelectedAppWithoutLeakingLocalPaths() {
         val workspace = temporaryFolder.newFolder().toPath()
         val legacy = Files.createDirectories(workspace.resolve("apps/legacy/src"))
