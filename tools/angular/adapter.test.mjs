@@ -391,6 +391,64 @@ test('dynamic option lists cannot return clean when option value evidence is inc
     );
 });
 
+test('static ng-container children share selection evidence without hiding dynamic wrappers', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'combo.ts');
+    const option = v4 ? 'tuiOption new' : 'tuiOption';
+    const dropdown = v4 ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+    const missing = `<button ${option}>Missing</button>`;
+    const bound = `<button ${option} [value]="item">Item</button>`;
+    const source = (siblings) =>
+        write(
+            file,
+            component(
+                'template:' +
+                    JSON.stringify(
+                        `<tui-textfield><input tuiComboBox/><tui-data-list *${dropdown}>${siblings}</tui-data-list></tui-textfield>`,
+                    ),
+            )
+                .replace('@C(', "import {NgIf} from '@angular/common';\n@C(")
+                .replace('imports:[', 'imports:[NgIf,'),
+        );
+    for (const siblings of [
+        missing + `<ng-container>${bound}</ng-container>`,
+        bound + `<ng-container><ng-container>${missing}</ng-container></ng-container>`,
+        `<ng-container>${missing}${bound}</ng-container>`,
+    ]) {
+        source(siblings);
+        const report = scan(dir);
+        assert.equal(report.status, 'findings', siblings);
+        assert.deepEqual(
+            report.findings.map(({id}) => id),
+            ['TaigaComboBoxMissingOptionValue'],
+        );
+        assert.ok(report.findings.every(({edit}) => edit === undefined));
+    }
+    source(`<ng-container>${bound}</ng-container><div><span>Heading</span></div>`);
+    assert.equal(scan(dir).status, 'clean');
+    for (const nested of [
+        `<ng-container>@if (flag) {${bound}}</ng-container>`,
+        `<ng-container *ngIf="flag">${bound}</ng-container>`,
+        `<ng-container #group>${bound}</ng-container>`,
+        `<div>${bound}</div>`,
+        `<div>@if (flag) {${bound}}</div>`,
+    ]) {
+        source(missing + nested);
+        const report = scan(dir);
+        assert.equal(report.status, 'incomplete', nested);
+        assert.ok(report.skipped.some(({reason}) => reason === 'dynamic_option_list'));
+        assert.deepEqual(report.findings, []);
+        source(missing + bound + nested);
+        assert.deepEqual(
+            scan(dir).findings.map(({id}) => id),
+            ['TaigaComboBoxMissingOptionValue'],
+        );
+    }
+    // A child inside an ordinary option is not a nested list.
+    source(missing + bound.replace('>Item<', '><span>Item</span><'));
+    assert.equal(scan(dir).status, 'findings');
+});
+
 test('option diagnostics require real Angular value binding evidence', (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'combo.ts');

@@ -19,6 +19,13 @@ const hasInput = (n, key) => n.attributes.some((a) => a.name === key) || n.input
 const hasMarker = (n, key) => createCssSelectorFromNode(n).attrs.some((a, i) => i % 2 === 0 && a === key);
 const plain = (n, key) => n.attributes.some((a) => a.name === key && a.value === '');
 const elements = (n) => n.children.filter((c) => c instanceof TmplAstElement || c instanceof TmplAstTemplate);
+const transparentContainer = (n) =>
+    n instanceof TmplAstElement &&
+    n.name === 'ng-container' &&
+    !attributes(n).length &&
+    !n.outputs.length &&
+    !n.references.length;
+
 const controls = new Map([
     ['tuiInput', 'Input'],
     ['tuiTextfield', 'Input'],
@@ -208,29 +215,40 @@ export function inspect(text, inline, scope, report, skip) {
         if (list.name !== 'tui-data-list' || !lookup('TuiDataListComponent') || !valueOption) return;
         const option = lookup(legacy ? 'TuiOptionNew' : 'TuiOption');
         const selectors = CssSelector.parse(valueOption.selector);
-        const options = elements(list).filter(
-            (b) =>
-                selectors.some((selector) => selector.element === b.name) &&
-                plain(b, 'tuiOption') &&
-                (!legacy || plain(b, 'new')) &&
-                !b.outputs.length,
-        );
         const count = legacy ? 2 : 1;
         if (!option) return;
-        // Bound options inside control flow or structural templates are not
-        // part of the verified direct sibling set.
-        if (
-            list.children.some(
-                (node) =>
-                    !(
-                        node instanceof TmplAstElement ||
-                        node instanceof TmplAstText ||
-                        node instanceof TmplAstBoundText ||
-                        node instanceof TmplAstLetDeclaration
-                    ),
-            )
-        )
-            skip('dynamic_option_list');
+        // A bare ng-container does not create a DOM or component boundary.
+        // Other nested lists and control flow are outside the verified sibling set.
+        const options = [];
+        const inert = (node) =>
+            node instanceof TmplAstText || node instanceof TmplAstBoundText || node instanceof TmplAstLetDeclaration;
+        const nestedSelection = (nodes) =>
+            nodes.some((node) =>
+                node instanceof TmplAstElement
+                    ? hasMarker(node, 'tuiOption') || nestedSelection(node.children)
+                    : !inert(node),
+            );
+        function collectOptions(nodes) {
+            for (const node of nodes) {
+                if (transparentContainer(node)) {
+                    collectOptions(node.children);
+                } else if (node instanceof TmplAstElement) {
+                    if (
+                        selectors.some((selector) => selector.element === node.name) &&
+                        plain(node, 'tuiOption') &&
+                        (!legacy || plain(node, 'new')) &&
+                        !node.outputs.length
+                    ) {
+                        options.push(node);
+                    } else if (!hasMarker(node, 'tuiOption') && nestedSelection(node.children)) {
+                        skip('dynamic_option_list');
+                    }
+                } else if (!inert(node)) {
+                    skip('dynamic_option_list');
+                }
+            }
+        }
+        collectOptions(list.children);
         if (options.some((b) => b.inputs.some((i) => i.name === 'value' && !propertyInput(i, 'value'))))
             skip('dynamic_option_value');
         // A static input or property binding establishes the sibling's selection mode,
@@ -279,6 +297,7 @@ export function inspect(text, inline, scope, report, skip) {
             const projected = parents.some(
                 (p) =>
                     p.name.includes('-') &&
+                    !transparentContainer(p) &&
                     !['tui-root', 'tui-data-list', 'tui-textfield', 'tui-tree', 'tui-tree-item'].includes(p.name),
             );
             if (projected) {

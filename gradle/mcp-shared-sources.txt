@@ -1,0 +1,6 @@
+org/taigaui/designtokens/mcp/TaigaMcpClient.kt
+org/taigaui/designtokens/mcp/TaigaMcpProfiles.kt
+org/taigaui/designtokens/mcp/TaigaMcpServerStatus.kt
+org/taigaui/designtokens/mcp/TaigaMcpStatus.kt
+org/taigaui/designtokens/mcp/TaigaMcpStatusPanel.kt
+org/taigaui/designtokens/mcp/TaigaSkillDetails.kt

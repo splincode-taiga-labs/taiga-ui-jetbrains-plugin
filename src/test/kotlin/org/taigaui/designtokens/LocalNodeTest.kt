@@ -1,5 +1,8 @@
 package org.taigaui.designtokens
 
+import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.EelOsFamily
+import com.intellij.platform.eel.provider.LocalEelDescriptor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -19,6 +22,28 @@ class LocalNodeTest {
         val executable = listOf(File(bin, "java"), File(bin, "java.exe")).first(File::isFile)
 
         assertEquals(executable, resolveLocalNode(executable) { error("PATH must not be queried") })
+    }
+
+    @Test
+    fun `local Node refuses a non-local project or workspace path`() {
+        val remote =
+            object : EelDescriptor {
+                override val name = "synthetic remote"
+                override val osFamily = EelOsFamily.Posix
+            }
+
+        requireLocalNodeEnvironment(LocalEelDescriptor, listOf(LocalEelDescriptor))
+        val projectError =
+            assertThrows(IllegalStateException::class.java) {
+                requireLocalNodeEnvironment(remote, listOf(LocalEelDescriptor))
+            }
+        assertTrue(projectError.message.orEmpty().contains("non-local project environment"))
+
+        val pathError =
+            assertThrows(IllegalStateException::class.java) {
+                requireLocalNodeEnvironment(LocalEelDescriptor, listOf(LocalEelDescriptor, remote))
+            }
+        assertTrue(pathError.message.orEmpty().contains("non-local workspace path"))
     }
 
     @Test

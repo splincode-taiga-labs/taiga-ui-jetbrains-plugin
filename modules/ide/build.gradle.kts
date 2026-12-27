@@ -18,7 +18,27 @@ java {
     }
 }
 
-apply(from = rootProject.file("gradle/content-modules.gradle.kts"))
+// One shared allowlist defines the boundary between the two Kotlin compilations.
+val sharedMcpSources =
+    providers
+        .fileContents(rootProject.layout.projectDirectory.file("gradle/mcp-shared-sources.txt"))
+        .asText
+        .get()
+        .lineSequence()
+        .filter(String::isNotBlank)
+        .toSet()
+val adapterPackage = "org/taigaui/designtokens/mcp/"
+
+kotlin {
+    jvmToolchain(25)
+    sourceSets.main {
+        kotlin.srcDir(rootProject.file("src/main/kotlin"))
+        kotlin.srcDir(rootProject.file("core/src/main/kotlin"))
+        kotlin.exclude { entry ->
+            entry.path.startsWith(adapterPackage) && entry.path !in sharedMcpSources
+        }
+    }
+}
 
 intellijPlatform {
     instrumentCode.set(

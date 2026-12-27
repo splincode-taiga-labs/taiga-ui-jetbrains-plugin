@@ -86,8 +86,9 @@ class TaigaProjectToolset : McpToolset {
             }
             if (mode == "templates") {
                 val context = currentCoroutineContext()
-                val node = localNode(project)?.absolutePath
-                return@taigaSourceResult scanAngularTemplates(file.toNioPath(), limit, node) {
+                val path = file.toNioPath()
+                val node = localNode(project, listOf(path))?.absolutePath
+                return@taigaSourceResult scanAngularTemplates(path, limit, node) {
                     context.ensureActive()
                     check(!project.isDisposed) { "Project closed." }
                 }
