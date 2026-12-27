@@ -26,6 +26,9 @@ const transparentContainer = (n) =>
     !n.outputs.length &&
     !n.references.length;
 
+const hasTableBodyHost = (contract) =>
+    contract?.metadata.hostDirectives?.some((host) => host.directive?.split('.').at(-1) === 'TuiTableTbodyDirective');
+
 const controls = new Map([
     ['tuiInput', 'Input'],
     ['tuiTextfield', 'Input'],
@@ -365,6 +368,15 @@ export function inspect(text, inline, scope, report, skip) {
                     const row = attr.name === 'tuiTr';
                     const contract = lookup(row ? 'TuiTableTr' : 'TuiTableTd');
                     const table = parents.findLast((p) => p.name === 'table');
+                    const tableParent = parents.findLast((p) => !transparentContainer(p));
+                    const body = lookup('TuiTableTbody');
+                    const expand = lookup('TuiTableExpand');
+                    const expandableBody =
+                        tableParent?.name === 'tbody' &&
+                        hasMarker(tableParent, 'tuiTableExpand') &&
+                        expand?.selector.split(',').some((selector) => selector.trim() === 'tbody[tuiTableExpand]') &&
+                        hasTableBodyHost(body) &&
+                        hasTableBodyHost(expand);
                     if (!contract || !table || !hasMarker(table, 'tuiTable') || !lookup('TuiTableDirective')) {
                         skip('unknown_table');
                         continue;
@@ -374,8 +386,12 @@ export function inspect(text, inline, scope, report, skip) {
                             .split(',')
                             .map((s) => s.trim())
                             .includes(node.name + '[' + attr.name + ']') ||
-                        (!row && parent?.name === 'tr' && !hasMarker(parent, 'tuiTr')) ||
-                        (row && parent?.name === 'tbody' && !hasMarker(parent, 'tuiTbody') && lookup('TuiTableTbody'))
+                        (!row && tableParent?.name === 'tr' && !hasMarker(tableParent, 'tuiTr')) ||
+                        (row &&
+                            tableParent?.name === 'tbody' &&
+                            !hasMarker(tableParent, 'tuiTbody') &&
+                            body &&
+                            !expandableBody)
                     ) {
                         report(
                             'TaigaTableContext',
