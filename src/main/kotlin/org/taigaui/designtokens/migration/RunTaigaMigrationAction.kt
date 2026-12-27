@@ -5,6 +5,8 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.platform.eel.provider.LocalEelDescriptor
+import com.intellij.platform.eel.provider.getEelDescriptor
 import org.taigaui.designtokens.project.selectedProjectDirectory
 import java.io.IOException
 import java.nio.file.Path
@@ -19,29 +21,34 @@ internal abstract class TaigaMigrationAction(
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
-        val project = event.project?.takeIf(::isProjectTrusted)
-        val directory = project?.let { event.selectedProjectDirectory() }
-        val root = project?.basePath
+        val project =
+            event.project?.takeIf { project ->
+                isProjectTrusted(project) && project.getEelDescriptor() === LocalEelDescriptor
+            }
+        val directory = project?.let { event.selectedProjectDirectory()?.toNioPath()?.takeIf(Path::isLocal) }
+        val root = project?.basePath?.let { Path.of(it) }?.takeIf(Path::isLocal)
 
         event.presentation.isEnabledAndVisible =
             directory != null &&
             root != null &&
-            (!existingPlan || hasExistingNxPlan(directory.toNioPath(), Path.of(root)))
+            (!existingPlan || hasExistingNxPlan(directory, root))
     }
 
     override fun actionPerformed(event: AnActionEvent) {
-        val project = event.project?.takeIf(::isProjectTrusted) ?: return
-        val directory = event.selectedProjectDirectory() ?: return
+        val project =
+            event.project?.takeIf { project ->
+                isProjectTrusted(project) && project.getEelDescriptor() === LocalEelDescriptor
+            } ?: return
+        val selected = event.selectedProjectDirectory()?.toNioPath()?.takeIf(Path::isLocal)
+        val root = project.basePath?.let { Path.of(it) }?.takeIf(Path::isLocal)
 
-        project.basePath?.let { root ->
-            project.service<TaigaMigrationRunner>().run(
-                directory.toNioPath(),
-                Path.of(root),
-                existingPlan,
-            )
+        if (selected != null && root != null) {
+            project.service<TaigaMigrationRunner>().run(selected, root, existingPlan)
         }
     }
 }
+
+private fun Path.isLocal(): Boolean = getEelDescriptor() === LocalEelDescriptor
 
 private fun hasExistingNxPlan(
     selected: Path,

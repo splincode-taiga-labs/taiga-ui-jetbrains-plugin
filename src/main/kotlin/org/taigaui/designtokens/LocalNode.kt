@@ -9,11 +9,27 @@ import com.intellij.openapi.util.SystemInfo
 import com.intellij.platform.eel.provider.LocalEelDescriptor
 import com.intellij.platform.eel.provider.getEelDescriptor
 import java.io.File
+import java.nio.file.Path
 
 private const val MAX_PATH_ENTRIES = 128
 
-internal fun requireLocalNode(project: Project): File =
-    localNode(project) ?: error("Select a local Node.js runtime in WebStorm or add Node.js to its PATH.")
+internal fun requireLocalNode(
+    project: Project,
+    vararg paths: Path,
+): File {
+    check(paths.all { path -> path.getEelDescriptor() === LocalEelDescriptor }) {
+        "Node.js execution on a non-local workspace path is not supported yet."
+    }
+    return localNode(project) ?: error("Select a local Node.js runtime in WebStorm or add Node.js to its PATH.")
+}
+
+internal fun requireUnchangedLocalNode(
+    expected: File,
+    resolve: () -> File,
+): File =
+    resolve().also { actual ->
+        check(actual == expected) { "The Node.js runtime changed. Inspect and confirm the migration again." }
+    }
 
 internal fun localNode(project: Project): File? {
     check(isProjectTrusted(project)) { "Select a trusted project to run Node.js." }

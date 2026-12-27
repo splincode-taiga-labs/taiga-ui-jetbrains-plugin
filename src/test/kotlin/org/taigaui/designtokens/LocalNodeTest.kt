@@ -31,6 +31,26 @@ class LocalNodeTest {
     }
 
     @Test
+    fun `migration rejects a changed runtime and propagates remote selection failure`() {
+        val expected = File("node")
+        assertEquals(expected, requireUnchangedLocalNode(expected) { expected })
+        val changed =
+            assertThrows(IllegalStateException::class.java) {
+                requireUnchangedLocalNode(expected) { File("other-node") }
+            }
+        assertTrue(changed.message.orEmpty().contains("runtime changed"))
+
+        val remote =
+            assertThrows(IllegalStateException::class.java) {
+                requireUnchangedLocalNode(expected) {
+                    resolveLocalNode(null, isLocalInterpreter = false) { error("PATH must not be queried") }
+                        ?: error("Expected a runtime")
+                }
+            }
+        assertTrue(remote.message.orEmpty().contains("non-local Node.js interpreter"))
+    }
+
+    @Test
     fun `missing or non-file interpreter uses PATH once`() {
         val fallback = File("node")
         for (configured in listOf(null, File(temporary.root, "missing"), temporary.root, File("relative-node"))) {
