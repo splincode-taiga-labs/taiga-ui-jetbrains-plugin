@@ -23,7 +23,8 @@ internal fun localNode(project: Project): File? {
     val interpreter = NodeJsInterpreterManager.getInstance(project).getInterpreter(false)
     val executable = (interpreter as? NodeJsLocalInterpreter)?.interpreterSystemDependentPath?.let(::File)
 
-    return resolveLocalNode(executable, isLocalInterpreter = interpreter == null || interpreter is NodeJsLocalInterpreter) {
+    val isLocal = interpreter == null || interpreter is NodeJsLocalInterpreter
+    return resolveLocalNode(executable, isLocalInterpreter = isLocal) {
         nodeOnPath(System.getenv("PATH"))
     }
 }
