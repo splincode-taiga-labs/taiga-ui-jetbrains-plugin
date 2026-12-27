@@ -8,7 +8,6 @@ import com.intellij.testFramework.PsiTestUtil
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import org.junit.Assert.assertThrows
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 
 class TaigaMcpAccessTest : TaigaMcpTestCase() {
@@ -24,11 +23,11 @@ class TaigaMcpAccessTest : TaigaMcpTestCase() {
         requireTaigaEelPath(LocalEelDescriptor, LocalEelDescriptor)
         requireTaigaEelPath(remote, remote)
         val error =
-            assertThrows(IllegalStateException::class.java) {
+            org.junit.Assert.assertThrows(IllegalStateException::class.java) {
                 requireTaigaEelPath(remote, LocalEelDescriptor)
             }
         assertTrue(error.message.orEmpty().contains("project execution environment"))
-        assertThrows(IllegalStateException::class.java) {
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
             requireTaigaEelPath(LocalEelDescriptor, remote)
         }
     }
