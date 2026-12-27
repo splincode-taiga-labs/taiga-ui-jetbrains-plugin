@@ -101,8 +101,7 @@ the report without participating in the comparison. The tab supports explicit re
 
 Documentation major-version detection and CLI package validation use the same release-family list as Doctor. The report reuses the active package scope for design-token source discovery, icon source selection, and documentation
 major-version detection. It also displays the application-wide Taiga UI network policy and bundled snapshot availability. Source status checks run off the EDT. They use package metadata, icon directories, the
-in-memory documentation index, and the presence of its disk cache file. They do not load catalogs, parse cached
-documentation, or make network requests.
+in-memory documentation index, and metadata for its disk cache file (regular, nonempty, and at most 4 MiB). This status does not establish that the content parses successfully. They do not load catalogs, parse cached documentation, or make network requests.
 
 **Analyze App** resolves the active application's directory using Nx project markers, Angular workspace project roots,
 or the nearest npm package boundary. It passes that directory and a temporary profile containing the existing Taiga UI
