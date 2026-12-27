@@ -6,7 +6,7 @@ import ts from 'typescript';
 import {packages, resolver, UnverifiedStandaloneError} from './contracts.mjs';
 import {integrationReport} from './integrations.mjs';
 import {inspect} from './rules.mjs';
-import {within, workspace, read, installed} from './packages.mjs';
+import {within, workspace, read, readManifest, installed} from './packages.mjs';
 
 function owner(dir, root) {
     for (let current = dir; within(root, current); current = dirname(current)) {
@@ -24,7 +24,7 @@ function aliases(dir, boundary) {
     for (let path = dir; within(boundary, path); path = dirname(path)) {
         const manifest = join(path, 'package.json');
         if (existsSync(manifest)) {
-            const pkg = JSON.parse(read(manifest));
+            const pkg = readManifest(manifest);
             for (const [name, value] of Object.entries({...pkg.devDependencies, ...pkg.dependencies})) {
                 if (!/^(?:@[a-z0-9_-]+\/)?[a-z0-9_-][a-z0-9_.-]*$/i.test(name) || packages.includes(name)) continue;
                 const canonical = packages.find(

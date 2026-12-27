@@ -1612,6 +1612,44 @@ import {TuiInput} from 'previous-core';
     assert.ok(scan(dir).skipped.some((s) => s.reason === 'ambiguous_version'));
 });
 
+test('UTF-8 BOM in package manifests preserves installed alias diagnostics and source offsets', (t) => {
+    const dir = directory(t, root);
+    const appManifest = join(dir, 'package.json');
+    const pack = join(dir, 'node_modules', 'previous-kit');
+    const manifest = join(pack, 'package.json');
+    cpSync(join(root, 'node_modules/@taiga-ui/kit'), pack, {recursive: true});
+    const app = JSON.stringify({dependencies: {'previous-kit': 'npm:@taiga-ui/kit@' + version}});
+    const installed = readFileSync(manifest, 'utf8');
+    const page =
+        '\uFEFF' +
+        `import {Component} from '@angular/core';
+import {TuiTree} from 'previous-kit';
+@Component({standalone: true, imports: [TuiTree], template: '<tui-tree/>'})
+class Page {}`;
+    write(join(dir, 'page.ts'), page);
+    write(appManifest, app);
+    const baseline = scan(dir);
+    assert.equal(baseline.status, 'findings');
+    const tree = baseline.findings.find(({id}) => id === 'TaigaTreeRequiredInput');
+    assert.ok(tree);
+    assert.equal(page.slice(tree.start, tree.end), '<tui-tree/>');
+
+    for (const [appBom, installedBom] of [
+        [true, false],
+        [false, true],
+        [true, true],
+    ]) {
+        write(appManifest, (appBom ? '\uFEFF' : '') + app);
+        write(manifest, (installedBom ? '\uFEFF' : '') + installed);
+        assert.deepEqual(scan(dir), baseline);
+    }
+    write(appManifest, '\uFEFF\uFEFF' + app);
+    assert.equal(scan(dir).status, 'incomplete');
+    write(appManifest, '\uFEFF' + app);
+    write(manifest, Buffer.concat([Buffer.from('\uFEFF' + installed), Buffer.from([0xc3, 0x28])]));
+    assert.equal(scan(dir).status, 'incomplete');
+});
+
 test('escaped Angular import and decorator identifiers cannot hide template diagnostics', (t) => {
     const dir = directory(t, root);
     write(join(dir, 'clean.ts'), component("template:'<div></div>'"));

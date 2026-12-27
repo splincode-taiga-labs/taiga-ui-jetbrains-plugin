@@ -24,12 +24,17 @@ export function read(file, limit = 1048576) {
         closeSync(fd);
     }
 }
+// Node accepts a leading UTF-8 BOM in package.json. Keep it in source
+// reads for offsets, but remove it only at the JSON boundary.
+export function readManifest(file) {
+    return JSON.parse(read(file).replace(/^\uFEFF/, ''));
+}
 export function workspace(app) {
     let root = app;
     for (let dir = app; dir !== dirname(dir); dir = dirname(dir)) {
         if (['angular.json', 'nx.json', 'pnpm-workspace.yaml'].some((name) => existsSync(join(dir, name)))) root = dir;
         const pkg = join(dir, 'package.json');
-        if (existsSync(pkg) && JSON.parse(read(pkg)).workspaces) root = dir;
+        if (existsSync(pkg) && readManifest(pkg).workspaces) root = dir;
         if (existsSync(join(dir, '.git'))) break;
     }
     return root;
@@ -40,7 +45,7 @@ export function installed(app, name, root = workspace(app), canonical = name) {
         if (existsSync(folder)) {
             const path = realpathSync(folder);
             if (!within(root, path)) return;
-            const pkg = JSON.parse(read(join(path, 'package.json')));
+            const pkg = readManifest(join(path, 'package.json'));
             if (pkg.name !== canonical || !/^\d+\.\d+\.\d+$/.test(pkg.version)) return;
             return {path, pkg};
         }
