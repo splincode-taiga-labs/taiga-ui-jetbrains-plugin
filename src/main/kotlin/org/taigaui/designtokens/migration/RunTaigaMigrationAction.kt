@@ -29,7 +29,9 @@ internal abstract class TaigaMigrationAction(
         val root = project?.basePath?.let { Path.of(it) }?.takeIf(Path::isLocal)
 
         event.presentation.isEnabledAndVisible =
-            directory != null && root != null && (!existingPlan || hasExistingNxPlan(directory, root))
+            directory != null &&
+            root != null &&
+            (!existingPlan || hasExistingNxPlan(directory, root))
     }
 
     override fun actionPerformed(event: AnActionEvent) {
