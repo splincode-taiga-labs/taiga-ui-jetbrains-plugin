@@ -346,7 +346,7 @@
         <codeInsight.declarativeInlayProvider
             group="VALUES_GROUP"
             bundle="messages.TaigaDesignTokensBundle"
-            implementationClass="org.taigaui.designtokens.units.RemInlayHintsProvider"
+            implementationClass="org.taigaui.designtokens.units.EmbeddedRemInlayHintsProvider"
             isEnabledByDefault="true"
             language="JavaScript"
             nameKey="inlay.rem.px.name"
