@@ -4,9 +4,11 @@ import com.intellij.mcpserver.McpTool
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolsProvider
 import com.intellij.mcpserver.impl.util.asTools
+import com.intellij.mcpserver.project
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 
@@ -62,6 +64,15 @@ private class TaigaRestrictedMcpTool(
 ) : McpTool by tool {
     val changesProject = effect.changesProject
 
-    override suspend fun call(args: JsonObject): McpToolCallResult =
-        taigaMcpDenial(changesProject)?.let { McpToolCallResult.error(it) } ?: tool.call(args)
+    override suspend fun call(args: JsonObject): McpToolCallResult {
+        val denial = taigaMcpDenial(changesProject)
+        if (denial != null) return McpToolCallResult.error(denial)
+
+        return if (descriptor.name == "taiga_ui_convert_rem") {
+            tool.call(args)
+        } else {
+            val project = currentCoroutineContext().project
+            project.service<TaigaMcpSessionStatus>().whileOpen { tool.call(args) }
+        }
+    }
 }
