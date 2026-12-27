@@ -25,14 +25,11 @@ internal abstract class TaigaMigrationAction(
             event.project?.takeIf { project ->
                 isProjectTrusted(project) && project.getEelDescriptor() === LocalEelDescriptor
             }
-        val directory = project?.let { event.selectedProjectDirectory() }
-        val root = project?.basePath?.let { Path.of(it) }?.takeIf { it.getEelDescriptor() === LocalEelDescriptor }
+        val directory = project?.let { event.selectedProjectDirectory()?.toNioPath()?.takeIf(Path::isLocal) }
+        val root = project?.basePath?.let { Path.of(it) }?.takeIf(Path::isLocal)
 
         event.presentation.isEnabledAndVisible =
-            directory != null &&
-            root != null &&
-            directory.toNioPath().getEelDescriptor() === LocalEelDescriptor &&
-            (!existingPlan || hasExistingNxPlan(directory.toNioPath(), root))
+            directory != null && root != null && (!existingPlan || hasExistingNxPlan(directory, root))
     }
 
     override fun actionPerformed(event: AnActionEvent) {
@@ -40,19 +37,16 @@ internal abstract class TaigaMigrationAction(
             event.project?.takeIf { project ->
                 isProjectTrusted(project) && project.getEelDescriptor() === LocalEelDescriptor
             } ?: return
-        val selected = event.selectedProjectDirectory()?.toNioPath()
-        val root = project.basePath?.let { Path.of(it) }
+        val selected = event.selectedProjectDirectory()?.toNioPath()?.takeIf(Path::isLocal)
+        val root = project.basePath?.let { Path.of(it) }?.takeIf(Path::isLocal)
 
-        if (
-            selected != null &&
-            root != null &&
-            selected.getEelDescriptor() === LocalEelDescriptor &&
-            root.getEelDescriptor() === LocalEelDescriptor
-        ) {
+        if (selected != null && root != null) {
             project.service<TaigaMigrationRunner>().run(selected, root, existingPlan)
         }
     }
 }
+
+private fun Path.isLocal(): Boolean = getEelDescriptor() === LocalEelDescriptor
 
 private fun hasExistingNxPlan(
     selected: Path,
