@@ -87,12 +87,12 @@ class TaigaMcpProfileRegistrationTest {
         assertEquals(McpRegistration.MISSING, claudeRegistration(claude, setOf(second.toString()), firstName))
         val projects = claude.getValue("projects").jsonObject
         for ((project, name) in listOf(first to firstName, second to secondName)) {
-            val servers = projects.getValue(project.toString()).jsonObject.getValue("mcpServers").jsonObject
+            val projectConfig = projects.getValue(project.toString()).jsonObject
+            val servers = projectConfig.getValue("mcpServers").jsonObject
             assertEquals(setOf(name), servers.keys)
-            assertEquals(
-                project.toString(),
-                servers.getValue(name).jsonObject.getValue("args").jsonArray[1].jsonPrimitive.content,
-            )
+            val server = servers.getValue(name).jsonObject
+            val args = server.getValue("args").jsonArray
+            assertEquals(project.toString(), args[1].jsonPrimitive.content)
         }
     }
 
