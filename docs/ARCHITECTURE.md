@@ -437,6 +437,8 @@ The bounded action-context stamp check acquires a read lock for its PSI/document
 
 CSS unit helpers are intentionally stateless editor features. They do not participate in token discovery, project graphs, caches, or package resolution.
 
+The `rem` inlay feature uses a dumb-aware stylesheet/HTML provider that reads file-local text and a separate embedded JavaScript provider that retains Angular host PSI and injection handling. Both share the same conversion, presentation and project cache. This is a preparatory class boundary, not yet a Plugin Model v2 module split.
+
 The `rem` inlay feature:
 
 - runs for standalone CSS, Less, and SCSS files and for stylesheet PSI injected into JavaScript/TypeScript hosts such as Angular component `styles` template literals;

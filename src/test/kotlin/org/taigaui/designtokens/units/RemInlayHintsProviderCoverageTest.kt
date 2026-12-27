@@ -12,6 +12,7 @@ import com.intellij.codeInsight.hints.declarative.SharedBypassCollector
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiRecursiveElementWalkingVisitor
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 
 class RemInlayHintsProviderCoverageTest : BasePlatformTestCase() {
@@ -38,11 +39,12 @@ class RemInlayHintsProviderCoverageTest : BasePlatformTestCase() {
     fun testStylesheetCollectorPublishesHintPresentation() {
         val file = myFixture.configureByText("styles.css", ".demo { gap: 1rem; }")
         val sink = RecordingSink()
-        val collector =
-            RemInlayHintsProvider()
-                .createCollector(file, myFixture.editor) as SharedBypassCollector
-
-        collector.collectFromElement(file, sink)
+        DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            val collector =
+                RemInlayHintsProvider()
+                    .createCollector(file, myFixture.editor) as SharedBypassCollector
+            collector.collectFromElement(file, sink)
+        }
 
         assertContainsElements(sink.texts, " 16px")
         assertContainsElements(sink.tooltips, "1rem = 16px")
@@ -55,11 +57,12 @@ class RemInlayHintsProviderCoverageTest : BasePlatformTestCase() {
                 """<div [style.gap.rem]="1"></div>""",
             )
         val sink = RecordingSink()
-        val collector =
-            RemInlayHintsProvider()
-                .createCollector(file, myFixture.editor) as SharedBypassCollector
-
-        collector.collectFromElement(file, sink)
+        DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            val collector =
+                RemInlayHintsProvider()
+                    .createCollector(file, myFixture.editor) as SharedBypassCollector
+            collector.collectFromElement(file, sink)
+        }
 
         assertContainsElements(sink.texts, " 16px")
     }
@@ -88,7 +91,7 @@ class RemInlayHintsProviderCoverageTest : BasePlatformTestCase() {
 
         val sink = RecordingSink()
         val collector =
-            RemInlayHintsProvider()
+            EmbeddedRemInlayHintsProvider()
                 .createCollector(file, myFixture.editor) as SharedBypassCollector
 
         file.accept(
