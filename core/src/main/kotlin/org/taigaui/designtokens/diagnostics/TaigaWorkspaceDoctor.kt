@@ -5,6 +5,8 @@ import com.google.gson.JsonObject
 import com.google.gson.Strictness
 import org.taigaui.designtokens.documentation.TaigaUiVersionDetector
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -67,6 +69,7 @@ internal class TaigaAppFinder(
     var partial = false
         private set
     private var visitedDirectories = 0
+    private var visitedFiles = 0
 
     fun readAngularProjects() {
         checkCancelled()
@@ -96,16 +99,20 @@ internal class TaigaAppFinder(
     private fun readProjects(config: Path): JsonObject? =
         runCatching {
             if (Files.isRegularFile(config, LinkOption.NOFOLLOW_LINKS)) {
-                Files.newBufferedReader(config).use { reader ->
-                    val workspace = GSON.fromJson(reader, JsonObject::class.java)
-                    // Angular's workspace schema allows projects to be omitted.
-                    if (workspace != null &&
-                        !workspace.has("projects")
-                    ) {
-                        JsonObject()
-                    } else {
-                        workspace?.get("projects") as? JsonObject
-                    }
+                val bytes = Files.newInputStream(config).use { it.readNBytes(MAX_WORKSPACE_CONFIG_BYTES + 1) }
+                if (bytes.size > MAX_WORKSPACE_CONFIG_BYTES) return@runCatching null
+
+                val content =
+                    StandardCharsets.UTF_8
+                        .newDecoder()
+                        .decode(ByteBuffer.wrap(bytes))
+                        .toString()
+                val workspace = GSON.fromJson(content, JsonObject::class.java)
+                // Angular's workspace schema allows projects to be omitted.
+                if (workspace != null && !workspace.has("projects")) {
+                    JsonObject()
+                } else {
+                    workspace?.get("projects") as? JsonObject
                 }
             } else {
                 null
@@ -131,6 +138,7 @@ internal class TaigaAppFinder(
         file: Path,
         attrs: BasicFileAttributes,
     ): FileVisitResult {
+        if (!visitEntry()) return FileVisitResult.TERMINATE
         if (attrs.isDirectory && !isExcluded(file)) partial = true
         if (attrs.isRegularFile && file.fileName.toString() in APP_MANIFESTS) add(file.parent)
         return FileVisitResult.CONTINUE
@@ -141,7 +149,14 @@ internal class TaigaAppFinder(
         exc: IOException,
     ): FileVisitResult {
         partial = true
-        return FileVisitResult.CONTINUE
+        return if (visitEntry()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
+    }
+
+    private fun visitEntry(): Boolean {
+        checkCancelled()
+        val withinLimit = ++visitedFiles <= MAX_VISITED_FILES
+        if (!withinLimit) partial = true
+        return withinLimit
     }
 
     private fun add(directory: Path): Boolean {
@@ -163,6 +178,8 @@ internal class TaigaAppFinder(
         path.fileName.toString().let { it.startsWith('.') || it in EXCLUDED_DIRECTORIES }
 
     private companion object {
+        const val MAX_WORKSPACE_CONFIG_BYTES = 1_048_576
+        const val MAX_VISITED_FILES = 20_000
         val GSON = GsonBuilder().setStrictness(Strictness.LENIENT).create()
         val EXCLUDED_DIRECTORIES = setOf("node_modules", "build", "dist", "coverage", "vendor")
         val APP_MANIFESTS = setOf("package.json", "project.json")

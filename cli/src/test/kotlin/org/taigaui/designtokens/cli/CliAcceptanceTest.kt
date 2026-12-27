@@ -510,6 +510,18 @@ class CliAcceptanceTest {
     }
 
     @Test
+    fun `validation cannot report clean for oversized workspace manifests`() {
+        val app = app("workspace", "5.18.0")
+        write(app.resolve("angular.json"), """{"projects":{}}""".padEnd(1_048_577))
+
+        val result = call("validate", "packages", "--project", app.toString())
+
+        assertEquals(4, result.code)
+        assertEquals("incomplete", result.data.string("status"))
+        assertTrue(result.data.toString().contains("discovery_incomplete"))
+    }
+
+    @Test
     fun `validation reports interrupted discovery and preserves cancellation`() {
         val app = app("app", "5.18.0")
         try {
