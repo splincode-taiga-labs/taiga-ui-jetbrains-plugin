@@ -216,6 +216,20 @@ export function inspect(text, inline, scope, report, skip) {
         );
         const count = legacy ? 2 : 1;
         if (!option) return;
+        // Bound options inside control flow or structural templates are not
+        // part of the verified direct sibling set.
+        if (
+            list.children.some(
+                (node) =>
+                    !(
+                        node instanceof TmplAstElement ||
+                        node instanceof TmplAstText ||
+                        node instanceof TmplAstBoundText ||
+                        node instanceof TmplAstLetDeclaration
+                    ),
+            )
+        )
+            skip('dynamic_option_list');
         if (
             buttons.some(
                 (b) =>

@@ -337,6 +337,60 @@ test('structural dropdown owners remain incomplete regardless of child order', (
     }
 });
 
+test('dynamic option lists cannot return clean when option value evidence is incomplete', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'combo.ts');
+    const option = v4 ? 'tuiOption new' : 'tuiOption';
+    const dropdown = v4 ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+    const missing = `<button ${option}>Missing</button>`;
+    const bound = `<button ${option} [value]="item">Item</button>`;
+    const source = (children) =>
+        write(
+            file,
+            component(
+                'template:' +
+                    JSON.stringify(
+                        `<tui-textfield><input tuiComboBox/><tui-data-list *${dropdown}>${children}</tui-data-list></tui-textfield>`,
+                    ),
+            )
+                .replace('@C(', "import {NgIf} from '@angular/common';\n@C(")
+                .replace('imports:[', 'imports:[NgIf,'),
+        );
+
+    for (const dynamic of [
+        `@for (item of items; track item) {${bound}}`,
+        `@if (flag) {${bound}}`,
+        bound.replace('<button ', '<button *ngIf="flag" '),
+    ]) {
+        for (const children of [missing + dynamic, dynamic + missing, dynamic]) {
+            source(children);
+            const report = scan(dir);
+            assert.equal(report.status, 'incomplete', children);
+            assert.equal(report.analyzed, 1);
+            assert.ok(report.skipped.some(({reason}) => reason === 'dynamic_option_list'));
+            assert.deepEqual(report.findings, []);
+        }
+        // Keep findings supported by independent static siblings.
+        source(missing + bound + dynamic);
+        const mixed = scan(dir);
+        assert.equal(mixed.status, 'incomplete');
+        assert.deepEqual(
+            mixed.findings.map(({id}) => id),
+            ['TaigaComboBoxMissingOptionValue'],
+        );
+        assert.ok(mixed.findings.every(({edit}) => edit === undefined));
+    }
+    source(bound);
+    assert.equal(scan(dir).status, 'clean');
+    source(missing + bound);
+    const staticReport = scan(dir);
+    assert.equal(staticReport.status, 'findings');
+    assert.deepEqual(
+        staticReport.findings.map(({id}) => id),
+        ['TaigaComboBoxMissingOptionValue'],
+    );
+});
+
 test('option diagnostics require real Angular value binding evidence', (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'combo.ts');
