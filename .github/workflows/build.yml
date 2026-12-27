@@ -109,8 +109,8 @@ jobs:
           '*TaigaSelectInspectionTest.testInstalledSelectAndDependencyChange' --tests
           '*TaigaSelectInspectionTest.testUpgradeRequiresAnInstalledDropdownAndTargetEvidence' --tests
           '*GenerateTaigaSelectIntentionTest.testNativeActionAndUndoInMixedWorkspace' --tests
-          '*IconSvgPreviewRendererTest.testOfflineModeDoesNotReadRemoteSvgAndOnlineRetryCanRenderIt' --tests
-          '*TaigaDesignTokensConfigurableTest.testMcpStatusServiceIsOptional'
+          '*IconSvgPreviewRendererTest.testOfflineModeDoesNotReadRemoteSvgAndOnlineRetryCanRenderIt'
+          --tests '*TaigaDesignTokensConfigurableTest.testMcpStatusServiceIsOptional'
           -Djava.net.useSystemProxies=false --stacktrace
 
       - name: Verify token cache and inspection regressions
