@@ -51,8 +51,9 @@ private class TemplateReview(
 
     override fun run(indicator: ProgressIndicator) {
         revision = VirtualFileManager.getInstance().modificationCount
-        val node = localNode(owner)?.absolutePath
-        val report = scanAngularTemplates(directory.toNioPath(), 50, node, indicator::checkCanceled)
+        val path = directory.toNioPath()
+        val node = localNode(owner, listOf(path))?.absolutePath
+        val report = scanAngularTemplates(path, 50, node, indicator::checkCanceled)
         val findings = report.getValue("findings").jsonArray.map { it.jsonObject }
         summary = templateReviewSummary(report)
         indicator.checkCanceled()
