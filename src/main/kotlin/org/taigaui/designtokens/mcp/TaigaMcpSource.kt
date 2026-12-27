@@ -44,18 +44,7 @@ internal suspend fun taigaSourceResult(
 internal suspend fun Project.taigaMcpSource(source: String): VirtualFile {
     val root = taigaMcpRoot()
     val environment = getEelDescriptor()
-    val path =
-        try {
-            Path.of(source)
-        } catch (error: InvalidPathException) {
-            throw IllegalStateException("Invalid project-relative path.", error)
-        }
-
-    check(source.isNotBlank() && !path.isAbsolute && path.none { it.toString() == ".." }) {
-        "Use a path inside the IDE project, relative to its root."
-    }
-    val selected = root.resolve(path).normalize()
-    check(selected.startsWith(root)) { "Use a path inside the IDE project, relative to its root." }
+    val selected = resolveTaigaMcpPath(root, source)
 
     requireTaigaEelPath(environment, selected.getEelDescriptor())
     val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(selected)
@@ -74,6 +63,26 @@ internal suspend fun Project.taigaMcpSource(source: String): VirtualFile {
             valid
         },
     ) { "Select a local project file or directory outside dependencies and symlinks." }
+}
+
+internal fun resolveTaigaMcpPath(
+    root: Path,
+    source: String,
+): Path {
+    val path =
+        try {
+            root.fileSystem.getPath(source)
+        } catch (error: InvalidPathException) {
+            throw IllegalStateException("Invalid project-relative path.", error)
+        }
+
+    check(source.isNotBlank() && !path.isAbsolute && path.none { it.toString() == ".." }) {
+        "Use a path inside the IDE project, relative to its root."
+    }
+    val selected = root.resolve(path).normalize()
+    check(selected.startsWith(root)) { "Use a path inside the IDE project, relative to its root." }
+
+    return selected
 }
 
 internal fun Project.taigaMcpRoot(): Path {
