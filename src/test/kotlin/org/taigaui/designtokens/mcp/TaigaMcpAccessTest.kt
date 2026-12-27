@@ -44,6 +44,13 @@ class TaigaMcpAccessTest : TaigaMcpTestCase() {
                 val selected = resolveTaigaMcpPath(root, "apps/demo/src/app.ts")
                 assertSame(fileSystem, selected.fileSystem)
                 assertEquals(root.resolve("apps/demo/src/app.ts"), selected)
+                requireTaigaResolvedPath(selected, root.resolve("apps/demo/./src/app.ts"))
+                org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                    requireTaigaResolvedPath(selected, root.resolve("apps/other/src/app.ts"))
+                }
+                org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                    requireTaigaResolvedPath(selected, directory.resolve("apps/demo/src/app.ts"))
+                }
                 assertEquals(root, resolveTaigaMcpPath(root, "."))
 
                 for (source in listOf("", " ", "../outside", "apps/../demo", "/outside", "\u0000")) {
