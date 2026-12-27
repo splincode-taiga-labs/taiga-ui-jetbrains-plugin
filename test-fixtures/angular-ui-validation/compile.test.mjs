@@ -274,6 +274,28 @@ test('strict templates miss an option value when its selector does not match', (
     }
 });
 
+test('value-bound anchors and labels attach the installed option directive', async (t) => {
+    const { scan } = await import(
+        process.env.TAIGA_SCAN_URL ?? new URL('../../tools/angular/scan.mjs', import.meta.url)
+    );
+    for (const tag of ['a', 'label']) {
+        const html = optionTemplate(false).replace(/<button([^>]+)>Lin<\/button>/, `<${tag}$1>Lin</${tag}>`);
+        const result = compile(t, selectSource(html));
+        assert.deepEqual(result.errors, []);
+        const app = result.source.statements.find(ts.isClassDeclaration);
+        const checker = result.compiler.getTemplateTypeChecker();
+        const root = checker.getTemplate(app)[0];
+        const field = root.children.find((node) => node.name === 'tui-textfield');
+        const list = field.children.find((node) => node.tagName === 'tui-data-list').children[0];
+        const bound = list.children.find((node) => node.name === tag);
+        const directives = checker.getDirectivesOfNode(app, bound);
+        assert.ok(directives.some(({ ref }) => ref.node.name.text === 'TuiOptionWithValue'), tag);
+        const report = scan(result.directory);
+        assert.equal(report.status, 'findings');
+        assert.deepEqual(report.findings.map(({ id }) => id), ['TaigaSelectMissingOptionValue']);
+    }
+});
+
 test('two consumers of the same option template resolve their own installed input contract', (t) => {
     const shared = mkdtempSync(join(fixture, 'shared-options-'));
     t.after(() => rmSync(shared, { recursive: true, force: true }));

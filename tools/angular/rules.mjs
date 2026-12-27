@@ -207,9 +207,10 @@ export function inspect(text, inline, scope, report, skip) {
         const valueOption = lookup('TuiOptionWithValue');
         if (list.name !== 'tui-data-list' || !lookup('TuiDataListComponent') || !valueOption) return;
         const option = lookup(legacy ? 'TuiOptionNew' : 'TuiOption');
-        const buttons = elements(list).filter(
+        const selectors = CssSelector.parse(valueOption.selector);
+        const options = elements(list).filter(
             (b) =>
-                b.name === 'button' &&
+                selectors.some((selector) => selector.element === b.name) &&
                 plain(b, 'tuiOption') &&
                 (!legacy || plain(b, 'new')) &&
                 !b.outputs.length &&
@@ -231,14 +232,14 @@ export function inspect(text, inline, scope, report, skip) {
             )
         )
             skip('dynamic_option_list');
-        if (buttons.some((b) => b.inputs.some((i) => i.name === 'value' && !propertyInput(i, 'value'))))
+        if (options.some((b) => b.inputs.some((i) => i.name === 'value' && !propertyInput(i, 'value'))))
             skip('dynamic_option_value');
         // A genuine value binding establishes the sibling's selection mode,
-        // even when unrelated attributes (e.g. disabled) decorate the button.
+        // even when unrelated attributes (e.g. disabled) decorate the option.
         const valueMatcher = new SelectorMatcher();
-        valueMatcher.addSelectables(CssSelector.parse(valueOption.selector), true);
+        valueMatcher.addSelectables(selectors, true);
         if (
-            !buttons.some((b) => {
+            !options.some((b) => {
                 if (!b.inputs.some((i) => propertyInput(i, 'value'))) return false;
                 let matches = false;
                 valueMatcher.match(createCssSelectorFromNode(b), () => {
@@ -248,7 +249,7 @@ export function inspect(text, inline, scope, report, skip) {
             })
         )
             return;
-        for (const b of buttons.filter((b) => attributes(b).length === count)) {
+        for (const b of options.filter((b) => b.name === 'button' && attributes(b).length === count)) {
             report(
                 'Taiga' + kind + 'MissingOptionValue',
                 b.attributes.find((a) => a.name === 'tuiOption').sourceSpan,

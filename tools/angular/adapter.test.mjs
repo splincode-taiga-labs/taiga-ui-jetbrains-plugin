@@ -467,6 +467,45 @@ test('decorated value-bound option siblings still establish selection evidence',
     assert.deepEqual(scan(dir).findings, []);
 });
 
+test('value-bound anchor and label options establish direct selection evidence', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'combo.ts');
+    const option = v4 ? 'tuiOption new' : 'tuiOption';
+    const dropdown = v4 ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+    const missing = `<button ${option}>Missing</button>`;
+    const source = (siblings) =>
+        write(
+            file,
+            component(
+                'template:' +
+                    JSON.stringify(
+                        `<tui-textfield><input tuiComboBox/><tui-data-list *${dropdown}>${siblings}</tui-data-list></tui-textfield>`,
+                    ),
+            ),
+        );
+    for (const tag of ['a', 'label']) {
+        const bound = `<${tag} ${option} [value]="item">Item</${tag}>`;
+        source(bound);
+        assert.equal(scan(dir).status, 'clean', tag);
+        for (const siblings of [bound + missing, missing + bound]) {
+            source(siblings);
+            const report = scan(dir);
+            assert.equal(report.status, 'findings', tag);
+            assert.deepEqual(
+                report.findings.map(({id}) => id),
+                ['TaigaComboBoxMissingOptionValue'],
+            );
+        }
+        source(missing + bound.replace('[value]', '[attr.value]'));
+        const dom = scan(dir);
+        assert.equal(dom.status, 'incomplete', tag);
+        assert.ok(dom.skipped.some(({reason}) => reason === 'dynamic_option_value'));
+        assert.deepEqual(dom.findings, []);
+        source(missing + bound.replace('>Item', ' (click)="action()">Item'));
+        assert.deepEqual(scan(dir).findings, []);
+    }
+});
+
 test('installed v4 Textfield selector exclusions follow Angular binding semantics', {skip: !v4}, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'card.ts');
