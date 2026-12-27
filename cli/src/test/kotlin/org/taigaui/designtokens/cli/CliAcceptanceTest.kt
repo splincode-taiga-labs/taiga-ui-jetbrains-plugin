@@ -244,6 +244,29 @@ class CliAcceptanceTest {
     }
 
     @Test
+    fun `standalone CLI rejects IDE mutation commands without changing the workspace`() {
+        val app = app("modern", "5.34.1")
+        write(app.resolve("card.css"), ".card { color: #fff; }")
+        Files.createDirectories(cache)
+        val before = snapshot()
+        val network = NetworkRequestDiagnostics.snapshot()
+
+        val commands =
+                listOf(
+                listOf("migration", "run"),
+                listOf("migration", "inspect", "--apply"),
+                listOf("apply-folder-colors"),
+                listOf("apply-deprecated-tokens"),
+                listOf("apply-import-fixes"),
+            )
+        for (command in commands) {
+            assertEquals(command.toString(), 2, call(*command.toTypedArray(), "--project", app.toString()).code)
+        }
+        assertEquals(before, snapshot())
+        assertEquals(network, NetworkRequestDiagnostics.snapshot())
+    }
+
+    @Test
     fun `version override browses the catalog with only the icons package installed`() {
         val app = root.resolve("icons-only")
         packageVersion(app, "icons", "5.18.0")
