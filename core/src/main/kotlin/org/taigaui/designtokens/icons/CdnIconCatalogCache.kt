@@ -28,7 +28,7 @@ internal class CdnIconCatalogCache(
             if (!Files.isRegularFile(file) || Files.size(file) !in 1..CDN_ICON_CATALOG_MAX_BYTES) return null
             val modified = Files.getLastModifiedTime(file).toInstant()
             val bytes = Files.newInputStream(file).use { it.readNBytes(CDN_ICON_CATALOG_MAX_BYTES.toInt() + 1) }
-            val entries = parse(bytes.decodeToString())
+            val entries = parse(bytes.decodeToString(throwOnInvalidSequence = true))
             entries.takeIf { it.isNotEmpty() }?.let { CdnIconSnapshot(IconCatalog(it), modified) }
         }.getOrNull()
 

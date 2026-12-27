@@ -3,13 +3,14 @@ package org.taigaui.designtokens.core
 import java.io.IOException
 import java.net.http.HttpResponse
 import java.nio.ByteBuffer
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.Flow
 
 internal class BoundedUtf8BodySubscriber(
     maxBytes: Long,
     private val downstream: HttpResponse.BodySubscriber<String> =
-        HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8),
+        HttpResponse.BodySubscribers.mapping(HttpResponse.BodySubscribers.ofByteArray()) {
+            it.decodeToString(throwOnInvalidSequence = true)
+        },
 ) : HttpResponse.BodySubscriber<String> by downstream {
     private lateinit var upstream: Flow.Subscription
     private var remaining = maxBytes

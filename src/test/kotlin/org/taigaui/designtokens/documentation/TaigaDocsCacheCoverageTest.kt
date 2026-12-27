@@ -49,6 +49,18 @@ class TaigaDocsCacheCoverageTest {
     }
 
     @Test
+    fun `malformed UTF-8 on disk falls back to bundled documentation`() {
+        val root = temporaryFolder.newFolder().toPath()
+        val cache = TaigaDocsCache(root)
+        val file = root.resolve("${source.cacheKey}-llms-full.txt")
+        Files.write(file, docs("Invalid: ").toByteArray() + byteArrayOf(0xc3.toByte(), 0x28))
+        val repository = TaigaDocsRepository(cache = cache, bundled = TaigaBundledDocs::load)
+
+        assertNull(cache.read(source))
+        assertEquals(TaigaDocsLoadOrigin.BUNDLED, repository.loadLocal(source)?.origin)
+    }
+
+    @Test
     fun `keeps the previous catalog when atomic replacement is unavailable`() {
         val root = temporaryFolder.newFolder("non-atomic-cache").toPath()
         assertTrue(TaigaDocsCache(root).write(source, "previous"))

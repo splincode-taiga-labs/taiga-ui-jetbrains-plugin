@@ -34,7 +34,11 @@ internal class TaigaDocsCache(
                 ?.let { file ->
                     Files.newInputStream(file).use { stream ->
                         val bytes = stream.readNBytes(TAIGA_DOCS_MAX_BYTES + 1)
-                        bytes.takeIf { it.size <= TAIGA_DOCS_MAX_BYTES }?.let { String(it, StandardCharsets.UTF_8) }
+                        bytes.takeIf { it.size <= TAIGA_DOCS_MAX_BYTES }?.let {
+                            it.decodeToString(
+                                throwOnInvalidSequence = true,
+                            )
+                        }
                     }
                 }?.takeIf(String::isNotBlank)
         }.getOrNull()
