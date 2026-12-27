@@ -77,6 +77,25 @@ function directory(t, base) {
     t.after(() => rmSync(dir, {recursive: true, force: true}));
     return dir;
 }
+test('corrupt external template bytes cannot produce a clean result or authorize sibling edits', (t) => {
+    const dir = directory(t, root);
+    write(join(dir, 'page.ts'), component("templateUrl:'./page.html'"));
+    const html = '<tui-tree [value]="node"></tui-tree>';
+    const file = join(dir, 'page.html');
+    write(file, html);
+    assert.equal(scan(dir).status, 'clean');
+    write(file, Buffer.concat([Buffer.from(html + '<!--'), Buffer.from([0xc3, 0x28]), Buffer.from('-->')]));
+    write(
+        join(dir, 'sibling.ts'),
+        component('template:' + JSON.stringify(v4 ? legacy : legacy.replace('tuiTextfieldDropdown', 'tuiDropdown'))),
+    );
+    const report = scan(dir);
+    assert.equal(report.status, 'incomplete');
+    assert.ok(report.skipped.some(({reason}) => reason === 'unavailable_source'));
+    if (v4) assert.ok(report.findings.some(({id}) => id === 'TaigaSelectMissingNew'));
+    assert.ok(report.findings.every(({edit}) => edit === undefined));
+});
+
 test('installed contracts, source offsets, control flow, static failures, cancellation and safe repeat', (t) => {
     const dir = directory(t, root);
     const page = join(dir, 'a.ts');
