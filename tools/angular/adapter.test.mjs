@@ -1612,6 +1612,65 @@ import {TuiInput} from 'previous-core';
     assert.ok(scan(dir).skipped.some((s) => s.reason === 'ambiguous_version'));
 });
 
+test('nearest ordinary package declarations shadow workspace Taiga aliases', (t) => {
+    const dir = directory(t, root);
+    const alias = 'shared-ui';
+    const workspacePack = join(dir, 'node_modules', alias);
+    cpSync(join(root, 'node_modules/@taiga-ui/kit'), workspacePack, {recursive: true});
+    write(join(dir, 'package.json'), JSON.stringify({dependencies: {[alias]: 'npm:@taiga-ui/kit@' + version}}));
+
+    const app = join(dir, 'app');
+    const localPack = join(app, 'node_modules', alias);
+    const common = join(root, 'node_modules/@angular/common');
+    const commonVersion = JSON.parse(readFileSync(join(common, 'package.json'))).version;
+    cpSync(common, localPack, {recursive: true});
+    const manifest = join(app, 'package.json');
+    const page = `import {Component} from '@angular/core';
+import {NgClass} from 'shared-ui';
+import {TuiTree} from '@taiga-ui/kit';
+@Component({standalone: true, imports:[NgClass,TuiTree],template:'<tui-tree/>'})
+class Page {}`;
+    write(join(app, 'page.ts'), page);
+
+    const sibling = join(dir, 'sibling');
+    write(
+        join(sibling, 'page.ts'),
+        page.replace("import {NgClass} from 'shared-ui';", '').replace('@taiga-ui/kit', alias).replace('NgClass,', ''),
+    );
+    const resolvedPackage = (cwd) => {
+        const node = spawnSync(process.execPath, ['-p', "require('shared-ui/package.json').name"], {
+            cwd,
+            encoding: 'utf8',
+        });
+        assert.equal(node.status, 0, node.stderr);
+        return node.stdout.trim();
+    };
+    assert.equal(resolvedPackage(app), '@angular/common');
+    assert.equal(resolvedPackage(sibling), '@taiga-ui/kit');
+
+    const siblingReport = scan(sibling);
+    assert.equal(siblingReport.status, 'findings');
+    assert.equal(siblingReport.findings[0].contract.version, version);
+
+    const local = {[alias]: 'npm:@angular/common@' + commonVersion};
+    for (const metadata of [
+        {dependencies: local},
+        {devDependencies: local},
+        {optionalDependencies: local},
+        {dependencies: {[alias]: 'npm:@taiga-ui/kit@' + version}, optionalDependencies: local},
+    ]) {
+        write(manifest, JSON.stringify(metadata));
+        const report = scan(app);
+        assert.equal(report.status, 'findings', JSON.stringify(metadata));
+        assert.deepEqual(report.skipped, []);
+        assert.equal(report.findings.length, 1);
+        assert.equal(report.findings[0].id, 'TaigaTreeRequiredInput');
+        assert.equal(report.findings[0].contract.version, version);
+        const {start, end} = report.findings[0];
+        assert.equal(page.slice(start, end), '<tui-tree/>');
+    }
+});
+
 test('UTF-8 BOM in package manifests preserves installed alias diagnostics and source offsets', (t) => {
     const dir = directory(t, root);
     const appManifest = join(dir, 'package.json');

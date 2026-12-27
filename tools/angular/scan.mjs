@@ -21,16 +21,24 @@ function owner(dir, root) {
 const prop = (obj, key) => obj.properties?.find((p) => p.name?.text === key)?.initializer;
 function aliases(dir, boundary) {
     const result = new Map();
+    const seen = new Set();
     for (let path = dir; within(boundary, path); path = dirname(path)) {
         const manifest = join(path, 'package.json');
         if (existsSync(manifest)) {
             const pkg = readManifest(manifest);
-            for (const [name, value] of Object.entries({...pkg.devDependencies, ...pkg.dependencies})) {
+            for (const [name, value] of Object.entries({
+                ...pkg.devDependencies,
+                ...pkg.dependencies,
+                ...pkg.optionalDependencies,
+            })) {
                 if (!/^(?:@[a-z0-9_-]+\/)?[a-z0-9_-][a-z0-9_.-]*$/i.test(name) || packages.includes(name)) continue;
+                // Even a non-Taiga dependency shadows the same alias declared by a parent.
+                if (seen.has(name)) continue;
+                seen.add(name);
                 const canonical = packages.find(
                     (p) => typeof value === 'string' && (value === 'npm:' + p || value.startsWith('npm:' + p + '@')),
                 );
-                if (canonical && !result.has(name)) result.set(name, canonical);
+                if (canonical) result.set(name, canonical);
             }
         }
         if (path === boundary) break;
