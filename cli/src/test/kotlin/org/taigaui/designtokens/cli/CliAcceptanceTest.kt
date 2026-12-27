@@ -252,7 +252,7 @@ class CliAcceptanceTest {
         val network = NetworkRequestDiagnostics.snapshot()
 
         val commands =
-                listOf(
+            listOf(
                 listOf("migration", "run"),
                 listOf("migration", "inspect", "--apply"),
                 listOf("apply-folder-colors"),
