@@ -2,6 +2,8 @@ package org.taigaui.designtokens
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -17,6 +19,15 @@ class LocalNodeTest {
         val executable = listOf(File(bin, "java"), File(bin, "java.exe")).first(File::isFile)
 
         assertEquals(executable, resolveLocalNode(executable) { error("PATH must not be queried") })
+    }
+
+    @Test
+    fun `selected non-local interpreter never consults host PATH`() {
+        val error =
+            assertThrows(IllegalStateException::class.java) {
+                resolveLocalNode(null, isLocalInterpreter = false) { error("PATH must not be queried") }
+            }
+        assertTrue(error.message.orEmpty().contains("non-local Node.js interpreter"))
     }
 
     @Test
