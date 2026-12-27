@@ -1476,6 +1476,63 @@ class Page {}`;
     }
 });
 
+test('ordinary standalone components without imports do not invalidate Taiga findings', (t) => {
+    const dir = directory(t, tmpdir());
+    const pkg = '@taiga-ui/core';
+    const pack = join(dir, 'node_modules', pkg);
+    write(join(pack, 'package.json'), JSON.stringify({name: pkg, version: '4.69.0', typings: './index.d.ts'}));
+    write(
+        join(pack, 'index.d.ts'),
+        'export declare class TuiInput { static ɵdir: x.ɵɵDirectiveDeclaration<TuiInput,"input[tuiInput]",never,{}, {}, never, never,true>; }',
+    );
+    write(
+        join(dir, 'consumer.ts'),
+        `import {Component} from '@angular/core';
+import {TuiInput} from '${pkg}';
+@Component({standalone: true, imports: [TuiInput], template: '<section><input tuiInput/></section>'})
+class Page {}`,
+    );
+    const manifest = join(dir, 'node_modules/@angular/core/package.json');
+    const plain = join(dir, 'plain.ts');
+    for (const [version, metadata, allowed] of [
+        ['22.2.6', '', true],
+        ['19.0.0', '', true],
+        ['18.2.14', 'standalone: true,', true],
+        ['18.2.14', '', false],
+        ['22.2.6', 'standalone: false,', false],
+        ['22.2.6', 'imports: undefined,', false],
+        ['22.2.6', 'imports,', false],
+        ['22.2.6', '...metadata,', false],
+    ]) {
+        write(manifest, JSON.stringify({name: '@angular/core', version}));
+        write(
+            plain,
+            `import {Component} from '@angular/core';
+@Component({${metadata}template: '<p>Hello</p>'}) class Plain {}`,
+        );
+        const report = scan(dir);
+        assert.equal(report.status, allowed ? 'findings' : 'incomplete', `${version} ${metadata}`);
+        assert.equal(report.analyzed, 1);
+        assert.equal(report.skipped.length === 0, allowed);
+        assert.equal(report.findings[0].id, 'TaigaInputTextfield');
+    }
+
+    write(manifest, JSON.stringify({name: '@angular/core', version: '22.2.6'}));
+    for (const metadata of ['', 'imports: [],']) {
+        for (const template of ['<input tuiInput/>', String.raw`<input tui\u0049nput/>`]) {
+            write(
+                plain,
+                `import {Component} from '@angular/core';
+@Component({${metadata}template: '${template}'}) class Plain {}`,
+            );
+            const report = scan(dir);
+            assert.equal(report.status, 'incomplete', `${metadata} ${template}`);
+            assert.ok(report.skipped.some(({reason}) => reason === 'unknown_imports'));
+            assert.ok(report.findings.every(({edit}) => edit === undefined));
+        }
+    }
+});
+
 test('declared npm alias selects the imported major and preserves Angular metadata', (t) => {
     const dir = directory(t, tmpdir());
     write(join(dir, 'package.json'), JSON.stringify({dependencies: {'previous-core': 'npm:@taiga-ui/core@4.69.0'}}));
