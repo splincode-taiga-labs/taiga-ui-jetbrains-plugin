@@ -9,6 +9,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
+import java.nio.file.FileSystems
+import java.nio.file.Files
 
 class TaigaMcpAccessTest : TaigaMcpTestCase() {
     override fun isCreateDirectoryBasedProject(): Boolean = true
@@ -29,6 +31,30 @@ class TaigaMcpAccessTest : TaigaMcpTestCase() {
         assertTrue(error.message.orEmpty().contains("project execution environment"))
         org.junit.Assert.assertThrows(IllegalStateException::class.java) {
             requireTaigaEelPath(LocalEelDescriptor, remote)
+        }
+    }
+
+    fun testMcpRelativePathsUseTheProjectFileSystem() {
+        val directory = Files.createTempDirectory("taiga-mcp-path")
+        val archive = directory.resolve("project.zip")
+
+        try {
+            FileSystems.newFileSystem(archive, mapOf("create" to "true")).use { fileSystem ->
+                val root = fileSystem.getPath("/workspace")
+                val selected = resolveTaigaMcpPath(root, "apps/demo/src/app.ts")
+                assertSame(fileSystem, selected.fileSystem)
+                assertEquals(root.resolve("apps/demo/src/app.ts"), selected)
+                assertEquals(root, resolveTaigaMcpPath(root, "."))
+
+                for (source in listOf("", " ", "../outside", "apps/../demo", "/outside", "\u0000")) {
+                    org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                        resolveTaigaMcpPath(root, source)
+                    }
+                }
+            }
+        } finally {
+            Files.deleteIfExists(archive)
+            Files.deleteIfExists(directory)
         }
     }
 
