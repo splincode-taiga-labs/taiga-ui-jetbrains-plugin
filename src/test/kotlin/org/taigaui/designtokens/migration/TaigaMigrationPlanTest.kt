@@ -47,7 +47,10 @@ class TaigaMigrationPlanTest {
             plan.run { arguments ->
                 commands.add(arguments)
                 if (commands.size == 1) {
-                    write(plan.migrationsFile, """{"migrations":[]}""")
+                    write(
+                        plan.migrationsFile,
+                        """{"migrations":[{"package":"@taiga-ui/cdk","name":"updateToV5","version":"5.0.0"}]}""",
+                    )
                 } else {
                     installCdk(root, "5.28.0")
                 }
@@ -62,6 +65,36 @@ class TaigaMigrationPlanTest {
                 commands,
             )
         }
+
+    @Test
+    fun rejectsEmptyGeneratedNxPlanEvenWhenV5IsInstalled() = rejectsGeneratedPlan("""{"migrations":[]}""")
+
+    @Test
+    fun rejectsUnrelatedGeneratedNxPlanEvenWhenV5IsInstalled() =
+        rejectsGeneratedPlan("""{"migrations":[{"package":"@nx/angular","name":"updateToV5","version":"5.0.0"}]}""")
+
+    @Test
+    fun rejectsMalformedGeneratedNxPlanEvenWhenV5IsInstalled() = rejectsGeneratedPlan("{")
+
+    private fun rejectsGeneratedPlan(content: String) {
+        val root = workspace(temporaryFolder.root.toPath(), TaigaMigrationCli.NX)
+        val plan = prepareTaigaMigration(root, root)
+        val commands = mutableListOf<List<String>>()
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                plan.run { arguments ->
+                    commands.add(arguments)
+                    if (commands.size == 1) {
+                        write(plan.migrationsFile, content)
+                        installCdk(root, "5.37.0")
+                    }
+                }
+            }
+        }
+        assertEquals(listOf(TaigaMigrationCli.NX.updateArguments), commands)
+        assertEquals(content, Files.readString(plan.migrationsFile))
+    }
 
     @Test
     fun stopsAfterTheFirstFailedNxCommand() {
