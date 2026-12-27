@@ -506,6 +506,39 @@ test('value-bound anchor and label options establish direct selection evidence',
     }
 });
 
+test('static option values establish direct selection evidence', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'combo.ts');
+    const option = v4 ? 'tuiOption new' : 'tuiOption';
+    const dropdown = v4 ? 'tuiTextfieldDropdown' : 'tuiDropdown';
+    const missing = `<button ${option}>Missing</button>`;
+    const source = (siblings) =>
+        write(
+            file,
+            component(
+                'template:' +
+                    JSON.stringify(
+                        `<tui-textfield><input tuiComboBox/><tui-data-list *${dropdown}>${siblings}</tui-data-list></tui-textfield>`,
+                    ),
+            ),
+        );
+    for (const tag of ['button', 'a', 'label']) {
+        const bound = `<${tag} ${option} value="item">Item</${tag}>`;
+        source(bound);
+        assert.equal(scan(dir).status, 'clean', tag);
+        source(missing + bound);
+        assert.deepEqual(
+            scan(dir).findings.map(({id}) => id),
+            ['TaigaComboBoxMissingOptionValue'],
+            tag,
+        );
+        source(missing + bound.replace('value="item"', '[attr.value]="item"'));
+        assert.deepEqual(scan(dir).findings, []);
+        source(missing + bound.replace('>Item', ' (click)="action()">Item'));
+        assert.deepEqual(scan(dir).findings, []);
+    }
+});
+
 test('direct value-bound options with rich content establish selection evidence', (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'combo.ts');
