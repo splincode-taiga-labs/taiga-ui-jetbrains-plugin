@@ -63,7 +63,6 @@ internal class RemInlayHintsProvider :
             }
         }
     }
-
 }
 
 internal data class RemInlayHint(
