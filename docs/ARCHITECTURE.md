@@ -139,6 +139,9 @@ Each command has a ten minute monotonic deadline. Set the IDE system property `t
 
 ## WebStorm MCP
 
+The settings status reader uses an optional application service registered only with the native MCP adapter.
+The settings panel and agent profile configuration remain usable without MCP Server; the absent service reports unavailable.
+
 The optional MCP adapters use the Project Doctor, versioned documentation, installed-API resolver, token resolver,
 exact color matching, icon catalog, and release feed from the IDE workflows. Tools accept explicit project-relative
 paths so an agent's app selection is independent of the active editor. MCP source validation rejects dependencies and

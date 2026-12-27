@@ -1,6 +1,5 @@
 package org.taigaui.designtokens.mcp
 
-import com.intellij.mcpserver.impl.McpServerService
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
@@ -211,17 +210,6 @@ internal fun claudeRegistration(
         else -> McpRegistration.CONFIGURED
     }
 }
-
-private fun runningMcpServerStatus(successfulCall: Boolean): String =
-    try {
-        when {
-            !McpServerService.getInstance().isRunning -> "Server stopped"
-            successfulCall -> "Server running · Taiga tool called this IDE session"
-            else -> "Server running · No Taiga call observed"
-        }
-    } catch (_: LinkageError) {
-        "Unavailable"
-    }
 
 private fun configStamp(path: Path): Pair<FileTime, Long>? =
     try {
