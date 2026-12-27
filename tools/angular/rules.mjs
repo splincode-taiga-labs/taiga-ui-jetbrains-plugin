@@ -204,7 +204,8 @@ export function inspect(text, inline, scope, report, skip) {
                 edit,
             );
         }
-        if (list.name !== 'tui-data-list' || !lookup('TuiDataListComponent') || !lookup('TuiOptionWithValue')) return;
+        const valueOption = lookup('TuiOptionWithValue');
+        if (list.name !== 'tui-data-list' || !lookup('TuiDataListComponent') || !valueOption) return;
         const option = lookup(legacy ? 'TuiOptionNew' : 'TuiOption');
         const buttons = elements(list).filter(
             (b) =>
@@ -230,15 +231,22 @@ export function inspect(text, inline, scope, report, skip) {
             )
         )
             skip('dynamic_option_list');
-        if (
-            buttons.some(
-                (b) =>
-                    attributes(b).length === count + 1 &&
-                    b.inputs.some((i) => i.name === 'value' && !propertyInput(i, 'value')),
-            )
-        )
+        if (buttons.some((b) => b.inputs.some((i) => i.name === 'value' && !propertyInput(i, 'value'))))
             skip('dynamic_option_value');
-        if (!buttons.some((b) => attributes(b).length === count + 1 && b.inputs.some((i) => propertyInput(i, 'value'))))
+        // A genuine value binding establishes the sibling's selection mode,
+        // even when unrelated attributes (e.g. disabled) decorate the button.
+        const valueMatcher = new SelectorMatcher();
+        valueMatcher.addSelectables(CssSelector.parse(valueOption.selector), true);
+        if (
+            !buttons.some((b) => {
+                if (!b.inputs.some((i) => propertyInput(i, 'value'))) return false;
+                let matches = false;
+                valueMatcher.match(createCssSelectorFromNode(b), () => {
+                    matches = true;
+                });
+                return matches;
+            })
+        )
             return;
         for (const b of buttons.filter((b) => attributes(b).length === count)) {
             report(
