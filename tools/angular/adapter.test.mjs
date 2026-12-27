@@ -160,6 +160,31 @@ test('Select distinguishes the static new marker from attribute bindings', {skip
     assert.deepEqual(unresolved.findings, []);
 });
 
+test('legacy Select diagnoses missing new with a normal label but does not expand auto edits', {skip: !v4}, (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'labeled-select.ts');
+    const template = (html) => write(file, component('template:' + JSON.stringify(html)));
+    for (const html of [
+        legacy.replace('<input', '<label tuiLabel>Person</label><input'),
+        legacy
+            .replace('<tui-textfield>', '<tui-textfield tuiChevron>')
+            .replace('<input tuiSelect/>', '<label tuiLabel>Person</label><input tuiSelect [(ngModel)]="person"/>'),
+    ]) {
+        template(html);
+        const result = scan(dir);
+        assert.equal(result.status, 'findings');
+        assert.equal(result.findings.length, 1);
+        assert.equal(result.findings[0].id, 'TaigaSelectMissingNew');
+        assert.equal(result.findings[0].edit, undefined);
+        template(html.replace('[items]', 'new [items]'));
+        assert.equal(scan(dir).status, 'clean');
+    }
+    template(legacy);
+    assert.ok(scan(dir).findings[0].edit);
+    template(legacy.replace('<input tuiSelect/>', '<input tuiSelect/><input tuiSelect/>'));
+    assert.equal(scan(dir).findings.length, 0);
+});
+
 test('Select never proposes a new marker for a wrapper with only DOM items bindings', {skip: !v4}, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'select.ts');
