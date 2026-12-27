@@ -1,5 +1,6 @@
 import io.gitlab.arturbosch.detekt.Detekt
 import org.gradle.api.DefaultTask
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
@@ -12,6 +13,7 @@ import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.tasks.PatchPluginXmlTask
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import javax.xml.parsers.DocumentBuilderFactory
 
 plugins {
@@ -64,7 +66,7 @@ java {
 kotlin {
     jvmToolchain(25)
     sourceSets.main {
-        kotlin.srcDir("core/src/main/kotlin")
+        kotlin.setSrcDirs(emptyList<String>())
     }
     sourceSets.test {
         kotlin.srcDirs("cli/src/main/kotlin", "cli/src/test/kotlin")
@@ -72,7 +74,8 @@ kotlin {
 }
 
 sourceSets.main {
-    resources.srcDir("core/src/main/resources")
+    java.setSrcDirs(emptyList<String>())
+    resources.include("META-INF/plugin.xml", "META-INF/pluginIcon.svg", "META-INF/pluginIcon_dark.svg")
 }
 
 val agentSkillsZip =
@@ -88,21 +91,6 @@ val agentSkillsZip =
         }
     }
 
-apply(from = "gradle/angular.gradle.kts")
-
-tasks.processResources {
-    from(agentSkillsZip)
-    from("skills") {
-        include(
-            "taiga-ui-review/SKILL.md",
-            "taiga-ui-review/references/review.md",
-            "taiga-ui/references/tools.md",
-            "taiga-ui/references/angular-ui-validation.md",
-        )
-        into("agent-skills")
-    }
-}
-
 ktlint {
     verbose.set(true)
     outputToConsole.set(true)
@@ -114,6 +102,15 @@ detekt {
     allRules = false
     parallel = true
     config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    source.setFrom(
+        files(
+            "src/main/kotlin",
+            "core/src/main/kotlin",
+            "src/test/kotlin",
+            "cli/src/main/kotlin",
+            "cli/src/test/kotlin",
+        ),
+    )
 }
 
 // Detekt 1.23.8 cannot analyze with JVM target 25. Keep the analyzer on Java 21
@@ -170,6 +167,8 @@ dependencies {
     testRuntimeOnly(kotlin("stdlib"))
 
     intellijPlatform {
+        pluginModule(implementation(project(":org.taigaui.designtokens.ide")))
+        pluginModule(implementation(project(":org.taigaui.designtokens.mcp")))
         if (localIdePath == null) {
             webstorm(providers.gradleProperty("platformVersion"))
         } else {
@@ -248,6 +247,24 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// All integration tests remain in the root plugin project, with access to internal declarations
+// of our content modules only. No external dependency is made a Kotlin friend.
+val contentModules = setOf(":org.taigaui.designtokens.ide", ":org.taigaui.designtokens.mcp")
+
+tasks.named<KotlinCompile>("compileTestKotlin") {
+    friendPaths.from(
+        configurations.testCompileClasspath
+            .get()
+            .incoming
+            .artifactView {
+                componentFilter { it is ProjectComponentIdentifier && it.projectPath in contentModules }
+            }.files,
+    )
+    contentModules.forEach { module ->
+        friendPaths.from(project(module).layout.buildDirectory.dir("classes/kotlin/main"))
+    }
+}
+
 val withoutMcp = providers.gradleProperty("withoutMcp").isPresent
 
 tasks.test {
@@ -265,7 +282,7 @@ tasks.test {
 
 tasks.jacocoTestReport {
     dependsOn(tasks.test)
-    classDirectories.setFrom(tasks.named("instrumentCode"))
+    classDirectories.setFrom(contentModules.map { module -> project(module).tasks.named("instrumentCode") })
 
     reports {
         xml.required.set(true)

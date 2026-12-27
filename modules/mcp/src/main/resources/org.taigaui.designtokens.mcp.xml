@@ -1,4 +1,13 @@
 <idea-plugin>
+    <dependencies>
+        <module name="org.taigaui.designtokens.ide" />
+        <plugin id="com.intellij.mcpServer" />
+        <plugin id="JavaScript" />
+        <plugin id="AngularJS" />
+        <plugin id="com.intellij.css" />
+        <plugin id="com.intellij.modules.json" />
+    </dependencies>
+
     <actions>
         <action
             id="TaigaUI.ConnectWebStormMcp"

@@ -45,9 +45,9 @@ class EventPluginsWebTypesTest {
 
     @Test
     fun `plugin descriptor registers event plugin support`() {
-        val descriptor = javaClass.classLoader.getResource("META-INF/plugin.xml")
+        val descriptor = javaClass.classLoader.getResource("org.taigaui.designtokens.ide.xml")
 
-        assertNotNull("META-INF/plugin.xml must be available on the test classpath", descriptor)
+        assertNotNull("org.taigaui.designtokens.ide.xml must be available on the test classpath", descriptor)
 
         val pluginXml = descriptor!!.readText()
         val hostCompletionStart = pluginXml.indexOf("id=\"TaigaUIEventPluginHostCompletionContributor\"")
