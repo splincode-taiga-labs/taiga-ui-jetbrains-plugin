@@ -213,6 +213,7 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
                     put("names", listOf("components/button").jsonStrings())
                 }
             DumbModeTestUtils.runInDumbModeSynchronously(project) {
+                assertIndexIndependentTools()
                 val response = examples.callInProject(arguments).successData()
                 val button =
                     response
@@ -264,6 +265,53 @@ class TaigaOfflineMcpTest : TaigaMcpTestCase() {
             val report = inspect.callInProject(buildJsonObject { put("source", "app") }).successData()
             assertEquals("app", report["application"]?.jsonPrimitive?.content)
         }
+
+    private fun assertIndexIndependentTools() {
+        val source = buildJsonObject { put("source", "app") }
+        val projectReport = tool("taiga_ui_inspect_project").callInProject(source).successData()
+        assertEquals("5.34.1", projectReport["version"]?.jsonPrimitive?.content)
+
+        val api =
+            tool("taiga_ui_search_api")
+                .callInProject(
+                    buildJsonObject {
+                        put("source", "app")
+                        put("query", "tuiButton")
+                    },
+                ).successData()
+        assertEquals("5.34.1", api["installedVersion"]?.jsonPrimitive?.content)
+        assertTrue(api.getValue("matches").jsonArray.isNotEmpty())
+
+        val icons =
+            tool("taiga_ui_search_icons")
+                .callInProject(
+                    buildJsonObject {
+                        put("source", "app")
+                        put("query", "search")
+                    },
+                ).successData()
+        val icon =
+            icons
+                .getValue("matches")
+                .jsonArray
+                .single()
+                .jsonObject
+        assertEquals("@tui.search", icon["name"]?.jsonPrimitive?.content)
+
+        val templates =
+            tool("taiga_ui_inspect_app")
+                .callInProject(
+                    buildJsonObject {
+                        put("source", "app")
+                        put("mode", "templates")
+                    },
+                ).successData()
+        assertEquals("1", templates["schemaVersion"]?.jsonPrimitive?.content)
+        // The synthetic app has no Angular component templates. No false clean report is allowed.
+        assertEquals("incomplete", templates["status"]?.jsonPrimitive?.content)
+        assertEquals("true", templates["partial"]?.jsonPrimitive?.content)
+        assertTrue(templates.getValue("skipped").jsonArray.isNotEmpty())
+    }
 
     private fun assertCliContract(
         root: Path,
