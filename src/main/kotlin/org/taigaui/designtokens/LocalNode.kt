@@ -17,8 +17,10 @@ private const val MAX_PATH_ENTRIES = 128
 internal fun requireLocalNode(
     project: Project,
     vararg paths: Path,
-): File =
-    localNode(project, paths.asList()) ?: error("Select a local Node.js runtime in WebStorm or add Node.js to its PATH.")
+): File {
+    val node = localNode(project, paths.asList())
+    return node ?: error("Select a local Node.js runtime in WebStorm or add Node.js to its PATH.")
+}
 
 internal fun requireUnchangedLocalNode(
     expected: File,
