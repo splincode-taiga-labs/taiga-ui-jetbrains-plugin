@@ -8,6 +8,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.provider.getEelDescriptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,7 +42,8 @@ internal suspend fun taigaSourceResult(
 }
 
 internal suspend fun Project.taigaMcpSource(source: String): VirtualFile {
-    val root = Path.of(checkNotNull(basePath) { "The open project has no local root." }).normalize()
+    val root = taigaMcpRoot()
+    val environment = getEelDescriptor()
     val path =
         try {
             Path.of(source)
@@ -54,7 +57,11 @@ internal suspend fun Project.taigaMcpSource(source: String): VirtualFile {
     val selected = root.resolve(path).normalize()
     check(selected.startsWith(root)) { "Use a path inside the IDE project, relative to its root." }
 
+    requireTaigaEelPath(environment, selected.getEelDescriptor())
     val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(selected)
+    if (file != null) {
+        requireTaigaEelPath(environment, file.toNioPath().getEelDescriptor())
+    }
     val valid =
         readAction {
             file != null &&
@@ -67,6 +74,21 @@ internal suspend fun Project.taigaMcpSource(source: String): VirtualFile {
             valid
         },
     ) { "Select a local project file or directory outside dependencies and symlinks." }
+}
+
+internal fun Project.taigaMcpRoot(): Path {
+    val root = Path.of(checkNotNull(basePath) { "The open project has no local root." }).normalize()
+    requireTaigaEelPath(getEelDescriptor(), root.getEelDescriptor())
+    return root
+}
+
+internal fun requireTaigaEelPath(
+    projectEnvironment: EelDescriptor,
+    pathEnvironment: EelDescriptor,
+) {
+    check(projectEnvironment == pathEnvironment) {
+        "The selected path does not belong to the project execution environment."
+    }
 }
 
 internal fun JsonObject.toMcpResult(): McpToolCallResult = McpToolCallResult.text(toString(), this)
