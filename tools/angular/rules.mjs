@@ -213,8 +213,7 @@ export function inspect(text, inline, scope, report, skip) {
                 selectors.some((selector) => selector.element === b.name) &&
                 plain(b, 'tuiOption') &&
                 (!legacy || plain(b, 'new')) &&
-                !b.outputs.length &&
-                !elements(b).length,
+                !b.outputs.length,
         );
         const count = legacy ? 2 : 1;
         if (!option) return;
@@ -249,7 +248,9 @@ export function inspect(text, inline, scope, report, skip) {
             })
         )
             return;
-        for (const b of options.filter((b) => b.name === 'button' && attributes(b).length === count)) {
+        for (const b of options.filter(
+            (b) => b.name === 'button' && !elements(b).length && attributes(b).length === count,
+        )) {
             report(
                 'Taiga' + kind + 'MissingOptionValue',
                 b.attributes.find((a) => a.name === 'tuiOption').sourceSpan,
