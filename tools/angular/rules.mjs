@@ -233,13 +233,13 @@ export function inspect(text, inline, scope, report, skip) {
             skip('dynamic_option_list');
         if (options.some((b) => b.inputs.some((i) => i.name === 'value' && !propertyInput(i, 'value'))))
             skip('dynamic_option_value');
-        // A genuine value binding establishes the sibling's selection mode,
+        // A static input or property binding establishes the sibling's selection mode,
         // even when unrelated attributes (e.g. disabled) decorate the option.
         const valueMatcher = new SelectorMatcher();
         valueMatcher.addSelectables(selectors, true);
         if (
             !options.some((b) => {
-                if (!b.inputs.some((i) => propertyInput(i, 'value'))) return false;
+                if (!hasInput(b, 'value')) return false;
                 let matches = false;
                 valueMatcher.match(createCssSelectorFromNode(b), () => {
                     matches = true;
