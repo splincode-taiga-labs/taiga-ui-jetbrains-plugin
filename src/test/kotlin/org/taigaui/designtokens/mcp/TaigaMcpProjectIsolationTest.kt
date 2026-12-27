@@ -1,5 +1,6 @@
 package org.taigaui.designtokens.mcp
 
+import com.intellij.openapi.application.runWriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
@@ -73,6 +74,14 @@ class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
             assertIcon("@tui.legacy-isolation", PlatformTestUtil.waitForFuture(firstIcons).successData())
             assertIcon("@tui.modern-isolation", PlatformTestUtil.waitForFuture(secondIcons).successData())
 
+            val legacyIcon =
+                requireNotNull(
+                    root.findFileByRelativePath("app/node_modules/@taiga-ui/icons/src/legacy-isolation.svg"),
+                )
+            runWriteAction { legacyIcon.rename(this, "updated-isolation.svg") }
+            assertIcon("@tui.updated-isolation", icons.callInProject(query).successData())
+            assertIcon("@tui.modern-isolation", icons.callInProject(query, second).successData())
+
             assertFolderPreviewsAreProjectBound(second)
 
             PlatformTestUtil.forceCloseProjectWithoutSaving(second)
@@ -80,7 +89,7 @@ class TaigaMcpProjectIsolationTest : TaigaMcpTestCase() {
             val surviving = inspect.callInProject(source).successData()
             assertEquals(first["webStormSession"], surviving["webStormSession"])
             assertEquals("4.110.0", surviving["version"]?.jsonPrimitive?.content)
-            assertIcon("@tui.legacy-isolation", icons.callInProject(query).successData())
+            assertIcon("@tui.updated-isolation", icons.callInProject(query).successData())
         } finally {
             PlatformTestUtil.forceCloseProjectWithoutSaving(second)
         }
