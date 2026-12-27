@@ -40,7 +40,7 @@ class TaigaMigrationToolset : McpToolset {
     ): McpToolCallResult =
         taigaSourceResult(directory) { project, folder ->
             check(folder.isDirectory) { "Select a project directory for the migration." }
-            val plan = prepareNewTaigaMigration(folder.toNioPath(), project.migrationRoot())
+            val plan = prepareNewTaigaMigration(folder.toNioPath(), project.taigaMcpRoot())
             val cli = plan.workspace.cli
 
             buildJsonObject {
@@ -68,7 +68,7 @@ class TaigaMigrationToolset : McpToolset {
         val result =
             project.service<TaigaMigrationRunner>().runConfirmedPlan(revision, ::requireTaigaMcpChanges) {
                 withContext(Dispatchers.IO) {
-                    val plan = prepareNewTaigaMigration(project.migrationFolder(directory), project.migrationRoot())
+                    val plan = prepareNewTaigaMigration(project.migrationFolder(directory), project.taigaMcpRoot())
                     PreparedMigration(plan.workspace, newRevision = plan.revision)
                 }
             }
@@ -146,9 +146,7 @@ class TaigaMigrationToolset : McpToolset {
 }
 
 private suspend fun Project.loadPlan(directory: String): ExistingNxMigrationPlan =
-    withContext(Dispatchers.IO) { prepareExistingNxMigration(migrationFolder(directory), migrationRoot()) }
-
-private fun Project.migrationRoot(): Path = Path.of(checkNotNull(basePath) { "The open project has no local root." })
+    withContext(Dispatchers.IO) { prepareExistingNxMigration(migrationFolder(directory), taigaMcpRoot()) }
 
 private suspend fun Project.migrationFolder(directory: String): Path {
     val folder = taigaMcpSource(directory)

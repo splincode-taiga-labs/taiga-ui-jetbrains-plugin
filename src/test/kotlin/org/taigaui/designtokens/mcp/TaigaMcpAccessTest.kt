@@ -1,6 +1,9 @@
 package org.taigaui.designtokens.mcp
 
 import com.intellij.openapi.components.service
+import com.intellij.platform.eel.EelDescriptor
+import com.intellij.platform.eel.EelOsFamily
+import com.intellij.platform.eel.provider.LocalEelDescriptor
 import com.intellij.testFramework.PsiTestUtil
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -9,6 +12,25 @@ import org.taigaui.designtokens.settings.TaigaDesignTokensSettings
 
 class TaigaMcpAccessTest : TaigaMcpTestCase() {
     override fun isCreateDirectoryBasedProject(): Boolean = true
+
+    fun testMcpPathCannotFallBackToAnotherExecutionEnvironment() {
+        val remote =
+            object : EelDescriptor {
+                override val name = "synthetic remote"
+                override val osFamily = EelOsFamily.Posix
+            }
+
+        requireTaigaEelPath(LocalEelDescriptor, LocalEelDescriptor)
+        requireTaigaEelPath(remote, remote)
+        val error =
+            org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                requireTaigaEelPath(remote, LocalEelDescriptor)
+            }
+        assertTrue(error.message.orEmpty().contains("project execution environment"))
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            requireTaigaEelPath(LocalEelDescriptor, remote)
+        }
+    }
 
     fun testDisablingExposureHidesTaigaToolsAndRejectsCachedCalls() {
         val settings = service<TaigaDesignTokensSettings>()

@@ -142,7 +142,9 @@ Each command has a ten minute monotonic deadline. Set the IDE system property `t
 The optional MCP adapters use the Project Doctor, versioned documentation, installed-API resolver, token resolver,
 exact color matching, icon catalog, and release feed from the IDE workflows. Tools accept explicit project-relative
 paths so an agent's app selection is independent of the active editor. MCP source validation rejects dependencies and
-symbolic links. Expensive filesystem work and result assembly run in the background, and source-level API lookup uses
+symbolic links. The project root, selected NIO path and resolved VFS path must carry the requesting project's Eel descriptor;
+migration inspection reuses the same checked root. A mismatch fails before inspecting workspace contents. This guard does
+not establish remote execution or filesystem compatibility. Expensive filesystem work and result assembly run in the background, and source-level API lookup uses
 a read action over committed PSI that checks index readiness before scheduling and again inside the read action.
 If the selected project is in dumb mode, `api_at`, native app/migration/upgrade inspections and import preview/apply
 return an error rather than waiting indefinitely. Import writes recheck readiness under their write command.
