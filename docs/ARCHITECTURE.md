@@ -279,6 +279,8 @@ The broad token-name catalog must not change value-resolution semantics. A token
 
 The installed-package scanner starts from the nearest `node_modules/@taiga-ui` scope for the source file. It resolves installed Taiga UI packages and follows style imports to preserve package precedence and override behavior. Physical package entries must match their canonical installed specifier, even when their directory is a symlink. npm aliases whose manifest name differs from that specifier cannot replace the canonical package or determine the documentation major. Installed package manifests must be regular files containing valid UTF-8 JSON no larger than 1 MiB. Metadata uses top-level name/version fields; style-root discovery considers supported subpath keys in the actual exports object, not nested configuration or explicit null targets. This detects declared export shapes without resolving conditions or individual targets.
 
+The PnP reader accepts at most 32 MiB of UTF-8 metadata from the selected data file or inline loader. An oversized data file does not fall back to the loader.
+
 For Yarn PnP ZIP packages, materialization uses the canonical archive path together with its size and modification time
 as the archive revision. A symlink retarget to another archive must not reuse extracted bytes, even when both archives
 have identical sizes and timestamps. Both the logical archive path and its canonical target participate in invalidation.
