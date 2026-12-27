@@ -6,6 +6,7 @@ import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
 import com.intellij.javascript.nodejs.interpreter.local.NodeJsLocalInterpreter
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.SystemInfo
+import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.provider.LocalEelDescriptor
 import com.intellij.platform.eel.provider.getEelDescriptor
 import java.io.File
@@ -16,12 +17,8 @@ private const val MAX_PATH_ENTRIES = 128
 internal fun requireLocalNode(
     project: Project,
     vararg paths: Path,
-): File {
-    check(paths.all { path -> path.getEelDescriptor() === LocalEelDescriptor }) {
-        "Node.js execution on a non-local workspace path is not supported yet."
-    }
-    return localNode(project) ?: error("Select a local Node.js runtime in WebStorm or add Node.js to its PATH.")
-}
+): File =
+    localNode(project, paths.asList()) ?: error("Select a local Node.js runtime in WebStorm or add Node.js to its PATH.")
 
 internal fun requireUnchangedLocalNode(
     expected: File,
@@ -31,11 +28,24 @@ internal fun requireUnchangedLocalNode(
         check(actual == expected) { "The Node.js runtime changed. Inspect and confirm the migration again." }
     }
 
-internal fun localNode(project: Project): File? {
-    check(isProjectTrusted(project)) { "Select a trusted project to run Node.js." }
-    check(project.getEelDescriptor() === LocalEelDescriptor) {
+internal fun requireLocalNodeEnvironment(
+    project: EelDescriptor,
+    paths: List<EelDescriptor>,
+) {
+    check(project === LocalEelDescriptor) {
         "Node.js execution in a non-local project environment is not supported yet."
     }
+    check(paths.all { it === LocalEelDescriptor }) {
+        "Node.js execution on a non-local workspace path is not supported yet."
+    }
+}
+
+internal fun localNode(
+    project: Project,
+    paths: List<Path>,
+): File? {
+    check(isProjectTrusted(project)) { "Select a trusted project to run Node.js." }
+    requireLocalNodeEnvironment(project.getEelDescriptor(), paths.map { it.getEelDescriptor() })
     val interpreter = NodeJsInterpreterManager.getInstance(project).getInterpreter(false)
     val executable = (interpreter as? NodeJsLocalInterpreter)?.interpreterSystemDependentPath?.let(::File)
 
