@@ -343,6 +343,36 @@ class CliAcceptanceTest {
     }
 
     @Test
+    fun `doctor does not advertise an oversized documentation cache`() {
+        val app = app("large-docs", "5.37.0")
+        val file = cache.resolve("documentation/v5-llms-full.txt")
+        val maxBytes = 4 * 1024 * 1024
+
+        fun status(): String =
+            call("doctor", "--project", app.toString())
+                .data
+                .getValue("sources")
+                .jsonObject
+                .string("documentation")
+
+        write(file, "# components/Button\n- **Package**: `CORE`\n")
+        val content = Files.readString(file)
+        write(file, content + "a".repeat(maxBytes - content.length))
+        assertEquals("ON_DISK", status())
+        Files.writeString(file, "a", java.nio.file.StandardOpenOption.APPEND)
+
+        assertEquals("NOT_CACHED", status())
+        val docs =
+            call("cache", "status", "--version", "5")
+                .data
+                .getValue("documentation")
+                .jsonArray
+                .single()
+                .jsonObject
+        assertEquals("BUNDLED", docs.getValue("documentation").jsonObject.string("origin"))
+    }
+
+    @Test
     fun `doctor excludes linked apps and finds Angular project roots and skills`() {
         val outside = app("outside", "4.110.0")
         val workspace = root.resolve("workspace")
