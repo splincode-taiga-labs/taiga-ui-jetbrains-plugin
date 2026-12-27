@@ -1106,7 +1106,8 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
 test('published WebMCP versions retain discovery and authorized read compatibility', async (t) => {
     for (const [name, version] of [
         ['webmcp-legacy', '0.1.1'],
-        ['@taiga-ui-labs/webmcp', '0.5.0'],
+        ['webmcp-v05', '0.5.0'],
+        ['@taiga-ui-labs/webmcp', '0.6.0'],
     ]) {
         const app = directory(t, tmpdir());
         const source = join(fixture, 'node_modules', name);
@@ -1127,7 +1128,7 @@ test('published WebMCP versions retain discovery and authorized read compatibili
             data: {selected: true},
         });
         assert.deepEqual(await readControl(app, {project: app, connected: false, tool}), {status: 'skipped'});
-        write(join(target, 'package.json'), JSON.stringify({...manifest, version: '0.6.0'}));
+        write(join(target, 'package.json'), JSON.stringify({...manifest, version: '0.7.0'}));
         assert.equal(capabilities(app).webmcp, null);
     }
 });
