@@ -147,7 +147,9 @@ internal class TaigaMigrationRunner(
         }
         withContext(Dispatchers.EDT) {
             checkPermission()
-            check(isProjectTrusted(project) && !project.isDisposed) { "The WebStorm project is no longer trusted or open." }
+            check(
+                isProjectTrusted(project) && !project.isDisposed,
+            ) { "The WebStorm project is no longer trusted or open." }
             saveWorkspaceDocuments(plan.workspace.root)
         }
 
