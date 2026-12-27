@@ -18,8 +18,12 @@ class PackageJsonReader {
     fun readVersion(packageJson: Path): String? = readMetadata(packageJson)?.version
 
     fun readMetadata(packageJson: Path): PackageJsonMetadata? =
-        runCatching { Files.readString(packageJson) }
-            .getOrNull()
+        runCatching {
+            if (!Files.isRegularFile(packageJson)) return null
+            if (Files.size(packageJson) !in 1..MAX_MANIFEST_BYTES.toLong()) return null
+            val bytes = Files.newInputStream(packageJson).use { it.readNBytes(MAX_MANIFEST_BYTES + 1) }
+            bytes.takeIf { it.size <= MAX_MANIFEST_BYTES }?.decodeToString(throwOnInvalidSequence = true)
+        }.getOrNull()
             ?.let(::parseMetadata)
 
     private fun parseMetadata(content: String): PackageJsonMetadata? {
@@ -54,6 +58,7 @@ class PackageJsonReader {
             true
 
     private companion object {
+        const val MAX_MANIFEST_BYTES = 1024 * 1024
         val GSON = GsonBuilder().setStrictness(Strictness.STRICT).create()
     }
 }
