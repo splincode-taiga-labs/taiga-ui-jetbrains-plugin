@@ -2,17 +2,10 @@ package org.taigaui.designtokens.icons
 
 import com.intellij.util.ImageLoader
 import com.intellij.util.ui.JBImageIcon
-import org.taigaui.designtokens.diagnostics.NetworkRequestDiagnostics
-import org.taigaui.designtokens.diagnostics.NetworkRequestKind
 import org.taigaui.designtokens.settings.TaigaNetworkAccess
 import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
-import java.time.Duration
 import javax.swing.Icon
 import kotlin.math.roundToInt
 
@@ -72,26 +65,6 @@ internal class IconSvgPreviewRenderer(
                 Files.deleteIfExists(previewFile)
             }
         }.getOrNull()
-}
-
-private fun readSvg(uri: URI): String {
-    if (uri.scheme == "file") {
-        return Files.readString(Path.of(uri), StandardCharsets.UTF_8)
-    }
-
-    val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(8)).build()
-    NetworkRequestDiagnostics.record(NetworkRequestKind.ICON_PREVIEW)
-    val response = svgHttpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-
-    return response.body().takeIf { response.statusCode() in 200..299 }.orEmpty()
-}
-
-private val svgHttpClient by lazy {
-    HttpClient
-        .newBuilder()
-        .connectTimeout(Duration.ofSeconds(3))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build()
 }
 
 private fun readSvgSize(svg: String): SvgSize? =
