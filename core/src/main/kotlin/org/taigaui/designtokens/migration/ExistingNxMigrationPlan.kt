@@ -38,7 +38,14 @@ internal fun prepareExistingNxMigration(
     }
 
     val snapshot = Files.readString(file)
+    val entries = readTaigaMigrationEntries(snapshot)
+
+    return ExistingNxMigrationPlan(workspace, snapshot, entries, workspace.migrationRevision(snapshot))
+}
+
+internal fun readTaigaMigrationEntries(snapshot: String): List<NxMigrationEntry> {
     val entries = readMigrationEntries(snapshot)
+
     check(
         entries.any {
             it.packageName == "@taiga-ui/cdk" &&
@@ -49,7 +56,7 @@ internal fun prepareExistingNxMigration(
         "migrations.json does not contain the Taiga UI v4 to v5 migration."
     }
 
-    return ExistingNxMigrationPlan(workspace, snapshot, entries, workspace.migrationRevision(snapshot))
+    return entries
 }
 
 private fun readMigrationEntries(snapshot: String): List<NxMigrationEntry> {
