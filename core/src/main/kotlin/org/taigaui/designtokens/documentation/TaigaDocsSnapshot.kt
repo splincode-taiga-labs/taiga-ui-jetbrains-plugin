@@ -24,9 +24,20 @@ internal class TaigaDocsSnapshot(
 
     private fun wasIntroducedByInstalledVersion(entity: TaigaEntityDoc): Boolean {
         val introduced = entity.version?.toNumericVersion()
-        val installed = projectContext.version.toNumericVersion()
+        val reference = projectContext.version.toNumericVersion()
 
-        return introduced == null || installed == null || introduced <= installed
+        if (entity.packageNames.isEmpty()) {
+            return introduced == null || reference == null || introduced <= reference
+        }
+
+        return entity.packageNames.any { name ->
+            val installed = projectContext.releasePackageVersions[name]?.toNumericVersion() ?: reference
+
+            val sameMajor = installed == null || installed.major == index.source.majorVersion
+            val introducedByInstalled = introduced == null || installed == null || introduced <= installed
+
+            name in projectContext.installedPackages && sameMajor && introducedByInstalled
+        }
     }
 }
 

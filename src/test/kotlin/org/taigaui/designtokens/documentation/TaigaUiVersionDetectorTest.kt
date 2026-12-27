@@ -129,6 +129,32 @@ class TaigaUiVersionDetectorTest {
     }
 
     @Test
+    fun filtersBundledMeterDocumentationByInstalledKitVersion() {
+        val source = requireNotNull(TaigaDocsSources.forMajor(5))
+        val index = requireNotNull(TaigaBundledDocs.load(source)).index
+        val meter = requireNotNull(index.findBySectionId("components/meter"))
+        val workspace = temporaryFolder.newFolder().toPath()
+        val file = createSource(workspace)
+
+        createPackage(workspace, "core", "5.37.0")
+        createPackage(workspace, "kit", "5.18.0")
+        assertNull(TaigaDocsSnapshot(requireNotNull(detector.detect(file)), index).findBySectionId(meter.sectionId))
+
+        createPackage(workspace, "core", "5.18.0")
+        createPackage(workspace, "kit", "5.37.0")
+        assertEquals(
+            meter,
+            TaigaDocsSnapshot(requireNotNull(detector.detect(file)), index).findBySectionId(meter.sectionId),
+        )
+
+        createPackage(workspace, "kit", "4.69.0")
+        assertNull(TaigaDocsSnapshot(requireNotNull(detector.detect(file)), index).findBySectionId(meter.sectionId))
+
+        createPackage(workspace, "kit", "6.0.0")
+        assertNull(TaigaDocsSnapshot(requireNotNull(detector.detect(file)), index).findBySectionId(meter.sectionId))
+    }
+
+    @Test
     fun returnsNullWhenTaigaUiPackagesAreMissing() {
         val workspace = temporaryFolder.newFolder("missing").toPath()
         val sourceFile = createSource(workspace)
