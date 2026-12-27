@@ -9,22 +9,23 @@ import com.intellij.codeInsight.hints.declarative.InlayTreeSink
 import com.intellij.codeInsight.hints.declarative.InlineInlayPosition
 import com.intellij.codeInsight.hints.declarative.SharedBypassCollector
 import com.intellij.lang.Language
-import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.project.DumbAware
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.PsiLanguageInjectionHost
 
-internal class RemInlayHintsProvider : InlayHintsProvider {
+internal class RemInlayHintsProvider :
+    InlayHintsProvider,
+    DumbAware {
     override fun createCollector(
         file: PsiFile,
         editor: Editor,
-    ): InlayHintsCollector =
+    ): InlayHintsCollector? =
         when {
             file.language.isStylesheetLanguage() -> StylesheetCollector(file)
             file.language.isHtmlLanguage() -> HtmlTemplateCollector(file)
-            else -> InjectedContentCollector(file)
+            else -> null
         }
 
     private class StylesheetCollector(
@@ -63,45 +64,6 @@ internal class RemInlayHintsProvider : InlayHintsProvider {
         }
     }
 
-    private class InjectedContentCollector(
-        private val file: PsiFile,
-    ) : SharedBypassCollector {
-        private val injectionManager = InjectedLanguageManager.getInstance(file.project)
-
-        override fun collectFromElement(
-            element: PsiElement,
-            sink: InlayTreeSink,
-        ) {
-            if (element === file) {
-                addAngularHostHints(
-                    file = file,
-                    sink = sink,
-                )
-            }
-
-            val host = element as? PsiLanguageInjectionHost ?: return
-
-            injectionManager.enumerate(host) { injectedFile, _ ->
-                when {
-                    injectedFile.language.isStylesheetLanguage() ->
-                        addStylesheetHints(
-                            file = injectedFile,
-                            content = injectedFile.text,
-                            sink = sink,
-                            mapOffset = { offset -> injectionManager.injectedToHost(injectedFile, offset) },
-                        )
-
-                    injectedFile.language.isHtmlLanguage() ->
-                        addAngularTemplateHints(
-                            file = injectedFile,
-                            content = injectedFile.text,
-                            sink = sink,
-                            mapOffset = { offset -> injectionManager.injectedToHost(injectedFile, offset) },
-                        )
-                }
-            }
-        }
-    }
 }
 
 internal data class RemInlayHint(
@@ -126,7 +88,7 @@ internal object RemInlayHintCollector {
             }
 }
 
-private fun addStylesheetHints(
+internal fun addStylesheetHints(
     file: PsiFile,
     content: CharSequence,
     sink: InlayTreeSink,
@@ -142,7 +104,7 @@ private fun addStylesheetHints(
     addHints(hints, sink, mapOffset)
 }
 
-private fun addAngularTemplateHints(
+internal fun addAngularTemplateHints(
     file: PsiFile,
     content: CharSequence,
     sink: InlayTreeSink,
@@ -158,25 +120,7 @@ private fun addAngularTemplateHints(
     addHints(hints, sink, mapOffset)
 }
 
-private fun addAngularHostHints(
-    file: PsiFile,
-    sink: InlayTreeSink,
-) {
-    val hints =
-        file.project
-            .service<RemInlayHintCache>()
-            .hints(file, RemInlayHintKind.ANGULAR_HOST) {
-                AngularHostRemStyleBindingHintCollector.collect(file)
-            }
-
-    addHints(
-        hints = hints,
-        sink = sink,
-        mapOffset = { it },
-    )
-}
-
-private fun addHints(
+internal fun addHints(
     hints: List<RemInlayHint>,
     sink: InlayTreeSink,
     mapOffset: (Int) -> Int,
@@ -192,11 +136,11 @@ private fun addHints(
     }
 }
 
-private fun Language.isStylesheetLanguage(): Boolean =
+internal fun Language.isStylesheetLanguage(): Boolean =
     generateSequence(this) { language -> language.baseLanguage }
         .any { language -> language.id in STYLESHEET_LANGUAGE_IDS }
 
-private fun Language.isHtmlLanguage(): Boolean =
+internal fun Language.isHtmlLanguage(): Boolean =
     generateSequence(this) { language -> language.baseLanguage }
         .any { language -> language.id in HTML_LANGUAGE_IDS }
 
