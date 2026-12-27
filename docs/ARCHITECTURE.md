@@ -116,13 +116,13 @@ shows the workspace root before running the official v4 to v5 update. Nx resolve
 runs the local CLI in the background. Nx generates and executes its migration plan in separate steps.
 The Run window streams CLI output and the IDE refreshes files after the process finishes or is cancelled. Both native and MCP migration paths save only unsaved documents inside the selected workspace after confirmation. An unsaved migrations.json is rejected before saving any workspace documents; a vetoed or incomplete save blocks CLI execution.
 The saved-plan action resolves the same workspace, requires the Taiga UI v5 migration in its existing
-`migrations.json`, and previews every entry. It rechecks the full file, workspace manifest, installed Nx and CDK manifests, and resolved CLI entry path after confirmation.
+`migrations.json`, and previews every entry. It rechecks the full file, workspace manifest, installed Nx and CDK manifests, and resolved CLI entry path and content after confirmation.
 It runs the plan through Nx without regenerating it or relying on the initially installed Taiga UI major.
 A missing CDK manifest is recorded separately from an installed one; this is a revision check, not a hash of the entire dependency graph.
 
 The optional WebStorm MCP toolset uses the same project directory rules, plan readers, confirmation dialogs, project
 migration lock, and CLI process. Inspection returns commands for a new migration or ordered entries for a saved
-plan, with a revision derived from the workspace and file contents. Execution checks the revision before
+plan, with a revision derived from the workspace and file contents. New migrations, including the native action, bind the workspace manifest, installed CLI and CDK manifests, and resolved CLI entry path and content. Execution checks the revision before
 confirmation and reloads the plan before launching the CLI. The MCP response includes a bounded tail of CLI output.
 
 Before migration, the optional `upgrade` mode of the existing MCP app inspection resolves the selected v4 scope using Doctor and runs the migration profile without the post-migration v5 prerequisite. It skips nested project and package boundaries. Select evidence comes from the same Angular PSI receiver checks as the editor. An optional reference TypeScript file is only used to verify local imports, selectors and the requested target release through the generation checks. Its app is not added to the scan. No release lookup or migration plan is needed. The report separates target evidence, limited pattern coverage and scan truncation.

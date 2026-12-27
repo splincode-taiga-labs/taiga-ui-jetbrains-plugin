@@ -85,6 +85,31 @@ class TaigaMigrationApprovalTest : HeavyPlatformTestCase() {
         assertFalse(Files.exists(root.resolve("migration-ran")))
     }
 
+    fun testNativePreparationRejectsReplacedCliAfterApproval() {
+        val root = workspace("process.exitCode = 7;")
+        val plan = prepareMigration(root, root, existingPlan = false)
+        val failure =
+            runInBackground {
+                runCatching {
+                    project.service<TaigaMigrationRunner>().confirmAndRunPlan(
+                        plan,
+                        prepare = { prepareMigration(root, root, existingPlan = false) },
+                        output = MigrationOutput(),
+                        confirmPlan = {
+                            Files.writeString(
+                                root.resolve("node_modules/@angular/cli/bin/ng.js"),
+                                "require('node:fs').writeFileSync('migration-ran', 'unexpected');",
+                            )
+                            true
+                        },
+                    )
+                }.exceptionOrNull()
+            }
+
+        assertEquals("The workspace or migration plan changed. Inspect the plan again.", failure?.message)
+        assertFalse(Files.exists(root.resolve("migration-ran")))
+    }
+
     fun testRevokedPermissionDuringConfirmationPreventsExecution() {
         val root = workspace("require('node:fs').writeFileSync('migration-ran', 'unexpected');")
         val plan = prepare(root)
