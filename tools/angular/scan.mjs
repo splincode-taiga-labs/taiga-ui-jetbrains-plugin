@@ -103,9 +103,13 @@ function components(source, skip, aliases) {
             if (module !== '@angular/core' || name !== 'Component') continue;
             const meta = e.arguments[0];
             const deps = meta && prop(meta, 'imports');
-            const dependencies = deps && ts.isArrayLiteralExpression(deps) && deps.elements.map(dependency);
             const fields = meta?.properties?.map((p) => p.name?.text) ?? [];
+            const dependencies = fields.includes('imports')
+                ? deps && ts.isArrayLiteralExpression(deps) && deps.elements.map(dependency)
+                : [];
             if (
+                !meta ||
+                !ts.isObjectLiteralExpression(meta) ||
                 !dependencies ||
                 fields.includes(undefined) ||
                 new Set(fields).size !== fields.length ||
@@ -267,6 +271,7 @@ export function scan(path, limit = 50, signal) {
                         target,
                         inline,
                         explicitStandalone,
+                        inlineTaigaMarker: inline && /\btui[A-Z-]/.test(value.text),
                         source: inline ? text : load(target),
                         offset: inline ? value.getStart(src) + 1 : 0,
                         end: inline ? value.end - 1 : undefined,
@@ -285,10 +290,6 @@ export function scan(path, limit = 50, signal) {
         const reject = (reason) => skip(target, reason);
         try {
             const text = source.slice(offset, end);
-            if (!deps.length) {
-                if (/\btui[A-Z-]/.test(text)) reject('unknown_imports');
-                continue;
-            }
             if (!angularVersions.has(dir)) {
                 angularVersions.set(dir, installed(dir, '@angular/core', boundary)?.pkg.version);
             }
@@ -301,6 +302,10 @@ export function scan(path, limit = 50, signal) {
             // If Angular is not resolved, only explicit standalone metadata is evidence.
             if (!descriptor.explicitStandalone && !/^(19|2[0-2])\./.test(angularVersion)) {
                 reject('unverified_component_standalone');
+                continue;
+            }
+            if (!deps.length) {
+                if (descriptor.inlineTaigaMarker || /\btui[A-Z-]/.test(text)) reject('unknown_imports');
                 continue;
             }
             const selected = new Map();
