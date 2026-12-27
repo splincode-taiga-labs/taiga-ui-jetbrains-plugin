@@ -117,12 +117,27 @@ class TbankIconCatalogFetcherCoverageTest {
         assertTrue(exactClient.cancelledUris.isEmpty())
     }
 
+    @Test
+    fun `malformed UTF-8 primary catalog falls back to the next mirror`() {
+        val corrupt =
+            """{"icons":{"flags":["wrong"]},"metadata":"""".toByteArray() +
+                byteArrayOf(0xc3.toByte(), 0x28) + """"}""".toByteArray()
+        val catalog = """{"icons":{"flags":["ab"]}}"""
+        val (fetcher, client) = newFetcherBytes(listOf(200 to corrupt, 200 to catalog.toByteArray()))
+
+        assertEquals(catalog, fetcher.fetch())
+        assertEquals(ICONS_BASE_URLS.take(2).map { URI.create("$it/data.json") }, client.requestedUris)
+    }
+
     private fun newFetcher(
         status: Int,
         body: String,
     ): IconCatalogFetcher = newFetcher(listOf(status to body)).first
 
-    private fun newFetcher(responses: List<Pair<Int, String>>): Pair<IconCatalogFetcher, StubHttpClient> {
+    private fun newFetcher(responses: List<Pair<Int, String>>): Pair<IconCatalogFetcher, StubHttpClient> =
+        newFetcherBytes(responses.map { (status, body) -> status to body.toByteArray() })
+
+    private fun newFetcherBytes(responses: List<Pair<Int, ByteArray>>): Pair<IconCatalogFetcher, StubHttpClient> {
         val type = Class.forName("org.taigaui.designtokens.icons.TbankIconCatalogFetcher")
         val constructor = type.getDeclaredConstructor().apply { isAccessible = true }
         val instance = constructor.newInstance()
@@ -135,7 +150,7 @@ class TbankIconCatalogFetcherCoverageTest {
     }
 
     private class StubHttpClient(
-        private val responses: List<Pair<Int, String>>,
+        private val responses: List<Pair<Int, ByteArray>>,
     ) : HttpClient() {
         val requestedUris = mutableListOf<URI>()
         val cancelledUris = mutableListOf<URI>()
@@ -163,7 +178,7 @@ class TbankIconCatalogFetcherCoverageTest {
             responseBodyHandler: HttpResponse.BodyHandler<T>,
         ): HttpResponse<T> {
             requestedUris += request.uri()
-            val (status, body) = responses.getOrElse(requestedUris.lastIndex) { responses.last() }
+            val (status, bytes) = responses.getOrElse(requestedUris.lastIndex) { responses.last() }
 
             val subscriber =
                 responseBodyHandler.apply(
@@ -186,7 +201,6 @@ class TbankIconCatalogFetcherCoverageTest {
                     }
                 },
             )
-            val bytes = body.toByteArray()
             var offset = 0
             while (!cancelled && offset < bytes.size) {
                 val size = minOf(64 * 1024, bytes.size - offset)

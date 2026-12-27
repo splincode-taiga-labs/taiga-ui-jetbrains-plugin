@@ -3,12 +3,35 @@ package org.taigaui.designtokens.documentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.net.ServerSocket
 import java.net.URI
 import kotlin.concurrent.thread
 
 class HttpTaigaDocsFetcherCoverageTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    @Test
+    fun `invalid UTF-8 snapshot cannot replace last good documentation`() {
+        val original = "# components/Button\n- **Package**: `CORE`\nOriginal"
+        val corrupt =
+            "# components/Button\n- **Package**: `CORE`\nNew ".toByteArray() + byteArrayOf(0xc3.toByte(), 0x28)
+        for (chunked in listOf(false, true)) {
+            withServer(status = 200, bytes = corrupt, chunked = chunked) { uri ->
+                val source = source(uri)
+                val cache = TaigaDocsCache(temporary.newFolder().toPath())
+                assertTrue(cache.write(source, original))
+                val repository = TaigaDocsRepository(cache = cache)
+
+                assertNull(repository.loadFresh(source))
+                assertEquals(original, cache.read(source))
+            }
+        }
+    }
+
     @Test
     fun `http fetcher returns body for successful response`() {
         withServer(status = 200, body = "Taiga docs") { uri ->
@@ -79,6 +102,13 @@ class HttpTaigaDocsFetcherCoverageTest {
         body: String,
         chunked: Boolean = false,
         block: (URI) -> Unit,
+    ) = withServer(status, body.toByteArray(), chunked, block)
+
+    private fun withServer(
+        status: Int,
+        bytes: ByteArray,
+        chunked: Boolean = false,
+        block: (URI) -> Unit,
     ) {
         ServerSocket(0).use { server ->
             val worker =
@@ -90,7 +120,6 @@ class HttpTaigaDocsFetcherCoverageTest {
                             .takeWhile(String::isNotEmpty)
                             .forEach { }
 
-                        val bytes = body.toByteArray()
                         val reason = if (status in 200..299) "OK" else "Service Unavailable"
                         val output = socket.getOutputStream()
 

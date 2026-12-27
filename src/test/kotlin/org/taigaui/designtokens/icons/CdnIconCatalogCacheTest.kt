@@ -89,6 +89,17 @@ class CdnIconCatalogCacheTest {
     }
 
     @Test
+    fun `invalid UTF-8 disk catalog is not usable even with valid icon entries`() {
+        val root = temporaryFolder.newFolder().toPath()
+        val bytes =
+            """{"icons":{"flags":["ab"]},"metadata":"""".toByteArray() +
+                byteArrayOf(0xc3.toByte(), 0x28) + """"}""".toByteArray()
+        Files.write(root.resolve("cdn-v1.json"), bytes)
+
+        assertNull(CdnIconCatalogCache(root).read())
+    }
+
+    @Test
     fun `explicit refresh is allowed in cache first but not offline only`() {
         var mode = TaigaNetworkMode.CACHE_FIRST
         var calls = 0

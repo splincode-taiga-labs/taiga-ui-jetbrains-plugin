@@ -367,7 +367,7 @@ cache and network policy while retaining the app's installed version in the resp
 
 ### Loading and cache lifecycle
 
-Documentation network access, package discovery, disk cache IO, and parsing run off the EDT.
+Documentation network access, package discovery, disk cache IO, and parsing run off the EDT. Remote documentation and CDN icon catalogs, including their disk snapshots, reject malformed UTF-8 rather than persist or display replacement characters.
 
 The project-level docs store:
 
