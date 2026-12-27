@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {runtimeGap} from './worker.mjs';
+import {read} from './packages.mjs';
 
 test('installed Node runtime executes the worker or reports unsupported explicitly', (t) => {
     const root = mkdtempSync(join(tmpdir(), 'taiga-node-runtime-'));
@@ -59,6 +60,25 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         assert.ok(unverified.skipped.some(({reason}) => reason === 'unverified_standalone'));
         writeFileSync(declaration, standalone);
 
+        // A malformed byte in an otherwise valid document must never authorize a clean scan.
+        const appFile = join(root, 'app.ts');
+        const app =
+            "import {Component} from '@angular/core'; import {TuiButton} from '@taiga-ui/core'; @Component({standalone: true, imports: [TuiButton], template: '<button tuiButton>Save</button>'}) class App {}";
+        for (const [file, content] of [
+            [appFile, app],
+            [declaration, standalone],
+        ]) {
+            writeFileSync(file, Buffer.concat([Buffer.from(content + ' // '), Buffer.from([0xc3, 0x28])]));
+            const corrupt = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
+            assert.ifError(corrupt.error);
+            assert.equal(corrupt.status, 0, corrupt.stderr);
+            const rejected = JSON.parse(corrupt.stdout);
+            assert.equal(rejected.status, 'incomplete');
+            assert.equal(rejected.partial, true);
+            assert.deepEqual(rejected.findings, []);
+            writeFileSync(file, content);
+        }
+
         // A temporary invalid package.json must not masquerade as an unavailable Node executable.
         const manifest = join(root, 'package.json');
         writeFileSync(manifest, '{"workspaces":');
@@ -82,4 +102,18 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         assert.equal(repaired.status, 0, repaired.stderr);
         assert.deepEqual(JSON.parse(repaired.stdout), report);
     }
+});
+
+test('bounded saved file reads preserve exact UTF-8 bytes and reject corrupt data', (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'taiga-bounded-read-'));
+    t.after(() => rmSync(root, {recursive: true, force: true}));
+    const file = join(root, 'template.html');
+    const text = '\uFEFF<p>😀я</p>';
+    const bytes = Buffer.from(text);
+    writeFileSync(file, bytes);
+    assert.equal(read(file, bytes.length), text);
+    assert.throws(() => read(file, bytes.length - 1), /unsupported file/);
+    writeFileSync(file, Buffer.from([0xc3, 0x28]));
+    assert.throws(() => read(file), TypeError);
+    assert.throws(() => read(root));
 });

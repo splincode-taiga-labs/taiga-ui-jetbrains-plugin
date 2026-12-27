@@ -1,4 +1,4 @@
-import {existsSync, readFileSync, realpathSync, statSync} from 'node:fs';
+import {closeSync, constants, existsSync, fstatSync, openSync, readSync, realpathSync, statSync} from 'node:fs';
 import {dirname, join, relative, resolve, isAbsolute, sep} from 'node:path';
 
 export function within(root, file) {
@@ -6,9 +6,23 @@ export function within(root, file) {
     return path !== '..' && !path.startsWith('..' + sep) && !isAbsolute(path);
 }
 export function read(file, limit = 1048576) {
-    const stat = statSync(file);
-    if (!stat.isFile() || stat.size > limit) throw Error('unsupported file');
-    return readFileSync(file, 'utf8');
+    const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+        const stat = fstatSync(fd);
+        if (!stat.isFile() || stat.size > limit) throw Error('unsupported file');
+        // One extra byte detects growth without buffering an unbounded file.
+        const bytes = Buffer.allocUnsafe(stat.size + 1);
+        let offset = 0;
+        while (offset < bytes.length) {
+            const count = readSync(fd, bytes, offset, bytes.length - offset, null);
+            if (!count) break;
+            offset += count;
+        }
+        if (offset !== stat.size) throw Error('file changed while reading');
+        return new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes.subarray(0, offset));
+    } finally {
+        closeSync(fd);
+    }
 }
 export function workspace(app) {
     let root = app;
