@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.taigaui.designtokens.requireLocalNode
+import org.taigaui.designtokens.requireUnchangedLocalNode
 import java.io.File
 import java.io.IOException
 import java.nio.file.Path
@@ -61,9 +62,8 @@ internal class TaigaMigrationRunner(
             }
 
             try {
+                val node = withContext(Dispatchers.IO) { requireLocalNode(project, selected, projectRoot) }
                 val plan = withContext(Dispatchers.IO) { prepareMigration(selected, projectRoot, existingPlan) }
-                val node =
-                    withContext(Dispatchers.IO) { requireLocalNode(project) }
 
                 if (confirm(plan)) {
                     execute(plan, node) { prepareMigration(selected, projectRoot, existingPlan) }
@@ -131,23 +131,24 @@ internal class TaigaMigrationRunner(
         checkPermission: () -> Unit = {},
         confirmPlan: (PreparedMigration) -> Boolean = ::confirm,
     ): TaigaMigrationResult {
-        val node = withContext(Dispatchers.IO) { requireLocalNode(project) }
+        val node = withContext(Dispatchers.IO) { requireLocalNode(project, plan.workspace.root) }
         val confirmed =
             withContext(Dispatchers.EDT) {
                 checkPermission()
-                (!project.isDisposed && confirmPlan(plan)).also { accepted ->
-                    if (accepted) {
-                        checkPermission()
-                        check(
-                            isProjectTrusted(project) && !project.isDisposed,
-                        ) { "The WebStorm project is no longer trusted or open." }
-                        saveWorkspaceDocuments(plan.workspace.root)
-                    }
-                }
+                !project.isDisposed && confirmPlan(plan)
             }
 
         if (!confirmed) {
             return output.result("cancelled", "The user declined the migration.")
+        }
+
+        withContext(Dispatchers.IO) {
+            requireUnchangedLocalNode(node) { requireLocalNode(project, plan.workspace.root) }
+        }
+        withContext(Dispatchers.EDT) {
+            checkPermission()
+            check(isProjectTrusted(project) && !project.isDisposed) { "The WebStorm project is no longer trusted or open." }
+            saveWorkspaceDocuments(plan.workspace.root)
         }
 
         withBackgroundProgress(project, TITLE) {
@@ -155,12 +156,15 @@ internal class TaigaMigrationRunner(
                 check(
                     isProjectTrusted(project) && !project.isDisposed,
                 ) { "The WebStorm project is no longer trusted or open." }
+                requireUnchangedLocalNode(node) { requireLocalNode(project, plan.workspace.root) }
                 check(prepare() == plan) { "The workspace or migration plan changed. Inspect the plan again." }
                 checkPermission()
                 try {
                     plan.run { arguments ->
                         checkPermission()
-                        runMigrationCommand(node, plan.workspace, arguments) { text, _ -> output.append(text) }
+                        val currentNode =
+                            requireUnchangedLocalNode(node) { requireLocalNode(project, plan.workspace.root) }
+                        runMigrationCommand(currentNode, plan.workspace, arguments) { text, _ -> output.append(text) }
                         output.commandCompleted()
                     }
                 } finally {
@@ -178,6 +182,9 @@ internal class TaigaMigrationRunner(
         prepare: () -> PreparedMigration,
     ) {
         check(isProjectTrusted(project) && !project.isDisposed) { "The WebStorm project is no longer trusted or open." }
+        withContext(Dispatchers.IO) {
+            requireUnchangedLocalNode(node) { requireLocalNode(project, plan.workspace.root) }
+        }
         saveWorkspaceDocuments(plan.workspace.root)
         val console = openConsole()
 
@@ -187,11 +194,14 @@ internal class TaigaMigrationRunner(
                     check(
                         isProjectTrusted(project) && !project.isDisposed,
                     ) { "The WebStorm project is no longer trusted or open." }
+                    requireUnchangedLocalNode(node) { requireLocalNode(project, plan.workspace.root) }
                     check(prepare() == plan) {
                         "The workspace or migration plan changed. Open the migration action again."
                     }
                     plan.run { arguments ->
-                        runMigrationCommand(node, plan.workspace, arguments) { text, key ->
+                        val currentNode =
+                            requireUnchangedLocalNode(node) { requireLocalNode(project, plan.workspace.root) }
+                        runMigrationCommand(currentNode, plan.workspace, arguments) { text, key ->
                             console.print(text, ConsoleViewContentType.getConsoleViewType(key))
                         }
                     }
