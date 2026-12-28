@@ -416,11 +416,21 @@ export function inspect(text, inline, scope, report, skip) {
                         skip('unresolved_control');
                         continue;
                     }
-                    if (!parent || parent.name === 'ng-container') {
+                    // Chip injection crosses bare ng-container nodes. A structural
+                    // ng-container can have no AST attributes despite its microsyntax.
+                    const chipOwner =
+                        contract.symbol === 'TuiInputChipDirective' &&
+                        parent?.name === 'ng-container' &&
+                        parents.findLast(
+                            (p) =>
+                                !transparentContainer(p) || !/^<ng-container\s*>$/.test(p.startSourceSpan.toString()),
+                        );
+                    const owner = chipOwner?.name === 'tui-textfield' ? chipOwner : parent;
+                    if (!owner || owner.name === 'ng-container') {
                         skip('unknown_owner');
                         continue;
                     }
-                    if (parent.name !== 'tui-textfield' && !parents.some((p) => p.name === 'tui-textfield')) {
+                    if (owner.name !== 'tui-textfield' && !parents.some((p) => p.name === 'tui-textfield')) {
                         report(
                             'Taiga' + kind + 'Textfield',
                             attr.sourceSpan,
@@ -429,8 +439,8 @@ export function inspect(text, inline, scope, report, skip) {
                         );
                     } else if (
                         kind === 'MultiSelect' &&
-                        parent.name === 'tui-textfield' &&
-                        !hasMarker(parent, 'multi') &&
+                        owner.name === 'tui-textfield' &&
+                        !hasMarker(owner, 'multi') &&
                         lookup('TuiTextfieldMultiComponent')
                     ) {
                         report(
@@ -438,9 +448,9 @@ export function inspect(text, inline, scope, report, skip) {
                             attr.sourceSpan,
                             'Use a multi textfield for this control.',
                             contract,
-                            multiEdit(parent, node, contract),
+                            multiEdit(owner, node, contract),
                         );
-                    } else if (kind !== 'Input') dropdown(parent, kind);
+                    } else if (kind !== 'Input') dropdown(owner, kind);
                 }
                 if (attr.name === 'tuiDialog' && !plain(node, 'tuiDialog')) {
                     skip('dynamic_dialog');
