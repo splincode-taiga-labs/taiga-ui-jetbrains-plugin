@@ -1,4 +1,5 @@
 import {EventEmitter} from 'node:events';
+import ts from 'typescript';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {runtimeGap} from './worker.mjs';
@@ -2745,4 +2746,73 @@ test('escaped Angular import and decorator identifiers cannot hide template diag
         assert.equal(result.partial, false);
         assert.ok(result.findings.some(({id, file}) => id === 'TaigaTreeRequiredInput' && file === 'bad.ts'));
     }
+});
+
+test('a shadowed types export cannot prove a standalone directive', (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui/core';
+    const pack = join(app, 'node_modules', name);
+    const manifest = join(pack, 'package.json');
+    const types = './index.d.ts';
+    const alternate = './alternate.d.ts';
+    write(
+        join(pack, types),
+        'export declare class TuiButton { static ɵcmp: x.ɵɵComponentDeclaration<TuiButton, "button[tuiButton]", never, {}, {}, never, never, true>; }',
+    );
+    write(join(pack, alternate), 'export declare const another: boolean;');
+    write(
+        join(app, 'app.ts'),
+        "import {Component} from '@angular/core'; import {TuiButton} from '@taiga-ui/core'; @Component({standalone: true, imports: [TuiButton], template: '<button tuiButton>Save</button>'}) class App {}",
+    );
+    const setConditions = (conditions) =>
+        write(manifest, JSON.stringify({name, version: '5.37.0', exports: {'.': conditions}}));
+    setConditions({types, default: alternate});
+    assert.equal(scan(app).status, 'clean');
+    setConditions({default: alternate, types});
+    const resolution = ts.resolveModuleName(
+        name,
+        join(app, 'app.ts'),
+        {module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler},
+        ts.sys,
+    );
+    assert.equal(resolution.resolvedModule?.resolvedFileName, join(pack, alternate));
+    const report = scan(app);
+    assert.equal(report.status, 'incomplete');
+    assert.equal(report.analyzed, 0);
+});
+
+test('a shadowed types export cannot authorize WebMCP reads', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const {types, default: runtime} = pkg.exports['.'];
+    const alternate = runtime.replace(/\.mjs$/, '.d.mts');
+    write(join(target, alternate), 'export declare const unrelated: boolean;');
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, runtime)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {default: runtime, types}}}));
+    const resolution = ts.resolveModuleName(
+        name,
+        join(app, 'app.ts'),
+        {module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler},
+        ts.sys,
+    );
+    assert.equal(resolution.resolvedModule?.resolvedFileName, join(target, alternate));
+    assert.equal(capabilities(app).webmcp, null);
+    assert.deepEqual(await readControl(app, bridge), {status: 'skipped'});
+    assert.equal(calls, 1);
 });

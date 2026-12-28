@@ -58,6 +58,10 @@ export function installed(app, name, root = workspace(app), canonical = name) {
 }
 export function entry(pack, kind, key = '.') {
     const spec = pack?.pkg.exports?.[key];
+    // Conditional exports are ordered. A later types entry may be shadowed
+    // by an earlier runtime or custom condition; without the consumer's
+    // compiler options only a first types condition proves the declaration.
+    if (kind === 'types' && pack?.pkg.exports && Object.keys(spec ?? {})[0] !== 'types') return;
     const value = spec?.[kind] ?? (kind === 'types' && !pack?.pkg.exports ? pack?.pkg.typings : undefined);
     if (typeof value !== 'string') return;
     // Public exports are relative URL targets, not arbitrary normalized file paths.
