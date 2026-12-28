@@ -1969,6 +1969,40 @@ test('multi edits target the bare chip owner and preserve the diagnostic range',
     assert.ok(unsafe.findings.every((f) => !f.edit));
 });
 
+test('chip ownership crosses only bare ng-container elements', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'page.ts');
+    const chip = '<input tuiInputChip [formControl]="people"/>';
+    const page = (html) =>
+        write(
+            file,
+            component('template:' + JSON.stringify(html)).replaceAll('TuiComboBox,', 'TuiInputChip,TuiComboBox,'),
+        );
+    for (const wrapper of [
+        chip,
+        '<ng-container>' + chip + '</ng-container>',
+        '<ng-container><ng-container>' + chip + '</ng-container></ng-container>',
+    ]) {
+        page('<tui-textfield>' + wrapper + '</tui-textfield>');
+        const invalid = scan(dir);
+        assert.equal(invalid.status, 'findings');
+        assert.equal(invalid.findings[0].id, 'TaigaMultiSelectMulti');
+        assert.equal(Boolean(invalid.findings[0].edit), wrapper === chip);
+        page('<tui-textfield multi>' + wrapper + '</tui-textfield>');
+        assert.equal(scan(dir).status, 'clean');
+    }
+    for (const wrapper of [
+        '<ng-container #host>' + chip + '</ng-container>',
+        '<ng-container *ngIf="visible">' + chip + '</ng-container>',
+    ]) {
+        page('<tui-textfield>' + wrapper + '</tui-textfield>');
+        const dynamic = scan(dir);
+        assert.equal(dynamic.status, 'incomplete');
+        assert.ok(dynamic.skipped.some(({reason}) => ['unknown_owner', 'projection'].includes(reason)));
+        assert.deepEqual(dynamic.findings, []);
+    }
+});
+
 test('DOM attribute, class and style bindings do not satisfy required Angular inputs or multi markers', (t) => {
     const dir = directory(t, root);
     const page = join(dir, 'page.ts');

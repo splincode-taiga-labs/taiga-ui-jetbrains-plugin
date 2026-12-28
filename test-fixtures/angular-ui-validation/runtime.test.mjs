@@ -464,3 +464,29 @@ test('MultiSelect requires a multi owner to render its selected value', async (t
     await page.evaluate((html) => window.mountMulti(html), fixed);
     await page.locator('tui-textfield').getByText('Ada', { exact: true }).first().waitFor({ timeout: 3500 });
 });
+
+test('MultiSelect requires a multi owner even through bare ng-container', async (t) => {
+    const page = await fixture(t);
+    const template = '<tui-textfield><ng-container><ng-container><input tuiInputChip [formControl]="people"/></ng-container></ng-container></tui-textfield>';
+    await assert.rejects(page.evaluate((html) => window.mountMulti(html), template), /NG0201/);
+
+    const { scan } = await import(process.env.TAIGA_SCAN_URL ?? '../../tools/angular/scan.mjs');
+    const app = mkdtempSync(fileURLToPath(new URL('./multi-container-', import.meta.url)));
+    t.after(() => rmSync(app, {recursive: true, force: true}));
+    writeFileSync(app + '/multi.ts', `import {Component} from '@angular/core';
+        import {TuiTextfield} from '@taiga-ui/core';
+        import {TuiInputChip} from '@taiga-ui/kit';
+        import {ReactiveFormsModule} from '@angular/forms';
+        @Component({imports:[TuiTextfield,TuiInputChip,ReactiveFormsModule],templateUrl:'./multi.html'})
+        class Multi {}`);
+    writeFileSync(app + '/multi.html', template);
+    const report = scan(app);
+    assert.equal(report.status, 'findings');
+    assert.equal(report.findings[0].id, 'TaigaMultiSelectMulti');
+    assert.equal(report.findings[0].edit, undefined);
+    const fixed = template.replace('tui-textfield>', 'tui-textfield multi>');
+    writeFileSync(app + '/multi.html', fixed);
+    assert.equal(scan(app).status, 'clean');
+    await page.evaluate((html) => window.mountMulti(html), fixed);
+    await page.locator('tui-textfield').getByText('Ada', {exact: true}).first().waitFor({timeout: 3500});
+});
