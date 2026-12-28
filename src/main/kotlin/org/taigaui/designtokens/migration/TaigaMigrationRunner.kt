@@ -35,6 +35,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import org.taigaui.designtokens.requireLocalExecutionPaths
 import org.taigaui.designtokens.requireLocalNode
 import org.taigaui.designtokens.requireUnchangedLocalNode
 import java.io.File
@@ -346,6 +347,7 @@ internal suspend fun runMigrationCommand(
     currentCoroutineContext().ensureActive()
 
     require(timeoutMillis > 0)
+    requireLocalExecutionPaths(listOf(node.toPath(), plan.root, plan.script))
     val started = System.nanoTime()
     val command =
         GeneralCommandLine(listOf(node.absolutePath, plan.script.toString()) + arguments)

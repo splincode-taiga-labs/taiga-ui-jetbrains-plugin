@@ -11,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.file.Files
 
 class LocalNodeTest {
     @get:Rule
@@ -44,6 +45,43 @@ class LocalNodeTest {
                 requireLocalNodeEnvironment(LocalEelDescriptor, listOf(LocalEelDescriptor, remote))
             }
         assertTrue(pathError.message.orEmpty().contains("non-local workspace path"))
+    }
+
+    @Test
+    fun `execution rejects a non-local resolved target`() {
+        val remote =
+            object : EelDescriptor {
+                override val name = "synthetic remote target"
+                override val osFamily = EelOsFamily.Posix
+            }
+        val directory = temporary.newFolder("execution")
+        val nested = Files.createDirectory(directory.toPath().resolve("nested"))
+        val logical = nested.resolve("..")
+        val physical = logical.toRealPath()
+
+        requireLocalExecutionPaths(listOf(logical)) { LocalEelDescriptor }
+        val error =
+            assertThrows(IllegalStateException::class.java) {
+                requireLocalExecutionPaths(listOf(logical)) {
+                    if (it == physical) remote else LocalEelDescriptor
+                }
+            }
+        assertTrue(error.message.orEmpty().contains("non-local workspace path"))
+    }
+
+    @Test
+    fun `execution rejects a non-local path before accessing its filesystem`() {
+        val remote =
+            object : EelDescriptor {
+                override val name = "synthetic remote path"
+                override val osFamily = EelOsFamily.Posix
+            }
+        val missing = temporary.root.toPath().resolve("missing")
+        val error =
+            assertThrows(IllegalStateException::class.java) {
+                requireLocalExecutionPaths(listOf(missing)) { remote }
+            }
+        assertTrue(error.message.orEmpty().contains("non-local workspace path"))
     }
 
     @Test

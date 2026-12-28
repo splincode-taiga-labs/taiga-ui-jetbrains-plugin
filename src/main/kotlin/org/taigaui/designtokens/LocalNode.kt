@@ -42,6 +42,15 @@ internal fun requireLocalNodeEnvironment(
     }
 }
 
+// The routed path and its resolved target must both belong to the supported execution environment.
+internal fun requireLocalExecutionPaths(
+    paths: List<Path>,
+    descriptor: (Path) -> EelDescriptor = { it.getEelDescriptor() },
+) {
+    requireLocalNodeEnvironment(LocalEelDescriptor, paths.map(descriptor))
+    requireLocalNodeEnvironment(LocalEelDescriptor, paths.map { descriptor(it.toRealPath()) })
+}
+
 internal fun localNode(
     project: Project,
     paths: List<Path>,
@@ -52,9 +61,12 @@ internal fun localNode(
     val executable = (interpreter as? NodeJsLocalInterpreter)?.interpreterSystemDependentPath?.let(::File)
 
     val isLocal = interpreter == null || interpreter is NodeJsLocalInterpreter
+    executable?.takeIf(File::isAbsolute)?.let {
+        requireLocalNodeEnvironment(LocalEelDescriptor, listOf(it.toPath().getEelDescriptor()))
+    }
     return resolveLocalNode(executable, isLocalInterpreter = isLocal) {
         nodeOnPath(System.getenv("PATH"))
-    }
+    }?.also { requireLocalExecutionPaths(paths + listOf(it.toPath())) }
 }
 
 internal fun resolveLocalNode(
