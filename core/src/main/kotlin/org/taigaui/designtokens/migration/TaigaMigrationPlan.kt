@@ -4,7 +4,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import org.taigaui.designtokens.packageinfo.PackageJsonReader
-import java.io.IOException
+import org.taigaui.designtokens.packageinfo.readBoundedPackageJson
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
@@ -95,7 +95,7 @@ internal fun TaigaMigrationPlan.migrationRevision(snapshot: String? = null): Str
         listOf(
             root.toString(),
             cli.command,
-            Files.readString(root.resolve("package.json")),
+            readMigrationManifest(root.resolve("package.json")),
             manifestRevision(root.resolve("node_modules/$cliPackage/package.json")),
             realScript.toString(),
             HexFormat.of().formatHex(digest.digest()),
@@ -109,7 +109,12 @@ internal fun TaigaMigrationPlan.migrationRevision(snapshot: String? = null): Str
 }
 
 private fun manifestRevision(path: Path): String =
-    if (Files.notExists(path)) "missing" else "present:" + Files.readString(path)
+    if (Files.notExists(path)) "missing" else "present:" + readMigrationManifest(path)
+
+private fun readMigrationManifest(path: Path): String =
+    checkNotNull(readBoundedPackageJson(path)) {
+        "Cannot read migration manifest $path as a regular UTF-8 file within the 1 MiB limit."
+    }
 
 internal fun resolveTaigaMigrationWorkspace(
     selected: Path,
@@ -149,15 +154,16 @@ internal fun resolveTaigaMigrationWorkspace(
 }
 
 private fun resolveNxBin(packageRoot: Path): Path? {
+    val manifestPath = packageRoot.resolve("package.json")
+    if (Files.notExists(manifestPath)) return null
+    val manifest = readMigrationManifest(manifestPath)
     val bin =
         try {
             JsonParser
-                .parseString(Files.readString(packageRoot.resolve("package.json")))
+                .parseString(manifest)
                 .takeIf(JsonElement::isJsonObject)
                 ?.asJsonObject
                 ?.get("bin")
-        } catch (_: IOException) {
-            null
         } catch (_: JsonParseException) {
             null
         }
