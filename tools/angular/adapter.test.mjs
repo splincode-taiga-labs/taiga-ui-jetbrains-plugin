@@ -1201,6 +1201,42 @@ test('external package manifest cannot authorize an installed WebMCP read', asyn
     assert.equal(calls, 2);
 });
 
+test('non-object workspace manifests cannot authorize an installed WebMCP read', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    cpSync(source, join(app, 'node_modules', name), {recursive: true});
+    const pkg = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, pkg.exports['.'].default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    const manifest = join(app, 'package.json');
+    write(manifest, '{}');
+    assert.equal(capabilities(app).webmcp, pkg.version);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const shape of ['true', '42', '"package"', '[]']) {
+        write(manifest, shape);
+        outcomes.push([capabilities(app).webmcp, (await readControl(app, bridge)).status]);
+    }
+    assert.deepEqual(
+        outcomes,
+        Array.from({length: 4}, () => [null, 'skipped']),
+    );
+    assert.equal(calls, 1);
+    write(manifest, '{}');
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    assert.equal(calls, 2);
+});
+
 test('published WebMCP versions retain discovery and authorized read compatibility', async (t) => {
     for (const [name, version] of [
         ['webmcp-legacy', '0.1.1'],

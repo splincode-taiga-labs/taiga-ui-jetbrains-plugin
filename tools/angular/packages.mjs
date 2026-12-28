@@ -28,7 +28,9 @@ export function read(file, limit = 1048576) {
 // reads for offsets, but remove it only at the JSON boundary.
 export function readManifest(file) {
     if (realpathSync(file) !== file) throw Error('unsupported manifest');
-    return JSON.parse(read(file).replace(/^\uFEFF/, ''));
+    const manifest = JSON.parse(read(file).replace(/^\uFEFF/, ''));
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw Error('unsupported manifest');
+    return manifest;
 }
 export function workspace(app) {
     let root = app;
