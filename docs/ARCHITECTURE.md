@@ -281,6 +281,8 @@ The installed-package scanner starts from the nearest `node_modules/@taiga-ui` s
 
 The PnP reader accepts at most 32 MiB of UTF-8 metadata from the selected data file or inline loader. An oversized data file does not fall back to the loader.
 
+Yarn PnP paths distinguish physical directories ending in `.zip` from archive boundaries before issuer lookup and extraction. Missing archive paths remain unresolved.
+
 For Yarn PnP ZIP packages, materialization uses the canonical archive path together with its size and modification time
 as the archive revision. A symlink retarget to another archive must not reuse extracted bytes, even when both archives
 have identical sizes and timestamps. Both the logical archive path and its canonical target participate in invalidation.
