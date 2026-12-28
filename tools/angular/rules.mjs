@@ -281,11 +281,52 @@ export function inspect(text, inline, scope, report, skip) {
         }
     }
 
+    const projected = (parents) =>
+        parents.some(
+            (p) =>
+                p.name.includes('-') &&
+                !transparentContainer(p) &&
+                !['tui-root', 'tui-data-list', 'tui-textfield', 'tui-tree', 'tui-tree-item'].includes(p.name),
+        );
+
     function walk(nodes, parents = []) {
         for (const node of nodes) {
             if (node instanceof TmplAstTemplate) {
                 if (node.templateAttrs.some((a) => a.name === 'tuiDialog')) skip('dialog_runtime');
-                if (node.templateAttrs.length) walk(node.children, parents);
+                const cell =
+                    node.templateAttrs.find((a) => a.name === 'tuiCell') ??
+                    (node.tagName === 'ng-template'
+                        ? (node.attributes.find((a) => a.name === 'tuiCell') ??
+                          node.inputs.find((a) => propertyInput(a, 'tuiCell')))
+                        : undefined);
+                if (cell) {
+                    const contract = lookup('TuiTableCell');
+                    const table = parents.findLast((p) => p.name === 'table');
+                    const row = parents.findLast((p) => !transparentContainer(p));
+                    // Static tuiTd cells render directly; tuiCell templates are rendered by tuiTr.
+                    if (projected(parents)) skip('projection');
+                    else if (
+                        contract?.selector !== 'ng-template[tuiCell]' ||
+                        lookup('TuiTableTr')?.selector !== 'tr[tuiTr]' ||
+                        !lookup('TuiTableDirective') ||
+                        !table ||
+                        !hasMarker(table, 'tuiTable') ||
+                        row?.name !== 'tr'
+                    ) {
+                        skip('unknown_table');
+                    } else if (!hasMarker(row, 'tuiTr') && node.references.length) {
+                        // A referenced template may be rendered by an explicit outlet.
+                        skip('dynamic_table');
+                    } else if (!hasMarker(row, 'tuiTr')) {
+                        report(
+                            'TaigaTableContext',
+                            cell.sourceSpan,
+                            'Use tuiTr to render tuiCell templates.',
+                            contract,
+                        );
+                    }
+                }
+                if (node.templateAttrs.length || cell) walk(node.children, parents);
                 else skip('projected_template');
                 continue;
             }
@@ -297,13 +338,7 @@ export function inspect(text, inline, scope, report, skip) {
                 continue;
             }
             const parent = parents.at(-1);
-            const projected = parents.some(
-                (p) =>
-                    p.name.includes('-') &&
-                    !transparentContainer(p) &&
-                    !['tui-root', 'tui-data-list', 'tui-textfield', 'tui-tree', 'tui-tree-item'].includes(p.name),
-            );
-            if (projected) {
+            if (projected(parents)) {
                 if (node.name.startsWith('tui-') || attributes(node).some((a) => a.name.startsWith('tui')))
                     skip('projection');
                 else walk(node.children, [...parents, node]);
@@ -386,7 +421,6 @@ export function inspect(text, inline, scope, report, skip) {
                             .split(',')
                             .map((s) => s.trim())
                             .includes(node.name + '[' + attr.name + ']') ||
-                        (!row && tableParent?.name === 'tr' && !hasMarker(tableParent, 'tuiTr')) ||
                         (row &&
                             body &&
                             (['table', 'thead', 'tfoot'].includes(tableParent?.name) ||

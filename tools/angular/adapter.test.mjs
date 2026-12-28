@@ -110,7 +110,7 @@ test('installed contracts, source offsets, control flow, static failures, cancel
     write(page, inline);
     write(join(dir, 'b.ts'), component("templateUrl:'./page.html'"));
     const html = `<section><input ${field}/><input tuiComboBox/><select tuiMultiSelect></select><button tuiDialog>Open</button></section>
-    <table tuiTable><tbody><tr><td tuiTd>Cell</td></tr></tbody></table>
+    <table tuiTable><tbody><tr tuiTr><td tuiTd>Cell</td></tr></tbody></table>
     @for (node of nodes; track node) {<tui-tree [value]="node"/>}`;
     write(join(dir, 'page.html'), html);
     const result = scan(dir);
@@ -1532,7 +1532,7 @@ test('table context uses Angular selector markers instead of DOM attribute bindi
     const dir = directory(t, root);
     const page = join(dir, 'page.ts');
     const template = (html) => write(page, component('template:' + JSON.stringify(html)));
-    const valid = '<table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd>Cell</td></tr></tbody></table>';
+    const valid = `<table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd *tuiCell="'name'">Cell</td></tr></tbody></table>`;
     template(valid);
     assert.equal(scan(dir).status, 'clean');
     template(valid.replace('tuiTable', '[attr.tuiTable]="true"'));
@@ -1560,7 +1560,9 @@ test('table rows verify body context through bare ng-container', (t) => {
     const table = (body, row = '<tr tuiTr><td tuiTd>Cell</td></tr>') =>
         `<table tuiTable><tbody${body ? ' ' + body : ''}><ng-container>${row}</ng-container></tbody></table>`;
     assert.equal(template(table('tuiTbody')).status, 'clean');
-    const cell = template(table('tuiTbody', '<tr><ng-container><td tuiTd>Cell</td></ng-container></tr>'));
+    const cell = template(
+        table('tuiTbody', `<tr><ng-container><td tuiTd *tuiCell="'name'">Cell</td></ng-container></tr>`),
+    );
     assert.ok(cell.findings.some(({id}) => id === 'TaigaTableContext'));
     for (const body of ['', '[attr.tuiTbody]="true"']) {
         const report = template(table(body));
@@ -1570,6 +1572,72 @@ test('table rows verify body context through bare ng-container', (t) => {
         );
         assert.ok(report.findings.every((finding) => !finding.edit));
     }
+});
+
+test('static table cells do not require a dynamic tuiTr row', (t) => {
+    const dir = directory(t, root);
+    for (const row of [
+        '<tr><td tuiTd>Cell</td><th tuiTd>Sticky</th></tr>',
+        '<tr><ng-container><td tuiTd>Cell</td></ng-container></tr>',
+        '@for (item of items; track item) {<tr><td tuiTd>{{item}}</td></tr>}',
+    ]) {
+        write(
+            join(dir, 'page.ts'),
+            component('template:' + JSON.stringify(`<table tuiTable><tbody tuiTbody>${row}</tbody></table>`)),
+        );
+        assert.equal(scan(dir).status, 'clean', row);
+    }
+    write(
+        join(dir, 'page.ts'),
+        component(
+            'template:' +
+                JSON.stringify(
+                    '<table tuiTable><tbody tuiTbody><tr [attr.tuiTr]="true"><td tuiTd>Cell</td></tr></tbody></table>',
+                ),
+        ),
+    );
+    const decorated = scan(dir);
+    assert.deepEqual(decorated.findings, []);
+    assert.equal(decorated.status, 'incomplete');
+});
+
+test('template table cells require a verified tuiTr row', (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'page.ts');
+    for (const cell of [
+        `<td tuiTd *tuiCell="'name'">Cell</td>`,
+        '<ng-template tuiCell="name"><td tuiTd>Cell</td></ng-template>',
+        `<ng-template [tuiCell]="'name'"><td tuiTd>Cell</td></ng-template>`,
+    ]) {
+        const template = (marker = '') => {
+            const source = component(
+                'template:' +
+                    JSON.stringify(`<table tuiTable><tbody tuiTbody><tr${marker}>${cell}</tr></tbody></table>`),
+            );
+            write(page, source);
+            return {source, report: scan(dir)};
+        };
+        assert.equal(template(' tuiTr').report.status, 'clean', cell);
+        for (const marker of ['', ' [attr.tuiTr]="true"']) {
+            const {source, report} = template(marker);
+            assert.equal(report.status, marker ? 'incomplete' : 'findings', cell);
+            assert.equal(report.findings.length, 1, cell);
+            const [finding] = report.findings;
+            assert.equal(finding.id, 'TaigaTableContext');
+            assert.equal(finding.contract.symbol, 'TuiTableCell');
+            assert.ok(source.slice(finding.start, finding.end).includes('tuiCell'));
+            assert.equal(finding.edit, undefined);
+        }
+    }
+    const manual =
+        '<table tuiTable><tbody tuiTbody><tr><ng-template tuiCell="name" #cell><td tuiTd>Cell</td></ng-template><ng-container [ngTemplateOutlet]="cell"/></tr></tbody></table>';
+    write(
+        page,
+        `import {NgTemplateOutlet} from '@angular/common';\n${component('template:' + JSON.stringify(manual)).replace('imports:[', 'imports:[NgTemplateOutlet,')}`,
+    );
+    const referenced = scan(dir);
+    assert.deepEqual(referenced.findings, []);
+    assert.equal(referenced.status, 'incomplete');
 });
 
 test('body rows require a body context even in the table, head or foot', (t) => {
