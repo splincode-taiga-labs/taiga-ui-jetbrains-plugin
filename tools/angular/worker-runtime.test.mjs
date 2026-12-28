@@ -96,6 +96,21 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         );
         assert.deepEqual(incomplete.integrations, {playwright: null, webmcp: null});
 
+        // JSON can parse successfully without describing a package.
+        const invalidShapes = [];
+        for (const shape of ['null', 'true', '42', '"package"', '[]']) {
+            writeFileSync(manifest, shape);
+            const rejected = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
+            assert.ifError(rejected.error);
+            assert.equal(rejected.status, 0, rejected.stderr);
+            const report = JSON.parse(rejected.stdout);
+            invalidShapes.push([report.status, report.analyzed, report.skipped.map(({reason}) => reason)]);
+        }
+        assert.deepEqual(
+            invalidShapes,
+            Array.from({length: 5}, () => ['incomplete', 0, ['unavailable_workspace']]),
+        );
+
         // Linked manifests outside the workspace cannot establish its boundary or installed API.
         const outside = mkdtempSync(join(tmpdir(), 'taiga-external-manifest-'));
         t.after(() => rmSync(outside, {recursive: true, force: true}));
