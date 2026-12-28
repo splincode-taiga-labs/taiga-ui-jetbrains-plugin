@@ -1,5 +1,6 @@
 package org.taigaui.designtokens.migration
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
@@ -76,6 +77,46 @@ class TaigaMigrationRevisionTest {
 
         assertThrows(IllegalStateException::class.java) { prepareNewTaigaMigration(root, root) }
     }
+
+    @Test
+    fun `saved Nx migration plan accepts exact byte limit and rejects larger input`() {
+        val root = workspace("nx.json")
+        write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"}}""")
+        write(root.resolve("node_modules/nx/bin/nx.js"), "")
+        val plan = root.resolve("migrations.json")
+        val content = migrationJson.padEnd(4 * 1024 * 1024)
+
+        write(plan, content)
+        assertEquals(content, prepareExistingNxMigration(root, root).snapshot)
+
+        write(plan, "$content ")
+        assertThrows(IllegalStateException::class.java) { prepareExistingNxMigration(root, root) }
+    }
+
+    @Test
+    fun `oversized generated Nx plan cannot start the second CLI phase`() {
+        val root = workspace("nx.json")
+        write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"}}""")
+        write(root.resolve("node_modules/nx/bin/nx.js"), "")
+        val plan = prepareTaigaMigration(root, root)
+        val commands = mutableListOf<List<String>>()
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                plan.run { arguments ->
+                    commands.add(arguments)
+                    if (commands.size == 1) {
+                        write(plan.migrationsFile, migrationJson.padEnd(4 * 1024 * 1024 + 1))
+                    }
+                }
+            }
+        }
+
+        assertEquals(listOf(TaigaMigrationCli.NX.updateArguments), commands)
+    }
+
+    private val migrationJson =
+        """{"migrations":[{"package":"@taiga-ui/cdk","name":"updateToV5","version":"5.0.0"}]}"""
 
     private fun workspace(config: String): Path {
         val root = temporaryFolder.root.toPath()

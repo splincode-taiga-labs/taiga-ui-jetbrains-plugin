@@ -30,7 +30,7 @@ internal data class TaigaMigrationPlan(
                 "Nx did not generate migrations.json. Review its output and package.json before retrying."
             }
 
-            readTaigaMigrationEntries(Files.readString(migrationsFile))
+            readTaigaMigrationEntries(readNxMigrationSnapshot(migrationsFile))
             execute(RUN_NX_MIGRATIONS)
         }
 
