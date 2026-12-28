@@ -1361,6 +1361,87 @@ test('invalid public export targets cannot authorize WebMCP reads', async (t) =>
     assert.equal(calls, 2);
 });
 
+test('browser helper discovery respects ordered runtime export conditions', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifestFile = join(target, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    const {types, default: runtime} = manifest.exports['.'];
+    const alternate = './different.mjs';
+    write(join(target, alternate), 'export const unrelated = true;');
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, runtime)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    const passed = {status: 'passed', data: {selected: true}};
+    const resolvePublic = () => {
+        const result = spawnSync(
+            process.execPath,
+            ['--input-type=module', '-e', 'console.log(import.meta.resolve(' + JSON.stringify(name) + '))'],
+            {cwd: app, encoding: 'utf8'},
+        );
+        assert.equal(result.status, 0, result.stderr);
+        return result.stdout.trim();
+    };
+    const outcomes = [];
+    for (const [conditions, expectedPath] of [
+        [{types, import: alternate, default: runtime}, alternate],
+        [{types, node: alternate, default: runtime}, alternate],
+        [{types, default: runtime, import: alternate}, runtime],
+        [{types, import: runtime, default: alternate}, runtime],
+    ]) {
+        write(manifestFile, JSON.stringify({...manifest, exports: {...manifest.exports, '.': conditions}}));
+        assert.equal(resolvePublic(), pathToFileURL(join(target, expectedPath)).href);
+        outcomes.push([capabilities(app).webmcp, await readControl(app, bridge)]);
+    }
+    assert.deepEqual(outcomes, [
+        [null, {status: 'skipped'}],
+        [null, {status: 'skipped'}],
+        [manifest.version, passed],
+        [manifest.version, passed],
+    ]);
+    assert.equal(calls, 2);
+    write(manifestFile, JSON.stringify(manifest));
+    assert.deepEqual(await readControl(app, bridge), passed);
+    assert.equal(calls, 3);
+});
+
+test('Playwright capability follows the selected ESM export', (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/playwright';
+    const target = join(app, 'node_modules', name);
+    cpSync(join(fixture, 'node_modules', name), target, {recursive: true});
+    cpSync(join(fixture, 'node_modules/@playwright/test'), join(app, 'node_modules/@playwright/test'), {
+        recursive: true,
+    });
+    const manifestFile = join(target, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    const {types, default: runtime} = manifest.exports['.'];
+    const alternate = './different.mjs';
+    write(join(target, alternate), 'export const unrelated = true;');
+    assert.equal(capabilities(app).playwright, manifest.version);
+    const outcomes = [];
+    for (const conditions of [
+        {types, import: alternate, default: runtime},
+        {types, default: runtime, import: alternate},
+        {types, require: alternate, import: runtime, default: alternate},
+    ]) {
+        write(manifestFile, JSON.stringify({...manifest, exports: {...manifest.exports, '.': conditions}}));
+        outcomes.push(capabilities(app).playwright);
+    }
+    assert.deepEqual(outcomes, [null, manifest.version, manifest.version]);
+});
+
 test('published WebMCP versions retain discovery and authorized read compatibility', async (t) => {
     for (const [name, version] of [
         ['webmcp-legacy', '0.1.1'],

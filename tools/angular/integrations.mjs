@@ -30,7 +30,14 @@ function exportedFunctions(file, text, runtime = false) {
 function capability(app, name, versions, required, withFingerprint = false) {
     try {
         const pack = installed(app, '@taiga-ui-labs/' + name);
-        const file = entry(pack, 'default');
+        // Published helpers use a flat FESM export. Respect condition order:
+        // declarations and require do not select an ESM runtime; unfamiliar
+        // earlier conditions cannot establish the same public entry.
+        const condition = Object.keys(pack?.pkg.exports?.['.'] ?? {}).find(
+            (key) => key !== 'types' && key !== 'require',
+        );
+        if (condition !== 'import' && condition !== 'default') return;
+        const file = entry(pack, condition);
         if (!file || !versions.test(pack.pkg.version)) return;
         const typesFile = entry(pack, 'types');
         const typesText = read(typesFile);
