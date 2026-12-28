@@ -1365,13 +1365,16 @@ import {TuiButton} from '@taiga-ui/core';
 class Page {}`,
     );
     assert.equal(scan(dir).status, 'clean');
+    const encoded = './%2e/' + spec.types.slice(2);
+    write(join(pack, encoded), readFileSync(join(pack, spec.types)));
     const outcomes = [];
-    for (const types of [spec.types.slice(2), '././' + spec.types.slice(2)]) {
+    for (const types of [spec.types.slice(2), '././' + spec.types.slice(2), encoded]) {
         write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, types}}}));
         const report = scan(dir);
         outcomes.push([report.status, report.analyzed]);
     }
     assert.deepEqual(outcomes, [
+        ['incomplete', 0],
         ['incomplete', 0],
         ['incomplete', 0],
     ]);
@@ -1431,6 +1434,56 @@ test('invalid public export targets cannot authorize WebMCP reads', async (t) =>
         outcomes,
         Array.from({length: 8}, () => [null, 'skipped']),
     );
+    assert.equal(calls, 1);
+    write(manifest, JSON.stringify(pkg));
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    assert.equal(calls, 2);
+});
+
+test('URL export targets must not authorize reads from a different literal file', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const spec = pkg.exports['.'];
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, spec.default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const kind of ['default', 'types']) {
+        // The literal file exists, but Node treats the export target as a URL.
+        const value = './%2e/' + spec[kind].slice(2);
+        write(join(target, value), readFileSync(join(target, spec[kind])));
+        write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, [kind]: value}}}));
+        const resolved = spawnSync(
+            process.execPath,
+            [
+                ...(kind === 'types' ? ['--conditions=types'] : []),
+                '--input-type=module',
+                '-e',
+                'console.log(import.meta.resolve(' + JSON.stringify(name) + '))',
+            ],
+            {cwd: app, encoding: 'utf8'},
+        );
+        assert.match(resolved.stderr, /ERR_INVALID_PACKAGE_TARGET/);
+        outcomes.push([capabilities(app).webmcp, (await readControl(app, bridge)).status]);
+    }
+    assert.deepEqual(outcomes, [
+        [null, 'skipped'],
+        [null, 'skipped'],
+    ]);
     assert.equal(calls, 1);
     write(manifest, JSON.stringify(pkg));
     assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
