@@ -61,13 +61,16 @@ export function entry(pack, kind, key = '.') {
     const value = spec?.[kind] ?? (kind === 'types' && !pack?.pkg.exports ? pack?.pkg.typings : undefined);
     if (typeof value !== 'string') return;
     // Public exports are relative URL targets, not arbitrary normalized file paths.
+    // Only literal relative export paths are supported: URL escapes, queries and
+    // fragments may resolve to a different file than the one inspected here.
     // Legacy typings is a file path and does not require the './' prefix.
     if (
         pack?.pkg.exports &&
         (!value.startsWith('./') ||
+            /[%?#\\]/.test(value) ||
             value
                 .slice(2)
-                .split(/[\\/]/)
+                .split('/')
                 .some((part) => /^(?:\.{1,2}|node_modules)$/i.test(part)))
     )
         return;
