@@ -128,3 +128,60 @@ test('native read rejects malformed empty input schemas before dispatch', async 
         });
     }
 });
+
+test('native read invalidates a replaced page WebMCP connection', async (t) => {
+    const url = 'https://taiga-ui.test/';
+    const name = 'readSelection';
+    const descriptor = {
+        name,
+        annotations: {readOnly: true},
+        inputSchema: {type: 'object', properties: {}, additionalProperties: false},
+    };
+
+    for (const stage of ['discovery', 'read']) {
+        await t.test(stage, async () => {
+            const started = Promise.withResolvers();
+            const pending = Promise.withResolvers();
+            let calls = 0;
+            const native = {
+                tools: async () => {
+                    if (stage === 'discovery') {
+                        started.resolve();
+                        await pending.promise;
+                    }
+                    return [descriptor];
+                },
+                callTool: async () => {
+                    calls++;
+                    if (stage === 'read') {
+                        started.resolve();
+                        await pending.promise;
+                    }
+                    return valid;
+                },
+            };
+            const page = Object.assign(new EventEmitter(), {
+                url: () => url,
+                isClosed: () => false,
+                mainFrame: () => null,
+                webmcp: native,
+            });
+            const bridge = {project, connected: true, page, url, name};
+            const read = readControl(project, bridge);
+            await started.promise;
+            page.webmcp = {
+                tools: async () => [descriptor],
+                callTool: async () => ({content: [text({selected: false})]}),
+            };
+            pending.resolve();
+
+            assert.deepEqual(await read, {status: 'skipped'});
+            assert.equal(calls, stage === 'read' ? 1 : 0);
+            assert.equal(page.listenerCount('framenavigated'), 0);
+            assert.deepEqual(await readControl(project, bridge), {
+                status: 'passed',
+                data: {selected: false},
+            });
+        });
+    }
+});

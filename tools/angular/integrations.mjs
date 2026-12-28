@@ -174,6 +174,7 @@ export async function readControl(app, bridge, signal) {
         bridge.tool === tool &&
         (native
             ? bridge.page === page &&
+              page.webmcp === native &&
               bridge.name === name &&
               bridge.url === url &&
               !navigated &&

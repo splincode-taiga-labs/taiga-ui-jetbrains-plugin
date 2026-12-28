@@ -86,7 +86,7 @@ const bridge = {
 };
 ```
 
-The adapter lists main-frame tools on the supplied page, checks the exact name, read-only annotation and empty input schema (an empty properties object and absent or empty required array), then calls the tool with `{}`. A missing or incompatible registration fails the requested read. Navigation invalidates the result. A passed read can contain `selected: false`. Assert the expected value separately. Only use trusted fixtures because a page controls its own annotations.
+The adapter lists main-frame tools on the supplied page, checks the exact name, read-only annotation and empty input schema (an empty properties object and absent or empty required array), then calls the tool with `{}`. A missing or incompatible registration fails the requested read. Navigation or replacement of the page WebMCP connection invalidates the result. A passed read can contain `selected: false`. Assert the expected value separately. Only use trusted fixtures because a page controls its own annotations.
 
 Discovery parses the local function declarations and named exports in both the type definitions and the JavaScript entry point with the bundled TypeScript parser. Re-exported modules and other unrecognized packaging shapes stay disabled. Discovery never imports either helper.
 
