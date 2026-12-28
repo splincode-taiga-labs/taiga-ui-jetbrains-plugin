@@ -4,10 +4,13 @@ export const v5 = core.version.startsWith('5.');
 const dropdownDirective = v5 ? '*tuiDropdown' : '*tuiTextfieldDropdown';
 const option = v5 ? 'tuiOption' : 'tuiOption new';
 
-export function selectTemplate({ dropdown = true, includeNew = true } = {}) {
-    const options = dropdown
-        ? `<tui-data-list-wrapper ${dropdownDirective}${includeNew && !v5 ? ' new' : ''} [items]="items" />`
-        : '';
+export function selectTemplate({ dropdown = true, includeNew = true, explicit = false } = {}) {
+    const marker = includeNew && !v5 ? ' new' : '';
+    const options = !dropdown
+        ? ''
+        : explicit
+          ? `<ng-template ${dropdownDirective.slice(1)}><tui-data-list-wrapper${marker} [items]="items" /></ng-template>`
+          : `<tui-data-list-wrapper ${dropdownDirective}${marker} [items]="items" />`;
 
     return field(options);
 }

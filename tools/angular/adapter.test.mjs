@@ -204,6 +204,68 @@ test('legacy Select diagnoses missing new with a normal label but does not expan
     assert.equal(scan(dir).findings.length, 0);
 });
 
+test('v4 explicit dropdown templates report the missing static new marker without an edit', {skip: !v4}, (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'explicit-select.ts');
+    const explicit = (marker, templateMarker = 'tuiTextfieldDropdown') =>
+        '<tui-textfield><input tuiSelect/><ng-template ' +
+        templateMarker +
+        '><tui-data-list-wrapper ' +
+        marker +
+        ' [items]="items" /></ng-template></tui-textfield>';
+    for (const marker of ['', '[attr.new]="flag"']) {
+        const source = component('template:' + JSON.stringify(explicit(marker)));
+        write(file, source);
+        const result = scan(dir);
+        assert.equal(result.status, 'findings');
+        assert.deepEqual(
+            result.findings.map(({id}) => id),
+            ['TaigaSelectMissingNew'],
+        );
+        assert.equal(result.findings[0].edit, undefined);
+        assert.ok(
+            source
+                .slice(result.findings[0].start, result.findings[0].end)
+                .includes(marker ? '[attr.new]' : 'tuiTextfieldDropdown'),
+        );
+    }
+    write(file, component('template:' + JSON.stringify(explicit('new'))));
+    assert.equal(scan(dir).status, 'clean');
+    for (const templateMarker of [
+        'tuiTextfieldDropdown #ref',
+        'tuiTextfieldDropdown let-item',
+        '[attr.tuiTextfieldDropdown]="flag"',
+    ]) {
+        write(file, component('template:' + JSON.stringify(explicit('', templateMarker))));
+        const result = scan(dir);
+        assert.equal(result.status, 'incomplete');
+        assert.deepEqual(result.findings, []);
+    }
+    write(
+        file,
+        component(
+            'template:' + JSON.stringify(explicit('').replace('</ng-template>', '<div>extra</div></ng-template>')),
+        ),
+    );
+    assert.equal(scan(dir).status, 'incomplete');
+    write(
+        file,
+        component('template:' + JSON.stringify(explicit(''))).replaceAll(
+            'TuiTree,TuiDataListWrapper,TuiTable',
+            'TuiTree,TuiTable',
+        ),
+    );
+    assert.equal(scan(dir).status, 'incomplete');
+    for (const html of [
+        explicit('labels'),
+        explicit('').replace('<input tuiSelect/>', '<input tuiSelect/><input tuiSelect/>'),
+    ]) {
+        write(file, component('template:' + JSON.stringify(html)));
+        assert.equal(scan(dir).status, 'incomplete');
+        assert.deepEqual(scan(dir).findings, []);
+    }
+});
+
 test('Select never proposes a new marker for a wrapper with only DOM items bindings', {skip: !v4}, (t) => {
     const dir = directory(t, root);
     const file = join(dir, 'select.ts');

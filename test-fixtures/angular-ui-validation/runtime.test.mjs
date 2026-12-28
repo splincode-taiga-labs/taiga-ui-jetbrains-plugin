@@ -145,6 +145,22 @@ test('v4 modern Select needs new on the retained dropdown to select a value at r
     await option.waitFor({ state: 'hidden', timeout: 5000 });
 });
 
+test('v4 explicit Select dropdown template also requires the static new marker', {skip: v5}, async (t) => {
+    const expectedError = /Class constructor [^ ]*TuiSelectOption[^ ]* cannot be invoked without 'new'/;
+    const broken = await fixture(t, expectedError);
+    await broken.evaluate(() => window.mount('select-explicit', true, false).then(() => null));
+    const error = broken.waitForEvent('pageerror', {timeout: 5000});
+    await broken.getByLabel('Person').click();
+    assert.match((await error).message, expectedError);
+    assert.equal(await broken.locator('output').textContent(), '');
+
+    const fixed = await fixture(t);
+    await fixed.evaluate(() => window.mount('select-explicit', true, true).then(() => null));
+    await fixed.getByLabel('Person').click();
+    await fixed.locator('tui-data-list').getByText('Ada', {exact: true}).click({timeout: 5000});
+    await fixed.locator('output').getByText('Ada', {exact: true}).waitFor({timeout: 5000});
+});
+
 test('v4 attribute-bound new does not activate modern Select options', { skip: v5 }, async (t) => {
     const expectedError = /Class constructor [^ ]*TuiSelectOption[^ ]* cannot be invoked without 'new'/;
     for (const flag of [true, false]) {
