@@ -27,6 +27,7 @@ export function read(file, limit = 1048576) {
 // Node accepts a leading UTF-8 BOM in package.json. Keep it in source
 // reads for offsets, but remove it only at the JSON boundary.
 export function readManifest(file) {
+    if (realpathSync(file) !== file) throw Error('unsupported manifest');
     return JSON.parse(read(file).replace(/^\uFEFF/, ''));
 }
 export function workspace(app) {

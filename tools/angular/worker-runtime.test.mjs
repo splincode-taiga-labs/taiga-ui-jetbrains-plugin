@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -96,7 +96,42 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         );
         assert.deepEqual(incomplete.integrations, {playwright: null, webmcp: null});
 
-        writeFileSync(manifest, '{}');
+        // Linked manifests outside the workspace cannot establish its boundary or installed API.
+        const outside = mkdtempSync(join(tmpdir(), 'taiga-external-manifest-'));
+        t.after(() => rmSync(outside, {recursive: true, force: true}));
+        const external = join(outside, 'package.json');
+        const packageManifest = join(pkg, 'package.json');
+        const metadata = JSON.stringify({
+            name: '@taiga-ui/core',
+            version: '5.37.0',
+            exports: {'.': {types: './index.d.ts'}},
+        });
+        const linkedReports = [];
+        for (const [file, contents] of [
+            [manifest, '{}'],
+            [packageManifest, metadata],
+        ]) {
+            writeFileSync(external, contents);
+            rmSync(file);
+            symlinkSync(external, file);
+            const linked = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
+            assert.ifError(linked.error);
+            assert.equal(linked.status, 0, linked.stderr);
+            const unknown = JSON.parse(linked.stdout);
+            linkedReports.push({
+                status: unknown.status,
+                skipped: unknown.skipped.map(({reason}) => reason),
+                findings: unknown.findings,
+            });
+            rmSync(file);
+            writeFileSync(file, contents);
+        }
+
+        assert.deepEqual(linkedReports, [
+            {status: 'incomplete', skipped: ['unavailable_workspace'], findings: []},
+            {status: 'incomplete', skipped: ['unresolved_contract', 'no_supported_templates'], findings: []},
+        ]);
+
         const repaired = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
         assert.ifError(repaired.error);
         assert.equal(repaired.status, 0, repaired.stderr);
