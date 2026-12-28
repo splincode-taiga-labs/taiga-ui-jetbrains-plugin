@@ -1094,6 +1094,82 @@ test('Playwright rejects replaced public peer and declaration entries despite ca
     }
 });
 
+test('Playwright rejects a replaced peer selected by the earlier default condition', async (t) => {
+    const app = directory(t, tmpdir());
+    const peer = join(app, 'node_modules/@playwright/test');
+    cpSync(join(fixture, 'node_modules/@playwright/test'), peer, {recursive: true});
+    const manifestFile = join(peer, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestFile));
+    const {types, import: imported, require: required} = manifest.exports['.'];
+    const selectedEntry = './selected.mjs';
+    write(join(peer, selectedEntry), 'export function expect() { return true; }');
+    write(
+        manifestFile,
+        JSON.stringify({
+            ...manifest,
+            exports: {...manifest.exports, '.': {types, default: selectedEntry, import: imported, require: required}},
+        }),
+    );
+    const name = '@playwright/test';
+    const resolved = spawnSync(
+        process.execPath,
+        ['--input-type=module', '-e', 'console.log(import.meta.resolve(' + JSON.stringify(name) + '))'],
+        {cwd: app, encoding: 'utf8'},
+    );
+    assert.equal(resolved.status, 0, resolved.stderr);
+    assert.equal(resolved.stdout.trim(), pathToFileURL(join(peer, selectedEntry)).href);
+
+    const pack = join(app, 'node_modules/@taiga-ui-labs/playwright');
+    write(
+        join(pack, 'package.json'),
+        JSON.stringify({
+            name: '@taiga-ui-labs/playwright',
+            version: '1.2.0',
+            exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
+        }),
+    );
+    write(
+        join(pack, 'index.d.ts'),
+        'export declare function tuiSelect(): void; export declare function tuiComboBox(): void;',
+    );
+    write(
+        join(pack, 'index.mjs'),
+        "import {expect} from '@playwright/test'; export function tuiSelect(host) { if (!expect()) throw Error('replaced peer'); return host; } export function tuiComboBox() {}",
+    );
+    let actions = 0;
+    let reads = 0;
+    const selection = {
+        host: {selectOption: async () => ++actions},
+        label: 'Ada',
+        selected: () => {
+            reads++;
+            return true;
+        },
+    };
+    assert.equal(capabilities(app).playwright, '1.2.0');
+    assert.equal((await checkSelection(app, selection)).status, 'passed');
+    assert.equal((await checkSelection(app, selection)).status, 'passed');
+
+    // Node still uses the cached selected entry, not the later import path.
+    write(join(peer, selectedEntry), 'export function expect() { return false; }');
+    assert.deepEqual(await checkSelection(app, selection), {status: 'skipped', reason: 'helper_changed'});
+    assert.equal(actions, 2);
+    assert.equal(reads, 2);
+
+    // An unfamiliar earlier condition cannot prove the actual runtime entry.
+    write(
+        manifestFile,
+        JSON.stringify({
+            ...manifest,
+            exports: {...manifest.exports, '.': {types, node: selectedEntry, import: imported}},
+        }),
+    );
+    assert.equal(capabilities(app).playwright, null);
+    assert.deepEqual(await checkSelection(app, selection), {status: 'skipped'});
+    assert.equal(actions, 2);
+    assert.equal(reads, 2);
+});
+
 test('optional helpers follow each consumer, pnpm links, removal and disconnect', async (t) => {
     const dir = directory(t, tmpdir());
     const apps = ['neither', 'playwright', 'webmcp', 'both'].map((n) => join(dir, 'apps', n));

@@ -27,17 +27,18 @@ function exportedFunctions(file, text, runtime = false) {
     return new Set([...names.keys()].filter((name) => functions.has(names.get(name))));
 }
 
+// Flat public ESM exports must respect condition order. Declarations and
+// require do not select an ESM runtime; unfamiliar earlier conditions cannot
+// establish the same public entry.
+function esmEntry(pack) {
+    const condition = Object.keys(pack?.pkg.exports?.['.'] ?? {}).find((key) => key !== 'types' && key !== 'require');
+    if (condition === 'import' || condition === 'default') return entry(pack, condition);
+}
+
 function capability(app, name, versions, required, withFingerprint = false) {
     try {
         const pack = installed(app, '@taiga-ui-labs/' + name);
-        // Published helpers use a flat FESM export. Respect condition order:
-        // declarations and require do not select an ESM runtime; unfamiliar
-        // earlier conditions cannot establish the same public entry.
-        const condition = Object.keys(pack?.pkg.exports?.['.'] ?? {}).find(
-            (key) => key !== 'types' && key !== 'require',
-        );
-        if (condition !== 'import' && condition !== 'default') return;
-        const file = entry(pack, condition);
+        const file = esmEntry(pack);
         if (!file || !versions.test(pack.pkg.version)) return;
         const typesFile = entry(pack, 'types');
         const typesText = read(typesFile);
@@ -63,7 +64,7 @@ function playwright(app, withFingerprint = false) {
     if (!helper) return;
     try {
         const peer = installed(dirname(helper.file), '@playwright/test', workspace(app));
-        const peerFile = entry(peer, 'import');
+        const peerFile = esmEntry(peer);
         if (peer?.pkg.version.startsWith('1.') && Number(peer.pkg.version.split('.')[1]) >= 51 && peerFile)
             return {...helper, peerFile, peerVersion: peer.pkg.version};
     } catch {
