@@ -4,15 +4,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.nio.file.Files
 
 class AngularTemplateReportTest {
-    @get:Rule
-    val temporaryFolder = TemporaryFolder()
-
     @Test
     fun `malformed findings cannot enter template review`() {
         for (finding in listOf(
@@ -57,6 +51,16 @@ class AngularTemplateReportTest {
         accepted(report("clean", integrations = """{"playwright":"1.6.0","webmcp":null}"""))
     }
 
+    @Test
+    fun `report rejects malformed utf8 and a nonzero worker exit`() {
+        val clean = report("clean").encodeToByteArray()
+        val malformed = clean + byteArrayOf(0xC3.toByte(), 0x28)
+        for (result in listOf(readTemplateReport(0, malformed), readTemplateReport(1, clean))) {
+            assertEquals("incomplete", result["status"].toString().trim('"'))
+            assertEquals("[]", result["findings"].toString())
+        }
+    }
+
     private fun report(
         status: String,
         findings: String = "[]",
@@ -65,11 +69,7 @@ class AngularTemplateReportTest {
     ): String =
         """{"schemaVersion":1,"status":"$status","analyzed":1,"partial":${status == "incomplete"},"findings":$findings,"skipped":$skipped,"integrations":$integrations}"""
 
-    private fun read(content: String): JsonObject {
-        val file = temporaryFolder.newFile().toPath()
-        Files.writeString(file, content)
-        return readTemplateReport(0, file)
-    }
+    private fun read(content: String): JsonObject = readTemplateReport(0, content.encodeToByteArray())
 
     private fun rejected(content: String) {
         val report = read(content)

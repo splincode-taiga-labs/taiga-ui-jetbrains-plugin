@@ -7,7 +7,12 @@ import kotlinx.serialization.json.jsonObject
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+private const val MAX_TEMPLATE_REPORT_BYTES = 1_048_576
 
 private val adapterFiles =
     listOf("worker", "scan", "contracts", "rules", "packages", "integrations", "compiler").map { "$it.mjs" } +
@@ -23,7 +28,6 @@ internal fun scanAngularTemplates(
     checkCancelled()
     if (node == null) return unavailableNode()
     val work = Files.createTempDirectory("taiga-templates-")
-    val output = work.resolve("report.json")
     try {
         adapterFiles.forEach { name ->
             val stream = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
@@ -33,7 +37,6 @@ internal fun scanAngularTemplates(
         val builder =
             ProcessBuilder(node, "--max-old-space-size=512", "worker.mjs", path, limit.toString())
                 .directory(work.toFile())
-                .redirectOutput(output.toFile())
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
         builder.environment().keys.removeIf { it.equals("NODE_OPTIONS", true) || it.equals("NODE_PATH", true) }
         val process =
@@ -41,14 +44,17 @@ internal fun scanAngularTemplates(
                 builder.start()
             } catch (_: IOException) {
                 checkCancelled()
-                return unavailableNode()
+                null
             }
-        awaitAngularWorker(process, checkCancelled)
-        val report = readTemplateReport(process.exitValue(), output)
-        checkCancelled()
-        return report
+        return if (process == null) {
+            unavailableNode()
+        } else {
+            val output = awaitAngularWorker(process, checkCancelled)
+            val report = readTemplateReport(process.exitValue(), output)
+            checkCancelled()
+            report
+        }
     } finally {
-        Files.deleteIfExists(output)
         adapterFiles.forEach { Files.deleteIfExists(work.resolve(it)) }
         Files.deleteIfExists(work)
     }
@@ -56,15 +62,14 @@ internal fun scanAngularTemplates(
 
 internal fun readTemplateReport(
     exitCode: Int,
-    output: Path,
+    output: ByteArray?,
 ): JsonObject {
-    if (exitCode != 0) return unavailableNode()
+    if (exitCode != 0 || output == null || output.size !in 1..MAX_TEMPLATE_REPORT_BYTES) return unavailableNode()
 
     // A version manager can exit successfully after printing its own diagnostic instead of starting Node.
     val report =
         try {
-            if (Files.size(output) !in 1..1_048_576) return unavailableNode()
-            Json.parseToJsonElement(Files.readString(output)) as? JsonObject
+            Json.parseToJsonElement(output.decodeToString(throwOnInvalidSequence = true)) as? JsonObject
         } catch (_: SerializationException) {
             null
         } catch (_: IOException) {
@@ -76,16 +81,27 @@ internal fun readTemplateReport(
 internal fun awaitAngularWorker(
     process: Process,
     checkCancelled: () -> Unit,
-) {
+): ByteArray? {
+    // Drain concurrently so a normal report larger than the pipe buffer can finish.
+    // Reading only one extra byte closes the pipe before a runaway launcher can fill the disk.
+    val output = FutureTask { process.inputStream.use { it.readNBytes(MAX_TEMPLATE_REPORT_BYTES + 1) } }
+    thread(isDaemon = true, name = "Taiga template report") { output.run() }
     try {
         val start = System.nanoTime()
-        while (!process.waitFor(100, TimeUnit.MILLISECONDS)) {
+        while (true) {
             checkCancelled()
+            val bytes = if (output.isDone) output.get() else null
+            if (bytes != null && (bytes.size > MAX_TEMPLATE_REPORT_BYTES || !process.isAlive)) {
+                return bytes.takeIf { it.size <= MAX_TEMPLATE_REPORT_BYTES }
+            }
             check(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(60)) { "Template analysis timed out." }
+            if (process.isAlive) process.waitFor(100, TimeUnit.MILLISECONDS) else Thread.sleep(100)
         }
-        checkCancelled()
+    } catch (_: ExecutionException) {
+        return null
     } finally {
         if (process.isAlive) process.destroyForcibly().waitFor()
+        output.cancel(true)
     }
 }
 
