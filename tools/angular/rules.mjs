@@ -425,7 +425,7 @@ export function inspect(text, inline, scope, report, skip) {
                             (p) =>
                                 !transparentContainer(p) || !/^<ng-container\s*>$/.test(p.startSourceSpan.toString()),
                         );
-                    const owner = chipOwner?.name === 'tui-textfield' ? chipOwner : parent;
+                    const owner = chipOwner || parent;
                     if (!owner || owner.name === 'ng-container') {
                         skip('unknown_owner');
                         continue;

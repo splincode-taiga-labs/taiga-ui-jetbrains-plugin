@@ -1992,6 +1992,16 @@ test('chip ownership crosses only bare ng-container elements', (t) => {
         assert.equal(scan(dir).status, 'clean');
     }
     for (const wrapper of [
+        '<ng-container>' + chip + '</ng-container>',
+        '<ng-container><ng-container>' + chip + '</ng-container></ng-container>',
+    ]) {
+        page('<div>' + wrapper + '</div>');
+        const invalid = scan(dir);
+        assert.equal(invalid.status, 'findings');
+        assert.equal(invalid.findings[0].id, 'TaigaMultiSelectTextfield');
+        assert.equal(invalid.findings[0].edit, undefined);
+    }
+    for (const wrapper of [
         '<ng-container #host>' + chip + '</ng-container>',
         '<ng-container *ngIf="visible">' + chip + '</ng-container>',
     ]) {

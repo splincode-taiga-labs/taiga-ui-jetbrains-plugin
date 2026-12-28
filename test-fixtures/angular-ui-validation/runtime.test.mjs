@@ -489,4 +489,11 @@ test('MultiSelect requires a multi owner even through bare ng-container', async 
     assert.equal(scan(app).status, 'clean');
     await page.evaluate((html) => window.mountMulti(html), fixed);
     await page.locator('tui-textfield').getByText('Ada', {exact: true}).first().waitFor({timeout: 3500});
+    const missingOwner = template.replaceAll('tui-textfield', 'div');
+    await assert.rejects(page.evaluate((html) => window.mountMulti(html), missingOwner), /NG0201/);
+    writeFileSync(app + '/multi.html', missingOwner);
+    const missing = scan(app);
+    assert.equal(missing.status, 'findings');
+    assert.equal(missing.findings[0].id, 'TaigaMultiSelectTextfield');
+    assert.equal(missing.findings[0].edit, undefined);
 });
