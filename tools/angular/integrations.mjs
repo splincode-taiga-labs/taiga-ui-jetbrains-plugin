@@ -16,11 +16,18 @@ function exportedFunctions(file, text, runtime = false) {
             const name = node.name.text;
             functions.add(name);
             const flags = ts.getCombinedModifierFlags(node);
-            if (flags & ts.ModifierFlags.Export && !(flags & ts.ModifierFlags.Default)) names.set(name, name);
+            if (flags & ts.ModifierFlags.Export && !(flags & ts.ModifierFlags.Default)) {
+                if (runtime && names.has(name)) return new Set();
+                names.set(name, name);
+            }
         }
         if (ts.isExportDeclaration(node) && !node.moduleSpecifier && !node.isTypeOnly) {
             for (const spec of node.exportClause?.elements ?? []) {
-                if (!spec.isTypeOnly) names.set(spec.name.text, (spec.propertyName ?? spec.name).text);
+                if (!spec.isTypeOnly) {
+                    // Duplicate exported names are ESM early errors, not parser diagnostics.
+                    if (runtime && names.has(spec.name.text)) return new Set();
+                    names.set(spec.name.text, (spec.propertyName ?? spec.name).text);
+                }
             }
         }
     }
