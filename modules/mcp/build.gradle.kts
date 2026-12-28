@@ -61,6 +61,7 @@ val ideModule = ":org.taigaui.designtokens.ide"
 
 dependencies {
     implementation(project(ideModule))
+    implementation("org.tomlj:tomlj:1.1.1")
     intellijPlatform {
         bundledPlugin("JavaScript")
         bundledPlugin("AngularJS")

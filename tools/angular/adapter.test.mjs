@@ -1106,7 +1106,9 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
 test('published WebMCP versions retain discovery and authorized read compatibility', async (t) => {
     for (const [name, version] of [
         ['webmcp-legacy', '0.1.1'],
-        ['@taiga-ui-labs/webmcp', '0.5.0'],
+        ['webmcp-v05', '0.5.0'],
+        ['webmcp-v06', '0.6.0'],
+        ['@taiga-ui-labs/webmcp', '0.7.0'],
     ]) {
         const app = directory(t, tmpdir());
         const source = join(fixture, 'node_modules', name);
@@ -1127,7 +1129,7 @@ test('published WebMCP versions retain discovery and authorized read compatibili
             data: {selected: true},
         });
         assert.deepEqual(await readControl(app, {project: app, connected: false, tool}), {status: 'skipped'});
-        write(join(target, 'package.json'), JSON.stringify({...manifest, version: '0.6.0'}));
+        write(join(target, 'package.json'), JSON.stringify({...manifest, version: '0.8.0'}));
         assert.equal(capabilities(app).webmcp, null);
     }
 });
@@ -1546,6 +1548,41 @@ test('table context uses Angular selector markers instead of DOM attribute bindi
         );
         assert.ok(report.findings.every((f) => !f.edit));
     }
+});
+
+test('table rows verify body context through bare ng-container', (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'page.ts');
+    const template = (html) => {
+        write(page, component('template:' + JSON.stringify(html)));
+        return scan(dir);
+    };
+    const table = (body, row = '<tr tuiTr><td tuiTd>Cell</td></tr>') =>
+        `<table tuiTable><tbody${body ? ' ' + body : ''}><ng-container>${row}</ng-container></tbody></table>`;
+    assert.equal(template(table('tuiTbody')).status, 'clean');
+    const cell = template(table('tuiTbody', '<tr><ng-container><td tuiTd>Cell</td></ng-container></tr>'));
+    assert.ok(cell.findings.some(({id}) => id === 'TaigaTableContext'));
+    for (const body of ['', '[attr.tuiTbody]="true"']) {
+        const report = template(table(body));
+        assert.ok(
+            report.findings.some(({id}) => id === 'TaigaTableContext'),
+            body,
+        );
+        assert.ok(report.findings.every((finding) => !finding.edit));
+    }
+});
+
+test('expanded table body is valid only with the installed body host directive', {skip: v4}, (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'page.ts');
+    const template = (html) => {
+        write(page, component('template:' + JSON.stringify(html)));
+        return scan(dir);
+    };
+    const expanded = '<table tuiTable><tbody tuiTableExpand><tr tuiTr><td tuiTd>Cell</td></tr></tbody></table>';
+    const rejected = expanded.replace('tuiTableExpand', '[attr.tuiTableExpand]="true"');
+    assert.equal(template(expanded).status, 'clean');
+    assert.ok(template(rejected).findings.some(({id}) => id === 'TaigaTableContext'));
 });
 
 test('namespace decorators keep exact offsets alongside named imports', (t) => {

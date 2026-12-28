@@ -27,16 +27,19 @@ val sharedMcpSources =
         .lineSequence()
         .filter(String::isNotBlank)
         .toSet()
-val adapterPackage = "org/taigaui/designtokens/mcp/"
+val pluginSources = rootProject.file("src/main/kotlin")
+val adapterSources =
+    fileTree(pluginSources) {
+        include("org/taigaui/designtokens/mcp/**")
+        exclude(sharedMcpSources)
+    }.files.map { it.relativeTo(pluginSources).invariantSeparatorsPath }
 
 kotlin {
     jvmToolchain(25)
     sourceSets.main {
-        kotlin.srcDir(rootProject.file("src/main/kotlin"))
+        kotlin.srcDir(pluginSources)
         kotlin.srcDir(rootProject.file("core/src/main/kotlin"))
-        kotlin.exclude { entry ->
-            entry.path.startsWith(adapterPackage) && entry.path !in sharedMcpSources
-        }
+        kotlin.exclude(adapterSources)
     }
 }
 

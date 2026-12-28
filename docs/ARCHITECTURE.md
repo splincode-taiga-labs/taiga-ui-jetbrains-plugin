@@ -123,7 +123,7 @@ For Select inspections, Angular resolves the component and directive receivers i
 The Project view migration action resolves the nearest Angular or Nx CLI workspace above the selected folder and
 shows the workspace root before running the official v4 to v5 update. Nx resolves through the installed package's `bin` mapping and runs with the selected Node executable. The project service serializes migrations and
 runs the local CLI in the background. Nx generates and executes its migration plan in separate steps.
-Both generated and saved plans must contain the Taiga UI v5 migration before execution; installing CDK v5 alone does not establish that the migration ran.
+Both generated and saved plans are read from regular files, bounded to 4 MiB of UTF-8 before parsing, and must contain the Taiga UI v5 migration before execution; installing CDK v5 alone does not establish that the migration ran. Before starting a new migration and after successful CLI execution, the installed CDK manifest must contain the canonical package name and expected major version. An npm alias to a different package does not satisfy either check.
 The Run window streams CLI output and the IDE refreshes files after the process finishes or is cancelled. Both native and MCP migration paths save only unsaved documents inside the selected workspace after confirmation. An unsaved migrations.json is rejected before saving any workspace documents; a vetoed or incomplete save blocks CLI execution.
 The saved-plan action resolves the same workspace, requires the Taiga UI v5 migration in its existing
 `migrations.json`, and previews every entry. It rechecks the full file, workspace manifest, installed Nx and CDK manifests, and resolved CLI entry path and content after confirmation.
@@ -132,7 +132,7 @@ A missing CDK manifest is recorded separately from an installed one; this is a r
 
 The optional WebStorm MCP toolset uses the same project directory rules, plan readers, confirmation dialogs, project
 migration lock, and CLI process. Inspection returns commands for a new migration or ordered entries for a saved
-plan, with a revision derived from the workspace and file contents. New migrations, including the native action, bind the workspace manifest, installed CLI and CDK manifests, and resolved CLI entry path and content. Execution checks the revision before
+plan, with a revision derived from the workspace and file contents. New migrations, including the native action, bind the workspace manifest, installed CLI and CDK manifests, and resolved CLI entry path and content. Both new and saved plans bound manifest reads to 1 MiB per file, including the Nx bin lookup. Execution checks the revision before
 confirmation and reloads the plan before launching the CLI. The MCP response includes a bounded tail of CLI output.
 
 Before migration, the optional `upgrade` mode of the existing MCP app inspection resolves the selected v4 scope using Doctor and runs the migration profile without the post-migration v5 prerequisite. It skips nested project and package boundaries. Select evidence comes from the same Angular PSI receiver checks as the editor. An optional reference TypeScript file is only used to verify local imports, selectors and the requested target release through the generation checks. Its app is not added to the scan. No release lookup or migration plan is needed. The report separates target evidence, limited pattern coverage and scan truncation.
@@ -287,7 +287,11 @@ The broad token-name catalog must not change value-resolution semantics. A token
 
 ### Installed package graph
 
-The installed-package scanner starts from the nearest `node_modules/@taiga-ui` scope for the source file. It resolves installed Taiga UI packages and follows style imports to preserve package precedence and override behavior. Physical package entries must match their canonical installed specifier, even when their directory is a symlink. npm aliases whose manifest name differs from that specifier cannot replace the canonical package or determine the documentation major. Installed metadata is read from valid JSON and top-level name/version fields; style-root discovery considers supported subpath keys in the actual exports object, not nested configuration or explicit null targets. This detects declared export shapes without resolving conditions or individual targets.
+The installed-package scanner starts from the nearest `node_modules/@taiga-ui` scope for the source file. It resolves installed Taiga UI packages and follows style imports to preserve package precedence and override behavior. Physical package entries must match their canonical installed specifier, even when their directory is a symlink. npm aliases whose manifest name differs from that specifier cannot replace the canonical package or determine the documentation major. Installed package manifests must be regular files containing valid UTF-8 JSON no larger than 1 MiB. Metadata uses top-level name/version fields; style-root discovery considers supported subpath keys in the actual exports object, not nested configuration or explicit null targets. This detects declared export shapes without resolving conditions or individual targets.
+
+The PnP reader accepts at most 32 MiB of UTF-8 metadata from the selected data file or inline loader. An oversized data file does not fall back to the loader.
+
+Yarn PnP paths distinguish physical directories ending in `.zip` from archive boundaries before issuer lookup and extraction. Missing archive paths remain unresolved.
 
 For Yarn PnP ZIP packages, materialization uses the canonical archive path together with its size and modification time
 as the archive revision. A symlink retarget to another archive must not reuse extracted bytes, even when both archives

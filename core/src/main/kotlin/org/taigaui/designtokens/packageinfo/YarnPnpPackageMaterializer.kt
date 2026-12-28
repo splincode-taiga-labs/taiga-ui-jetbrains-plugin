@@ -205,12 +205,7 @@ internal class YarnPnpPackageMaterializer(
         }.getOrDefault(false)
 
     private fun splitArchiveLocation(path: Path): ArchiveLocation? {
-        val archiveIndex =
-            (0 until path.nameCount)
-                .firstOrNull { index ->
-                    path.getName(index).toString().endsWith(ZIP_EXTENSION, ignoreCase = true)
-                }
-                ?: return null
+        val archiveIndex = zipSegmentIndex(path) ?: return null
         var archivePath = path.root ?: Path.of("")
 
         for (index in 0..archiveIndex) {
@@ -236,7 +231,6 @@ internal class YarnPnpPackageMaterializer(
         val MATERIALIZATION_LOCK = Any()
         const val PACKAGE_JSON = "package.json"
         const val COMPLETE_MARKER = ".complete"
-        const val ZIP_EXTENSION = ".zip"
         const val COPY_BUFFER_SIZE = 8192
         const val MAX_EXTRACTED_FILES = 20_000
         const val MAX_EXTRACTED_BYTES = 256L * 1024L * 1024L

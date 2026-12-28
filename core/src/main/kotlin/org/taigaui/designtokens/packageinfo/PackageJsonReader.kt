@@ -18,9 +18,7 @@ class PackageJsonReader {
     fun readVersion(packageJson: Path): String? = readMetadata(packageJson)?.version
 
     fun readMetadata(packageJson: Path): PackageJsonMetadata? =
-        runCatching { Files.readString(packageJson) }
-            .getOrNull()
-            ?.let(::parseMetadata)
+        readBoundedPackageJson(packageJson)?.let(::parseMetadata)
 
     private fun parseMetadata(content: String): PackageJsonMetadata? {
         val root =
@@ -29,16 +27,20 @@ class PackageJsonReader {
             } catch (_: JsonParseException) {
                 null
             } ?: return null
-        val name = root.readProperty("name") ?: return null
-        val version = root.readProperty("version") ?: return null
+        val name = root.readProperty("name")
+        val version = root.readProperty("version")
         val exports = root.get("exports") as? JsonObject
 
-        return PackageJsonMetadata(
-            name = name,
-            version = version,
-            exportsStyles = exports?.advertises("./styles") == true || exports?.advertises("./styles/*") == true,
-            exportsPackageRoot = exports?.advertises("./*") == true,
-        )
+        return if (name == null || version == null) {
+            null
+        } else {
+            PackageJsonMetadata(
+                name = name,
+                version = version,
+                exportsStyles = exports?.advertises("./styles") == true || exports?.advertises("./styles/*") == true,
+                exportsPackageRoot = exports?.advertises("./*") == true,
+            )
+        }
     }
 
     private fun JsonObject.readProperty(key: String): String? =
@@ -57,3 +59,13 @@ class PackageJsonReader {
         val GSON = GsonBuilder().setStrictness(Strictness.STRICT).create()
     }
 }
+
+internal fun readBoundedPackageJson(packageJson: Path): String? =
+    runCatching {
+        if (!Files.isRegularFile(packageJson)) return null
+        if (Files.size(packageJson) !in 1..MAX_MANIFEST_BYTES.toLong()) return null
+        val bytes = Files.newInputStream(packageJson).use { it.readNBytes(MAX_MANIFEST_BYTES + 1) }
+        bytes.takeIf { it.size <= MAX_MANIFEST_BYTES }?.decodeToString(throwOnInvalidSequence = true)
+    }.getOrNull()
+
+private const val MAX_MANIFEST_BYTES = 1024 * 1024

@@ -17,17 +17,8 @@ internal fun cacheCommand(
     if (update && args.offline) {
         return cliError(4, "offline", "Cache update requires network access. Existing snapshots remain available.")
     }
-    val target = args.value.ifEmpty { if (update) "documentation" else "all" }
-    require(target in setOf("documentation", "icons", "all")) { "Select documentation, icons, or all." }
-    require(args.version == null || target != "icons") { "--version applies to the documentation catalog." }
-
-    val majors =
-        args.version
-            ?.substringBefore('.')
-            ?.toInt()
-            ?.let(::listOf)
-            ?: if (update && installedMajor in listOf(4, 5)) listOf(requireNotNull(installedMajor)) else listOf(4, 5)
-    val docs = if (target == "icons") emptyList() else majors.mapNotNull(TaigaDocsSources::forMajor)
+    val target = cacheTarget(args, update)
+    val docs = cacheMajors(args, installedMajor, update, target).mapNotNull(TaigaDocsSources::forMajor)
     val refreshed = if (update) docs.associateWith(store::updateDocumentation) else emptyMap()
     val refreshIcons = update && target != "documentation"
     val updatedIcons = if (refreshIcons) store.updateIcons() else null
@@ -60,4 +51,28 @@ internal fun cacheCommand(
             }
         }
     return CliResponse(data, if (failed) 4 else 0)
+}
+
+private fun cacheTarget(
+    args: CliArguments,
+    update: Boolean,
+): String {
+    val target = args.value.ifEmpty { if (update) "documentation" else "all" }
+    require(target in setOf("documentation", "icons", "all")) { "Select documentation, icons, or all." }
+    require(args.version == null || target != "icons") { "--version applies to the documentation catalog." }
+    return target
+}
+
+private fun cacheMajors(
+    args: CliArguments,
+    installedMajor: Int?,
+    update: Boolean,
+    target: String,
+): List<Int> {
+    if (target == "icons") return emptyList()
+    return args.version
+        ?.substringBefore('.')
+        ?.toInt()
+        ?.let(::listOf)
+        ?: if (update && installedMajor in listOf(4, 5)) listOf(requireNotNull(installedMajor)) else listOf(4, 5)
 }

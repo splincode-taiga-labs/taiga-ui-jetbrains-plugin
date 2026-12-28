@@ -1,5 +1,6 @@
 package org.taigaui.designtokens.migration
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
@@ -76,6 +77,130 @@ class TaigaMigrationRevisionTest {
 
         assertThrows(IllegalStateException::class.java) { prepareNewTaigaMigration(root, root) }
     }
+
+    @Test
+    fun `new migration rejects a different installed package aliased to cdk`() {
+        val root = workspace("angular.json")
+        write(root.resolve("node_modules/@angular/cli/bin/ng.js"), "")
+        val manifest = root.resolve("node_modules/@taiga-ui/cdk/package.json")
+        write(manifest, """{"name":"@taiga-ui/core","version":"4.69.0"}""")
+
+        assertThrows(IllegalStateException::class.java) { prepareTaigaMigration(root, root) }
+
+        write(manifest, """{"name":"@taiga-ui/cdk","version":"4.69.0"}""")
+        assertEquals(root.toRealPath(), prepareTaigaMigration(root, root).root)
+    }
+
+    @Test
+    fun `migration cannot report v5 success for a different package aliased to cdk`() {
+        val root = workspace("angular.json")
+        write(root.resolve("node_modules/@angular/cli/bin/ng.js"), "")
+        val plan = prepareTaigaMigration(root, root)
+        val manifest = root.resolve("node_modules/@taiga-ui/cdk/package.json")
+        val commands = mutableListOf<List<String>>()
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                plan.run { arguments ->
+                    commands.add(arguments)
+                    write(manifest, """{"name":"@taiga-ui/core","version":"5.37.0"}""")
+                }
+            }
+        }
+
+        assertEquals(listOf(TaigaMigrationCli.ANGULAR.updateArguments), commands)
+        write(manifest, """{"name":"@taiga-ui/cdk","version":"5.37.0"}""")
+        plan.checkInstalledV5()
+    }
+
+    @Test
+    fun `saved Nx migration plan accepts exact byte limit and rejects larger input`() {
+        val root = workspace("nx.json")
+        write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"}}""")
+        write(root.resolve("node_modules/nx/bin/nx.js"), "")
+        val plan = root.resolve("migrations.json")
+        val content = migrationJson.padEnd(4 * 1024 * 1024)
+
+        write(plan, content)
+        assertEquals(content, prepareExistingNxMigration(root, root).snapshot)
+
+        write(plan, "$content ")
+        assertThrows(IllegalStateException::class.java) { prepareExistingNxMigration(root, root) }
+    }
+
+    @Test
+    fun `oversized generated Nx plan cannot start the second CLI phase`() {
+        val root = workspace("nx.json")
+        write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"}}""")
+        write(root.resolve("node_modules/nx/bin/nx.js"), "")
+        val plan = prepareTaigaMigration(root, root)
+        val commands = mutableListOf<List<String>>()
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                plan.run { arguments ->
+                    commands.add(arguments)
+                    if (commands.size == 1) {
+                        write(plan.migrationsFile, migrationJson.padEnd(4 * 1024 * 1024 + 1))
+                    }
+                }
+            }
+        }
+
+        assertEquals(listOf(TaigaMigrationCli.NX.updateArguments), commands)
+    }
+
+    @Test
+    fun `new migration rejects oversized workspace manifest`() = rejectsOversizedNewManifest("package.json")
+
+    @Test
+    fun `new migration rejects oversized Angular CLI manifest`() =
+        rejectsOversizedNewManifest("node_modules/@angular/cli/package.json")
+
+    private fun rejectsOversizedNewManifest(path: String) {
+        val root = workspace("angular.json")
+        write(root.resolve("node_modules/@angular/cli/bin/ng.js"), "")
+        val manifest = root.resolve(path)
+        val content = "{}".padEnd(1024 * 1024)
+        write(manifest, content)
+        prepareNewTaigaMigration(root, root)
+
+        write(manifest, "$content ")
+        val error = assertThrows(IllegalStateException::class.java) { prepareNewTaigaMigration(root, root) }
+        assertEquals(true, error.message?.contains("1 MiB limit"))
+    }
+
+    @Test
+    fun `saved migration rejects oversized Nx CLI manifest`() =
+        rejectsOversizedSavedManifest("node_modules/nx/package.json", """{"bin":{"nx":"./bin/nx.js"}}""")
+
+    @Test
+    fun `saved migration rejects oversized CDK manifest`() =
+        rejectsOversizedSavedManifest(
+            "node_modules/@taiga-ui/cdk/package.json",
+            """{"name":"@taiga-ui/cdk","version":"5.37.0"}""",
+        )
+
+    private fun rejectsOversizedSavedManifest(
+        path: String,
+        json: String,
+    ) {
+        val root = workspace("nx.json")
+        write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"}}""")
+        write(root.resolve("node_modules/nx/bin/nx.js"), "")
+        write(root.resolve("migrations.json"), migrationJson)
+        val manifest = root.resolve(path)
+        val content = json.padEnd(1024 * 1024)
+        write(manifest, content)
+        prepareExistingNxMigration(root, root)
+
+        write(manifest, "$content ")
+        val error = assertThrows(IllegalStateException::class.java) { prepareExistingNxMigration(root, root) }
+        assertEquals(true, error.message?.contains("1 MiB limit"))
+    }
+
+    private val migrationJson =
+        """{"migrations":[{"package":"@taiga-ui/cdk","name":"updateToV5","version":"5.0.0"}]}"""
 
     private fun workspace(config: String): Path {
         val root = temporaryFolder.root.toPath()

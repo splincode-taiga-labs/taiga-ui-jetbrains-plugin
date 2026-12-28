@@ -27,7 +27,7 @@ internal fun scanAngularTemplates(
     if (node == null) return unavailableNode()
     val work = Files.createTempDirectory("taiga-templates-")
     val output = work.resolve("report.json")
-    try {
+    return try {
         adapterFiles.forEach { name ->
             val stream = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
             checkNotNull(stream).use { Files.copy(it, work.resolve(name)) }
@@ -44,12 +44,16 @@ internal fun scanAngularTemplates(
                 builder.start()
             } catch (_: IOException) {
                 checkCancelled()
-                return unavailableNode()
+                null
             }
-        awaitAngularWorker(process, checkCancelled)
-        val report = readTemplateReport(process.exitValue(), output)
-        checkCancelled()
-        return report
+        if (process == null) {
+            unavailableNode()
+        } else {
+            awaitAngularWorker(process, checkCancelled)
+            val report = readTemplateReport(process.exitValue(), output)
+            checkCancelled()
+            report
+        }
     } finally {
         Files.deleteIfExists(output)
         adapterFiles.forEach { Files.deleteIfExists(work.resolve(it)) }
@@ -66,8 +70,11 @@ private fun readTemplateReport(
     // A version manager can exit successfully after printing its own diagnostic instead of starting Node.
     val report =
         try {
-            if (Files.size(output) !in 1..1_048_576) return unavailableNode()
-            Json.parseToJsonElement(Files.readString(output)) as? JsonObject
+            if (Files.size(output) in 1..1_048_576) {
+                Json.parseToJsonElement(Files.readString(output)) as? JsonObject
+            } else {
+                null
+            }
         } catch (_: SerializationException) {
             null
         } catch (_: IOException) {
@@ -77,13 +84,13 @@ private fun readTemplateReport(
 }
 
 private fun JsonObject.isTemplateReport(): Boolean {
-    val findings = get("findings") as? JsonArray ?: return false
-    val skipped = get("skipped") as? JsonArray ?: return false
-    val analyzed = get("analyzed") as? JsonPrimitive ?: return false
-    val count = analyzed.intOrNull ?: return false
+    val findings = get("findings") as? JsonArray
+    val skipped = get("skipped") as? JsonArray
+    val analyzed = get("analyzed") as? JsonPrimitive
+    val count = analyzed?.intOrNull
+    if (findings == null || skipped == null || count == null) return false
     val partial = skipped.isNotEmpty()
     val minimum = if (partial) 0 else 1
-    if (analyzed.isString || count < minimum) return false
 
     val status =
         when {
@@ -91,7 +98,9 @@ private fun JsonObject.isTemplateReport(): Boolean {
             findings.isNotEmpty() -> "findings"
             else -> "clean"
         }
-    return get("schemaVersion") == JsonPrimitive(1) &&
+    return analyzed?.isString == false &&
+        count >= minimum &&
+        get("schemaVersion") == JsonPrimitive(1) &&
         get("status") == JsonPrimitive(status) &&
         get("partial") == JsonPrimitive(partial)
 }

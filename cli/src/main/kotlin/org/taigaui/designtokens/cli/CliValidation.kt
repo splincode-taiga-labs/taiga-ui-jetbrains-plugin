@@ -10,6 +10,7 @@ import org.taigaui.designtokens.core.jsonArray
 import org.taigaui.designtokens.core.jsonStrings
 import org.taigaui.designtokens.diagnostics.TaigaAppFinder
 import org.taigaui.designtokens.diagnostics.TaigaDoctorPackage
+import org.taigaui.designtokens.diagnostics.TaigaDoctorReport
 import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
 import java.io.IOException
 import java.nio.file.Files
@@ -71,29 +72,51 @@ private class Validation(
         val manifest = app.resolve("package.json")
         val config = if (Files.exists(manifest)) readManifest(manifest) else JsonObject(emptyMap())
         if (config == null) return skip(scope, "invalid_manifest")
-        val packages = mutableListOf<TaigaDoctorPackage>()
-        for (name in TaigaProjectDoctor.RELEASE_PACKAGES.sorted()) {
-            checkCancellation()
-            val path =
-                generateSequence(app, Path::getParent)
-                    .map { it.resolve("node_modules/$name/package.json") }
-                    .firstOrNull { Files.exists(it) }
-            if (path == null) {
-                if (name == "@taiga-ui/core" || config.declares(name)) skip(scope, "missing_dependency", name)
-                continue
+        val packages =
+            TaigaProjectDoctor.RELEASE_PACKAGES.sorted().mapNotNull { name ->
+                inspectDependency(app, scope, config, name)
             }
-            val metadata = readManifest(path)
-            val version = metadata?.string("version")
-            if (metadata?.string("name") != name || version == null || !RELEASE.matches(version)) {
-                skip(scope, "invalid_dependency", name)
-                continue
-            }
-            packages.add(TaigaDoctorPackage(name, version, path, null))
-        }
         val report = doctor.compareReleases(packages)
-        val reference = report.reference ?: return
-        if (reference.name != "@taiga-ui/core") return
-        if (reference.version.substringBefore('.') !in setOf("4", "5")) return skip(scope, "unsupported_version")
+        val reference = report.reference?.takeIf { it.name == "@taiga-ui/core" }
+        if (reference != null) {
+            if (reference.version.substringBefore('.') in setOf("4", "5")) {
+                recordFindings(scope, report, reference.name)
+            } else {
+                skip(scope, "unsupported_version")
+            }
+        }
+    }
+
+    private fun inspectDependency(
+        app: Path,
+        scope: String,
+        config: JsonObject,
+        name: String,
+    ): TaigaDoctorPackage? {
+        checkCancellation()
+        val path =
+            generateSequence(app, Path::getParent)
+                .map { it.resolve("node_modules/$name/package.json") }
+                .firstOrNull { Files.exists(it) }
+        if (path == null) {
+            if (name == "@taiga-ui/core" || config.declares(name)) skip(scope, "missing_dependency", name)
+            return null
+        }
+        val metadata = readManifest(path)
+        val version = metadata?.string("version")
+        return if (metadata?.string("name") != name || version == null || !RELEASE.matches(version)) {
+            skip(scope, "invalid_dependency", name)
+            null
+        } else {
+            TaigaDoctorPackage(name, version, path, null)
+        }
+    }
+
+    private fun recordFindings(
+        scope: String,
+        report: TaigaDoctorReport,
+        referenceName: String,
+    ) {
         analyzed.add(scope)
         for (entry in report.packages.filter { it.expectedVersion != null }) {
             findings.add(
@@ -106,7 +129,7 @@ private class Validation(
                     put("package", entry.name)
                     put("installed", entry.version)
                     put("expected", entry.expectedVersion)
-                    put("reference", reference.name)
+                    put("reference", referenceName)
                 },
             )
         }

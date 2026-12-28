@@ -44,6 +44,34 @@ class YarnPnpManifestTest {
     }
 
     @Test
+    fun `zip named workspace directories do not hide the nearest issuer`() {
+        val temp = Files.createTempDirectory("pnp-zip-directory")
+        try {
+            val root = Files.createDirectories(temp.resolve("checkout.zip"))
+            val appRoot = Files.createDirectories(root.resolve("packages/app"))
+            val top = YarnPnpLocator(null, null)
+            val app = YarnPnpLocator("app", "workspace:packages/app")
+            val cached = YarnPnpLocator("cached", "npm:1")
+            val manifest =
+                manifest(
+                    root,
+                    packages =
+                        mapOf(
+                            top to info(top, "./"),
+                            app to info(app, "./packages/app"),
+                            cached to info(cached, "./.yarn/cache/pkg.zip/node_modules/pkg"),
+                        ),
+                )
+
+            assertEquals(appRoot, manifest.packagePath(app))
+            assertEquals(app, manifest.findIssuer(appRoot.resolve("src/file.ts")))
+            assertNull(manifest.packagePath(cached))
+        } finally {
+            temp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `manifest traverses taiga dependencies cycles aliases and top level fallback`() {
         val root = Files.createTempDirectory("pnp-manifest-deps")
         val top = YarnPnpLocator(null, null)
@@ -238,6 +266,35 @@ class YarnPnpManifestTest {
                 """{"packageRegistryData":[[null,[[null,{"packageLocation":"./","discardFromLookup":$value}]]]]}""",
             )
             assertNull(value, reader.read(root))
+        }
+    }
+
+    @Test
+    fun `reader bounds split and inline PnP manifests`() {
+        val root = Files.createTempDirectory("pnp-reader-limit")
+        val data = root.resolve(".pnp.data.json")
+        val loader = root.resolve(".pnp.cjs")
+        val reader = YarnPnpManifestReader()
+        val limit = 32 * 1024 * 1024
+        val json = """{"packageRegistryData":[],"enableTopLevelFallback":true}"""
+        val inline = "const RAW_RUNTIME_STATE = '$json';"
+
+        try {
+            Files.writeString(loader, inline)
+            Files.writeString(data, json + " ".repeat(limit - json.length))
+            assertEquals(data, requireNotNull(reader.read(root)).primarySource)
+            Files.writeString(data, " ", java.nio.file.StandardOpenOption.APPEND)
+            assertNull(reader.read(root))
+            Files.delete(data)
+
+            Files.writeString(loader, inline + " ".repeat(limit - inline.length))
+            assertEquals(loader, requireNotNull(reader.read(root)).primarySource)
+            Files.writeString(loader, " ", java.nio.file.StandardOpenOption.APPEND)
+            assertNull(reader.read(root))
+        } finally {
+            Files.deleteIfExists(data)
+            Files.deleteIfExists(loader)
+            Files.deleteIfExists(root)
         }
     }
 
