@@ -79,6 +79,41 @@ class TaigaMigrationRevisionTest {
     }
 
     @Test
+    fun `new migration rejects a different installed package aliased to cdk`() {
+        val root = workspace("angular.json")
+        write(root.resolve("node_modules/@angular/cli/bin/ng.js"), "")
+        val manifest = root.resolve("node_modules/@taiga-ui/cdk/package.json")
+        write(manifest, """{"name":"@taiga-ui/core","version":"4.69.0"}""")
+
+        assertThrows(IllegalStateException::class.java) { prepareTaigaMigration(root, root) }
+
+        write(manifest, """{"name":"@taiga-ui/cdk","version":"4.69.0"}""")
+        assertEquals(root.toRealPath(), prepareTaigaMigration(root, root).root)
+    }
+
+    @Test
+    fun `migration cannot report v5 success for a different package aliased to cdk`() {
+        val root = workspace("angular.json")
+        write(root.resolve("node_modules/@angular/cli/bin/ng.js"), "")
+        val plan = prepareTaigaMigration(root, root)
+        val manifest = root.resolve("node_modules/@taiga-ui/cdk/package.json")
+        val commands = mutableListOf<List<String>>()
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                plan.run { arguments ->
+                    commands.add(arguments)
+                    write(manifest, """{"name":"@taiga-ui/core","version":"5.37.0"}""")
+                }
+            }
+        }
+
+        assertEquals(listOf(TaigaMigrationCli.ANGULAR.updateArguments), commands)
+        write(manifest, """{"name":"@taiga-ui/cdk","version":"5.37.0"}""")
+        plan.checkInstalledV5()
+    }
+
+    @Test
     fun `saved Nx migration plan accepts exact byte limit and rejects larger input`() {
         val root = workspace("nx.json")
         write(root.resolve("node_modules/nx/package.json"), """{"bin":{"nx":"./bin/nx.js"}}""")

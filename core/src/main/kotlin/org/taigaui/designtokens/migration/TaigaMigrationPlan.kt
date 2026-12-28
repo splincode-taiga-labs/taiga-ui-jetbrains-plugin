@@ -180,7 +180,11 @@ private fun resolveNxBin(packageRoot: Path): Path? {
 internal fun Path.isRegularFileWithoutFollowingLinks(): Boolean = Files.isRegularFile(this, LinkOption.NOFOLLOW_LINKS)
 
 private fun installedCdkMajor(root: Path): String? =
-    PackageJsonReader().readVersion(root.resolve("node_modules/@taiga-ui/cdk/package.json"))?.substringBefore('.')
+    PackageJsonReader()
+        .readMetadata(root.resolve("node_modules/@taiga-ui/cdk/package.json"))
+        ?.takeIf { it.name == "@taiga-ui/cdk" }
+        ?.version
+        ?.substringBefore('.')
 
 internal val RUN_NX_MIGRATIONS = listOf("migrate", "--run-migrations=migrations.json")
 
