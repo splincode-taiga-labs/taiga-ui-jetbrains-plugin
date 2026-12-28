@@ -27,16 +27,20 @@ class PackageJsonReader {
             } catch (_: JsonParseException) {
                 null
             } ?: return null
-        val name = root.readProperty("name") ?: return null
-        val version = root.readProperty("version") ?: return null
+        val name = root.readProperty("name")
+        val version = root.readProperty("version")
         val exports = root.get("exports") as? JsonObject
 
-        return PackageJsonMetadata(
-            name = name,
-            version = version,
-            exportsStyles = exports?.advertises("./styles") == true || exports?.advertises("./styles/*") == true,
-            exportsPackageRoot = exports?.advertises("./*") == true,
-        )
+        return if (name == null || version == null) {
+            null
+        } else {
+            PackageJsonMetadata(
+                name = name,
+                version = version,
+                exportsStyles = exports?.advertises("./styles") == true || exports?.advertises("./styles/*") == true,
+                exportsPackageRoot = exports?.advertises("./*") == true,
+            )
+        }
     }
 
     private fun JsonObject.readProperty(key: String): String? =

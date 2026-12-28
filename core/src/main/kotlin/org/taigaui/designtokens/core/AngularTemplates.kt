@@ -28,7 +28,7 @@ internal fun scanAngularTemplates(
     checkCancelled()
     if (node == null) return unavailableNode()
     val work = Files.createTempDirectory("taiga-templates-")
-    try {
+    return try {
         adapterFiles.forEach { name ->
             val stream = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
             checkNotNull(stream).use { Files.copy(it, work.resolve(name)) }
@@ -46,7 +46,7 @@ internal fun scanAngularTemplates(
                 checkCancelled()
                 null
             }
-        return if (process == null) {
+        if (process == null) {
             unavailableNode()
         } else {
             val output = awaitAngularWorker(process, checkCancelled)

@@ -70,6 +70,16 @@ flowchart LR
     DocsIndex --> DocsDiskCache
 ```
 
+## Content modules
+
+The plugin distribution uses Plugin Model v2 with a required IDE content module and an optional native MCP
+content module. The IDE module compiles the existing editor and core sources without MCP Server on its
+compile classpath; the MCP module depends on the IDE module and owns the native adapter registrations.
+Both modules use disjoint source selections from the existing tree during the packaging migration. Kotlin
+friend paths are confined to our content modules to retain internal implementation contracts and root integration
+tests without exposing new public APIs. The required module still depends on JavaScript, Angular, CSS and JSON;
+technology-disabled and Focus EAP acceptance remains open. All 24 MCP descriptors and the plugin ID remain unchanged.
+
 ## Shared developer intelligence
 
 The plugin and standalone CLI compile the same sources under `core/src/main/kotlin` and ship the same

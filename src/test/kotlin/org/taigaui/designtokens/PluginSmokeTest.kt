@@ -15,26 +15,33 @@ class PluginSmokeTest {
 
         assertTrue(descriptor.contains("<id>org.taigaui.designtokens</id>"))
         assertTrue(descriptor.contains("<name>Taiga xUI Community</name>"))
+        assertTrue(descriptor.contains("name=\"org.taigaui.designtokens.ide\""))
+        assertTrue(descriptor.contains("name=\"org.taigaui.designtokens.mcp\""))
+        assertTrue(!descriptor.contains("<depends"))
+        val ideDescriptor = javaClass.classLoader.getResource("org.taigaui.designtokens.ide.xml")!!.readText()
+        val mcpDescriptor = javaClass.classLoader.getResource("org.taigaui.designtokens.mcp.xml")!!.readText()
+        assertTrue(mcpDescriptor.contains("com.intellij.mcpServer"))
+        assertTrue(mcpDescriptor.contains("TaigaMcpToolsProvider"))
         assertTrue(
-            descriptor.contains("com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"),
+            ideDescriptor.contains("com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"),
         )
         assertTrue(
-            descriptor.contains(
+            ideDescriptor.contains(
                 "<platform.backend.documentation.targetProvider",
             ),
         )
         assertTrue(
-            descriptor.contains(
+            ideDescriptor.contains(
                 "<platform.backend.documentation.lookupElementTargetProvider",
             ),
         )
         assertTrue(
-            descriptor.contains(
+            ideDescriptor.contains(
                 "org.taigaui.designtokens.documentation.TaigaQuickDocumentationTargetProvider",
             ),
         )
         assertTrue(
-            descriptor.contains(
+            ideDescriptor.contains(
                 "org.taigaui.designtokens.documentation.TaigaQuickDocumentationHoverPopupListener",
             ),
         )

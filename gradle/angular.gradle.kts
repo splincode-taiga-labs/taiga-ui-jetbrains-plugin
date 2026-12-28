@@ -1,6 +1,6 @@
 import org.gradle.language.jvm.tasks.ProcessResources
 
-val adapter = file(if (projectDir.name == "cli") "../tools/angular" else "tools/angular")
+val adapter = rootProject.file(if (rootProject.projectDir.name == "cli") "../tools/angular" else "tools/angular")
 val output = layout.buildDirectory.dir("angular-adapter")
 val stageAngularAdapter =
     tasks.register<Exec>("stageAngularAdapter") {

@@ -25,19 +25,20 @@ internal class TaigaLocalProject(
 
     fun documentation(version: String? = null): TaigaDocsSnapshot? {
         val major = version?.substringBefore('.')?.toInt() ?: installed?.majorVersion ?: return null
-        val docsSource = TaigaDocsSources.forMajor(major) ?: return null
-        val load = documentation[major] ?: store.localDocumentation(docsSource)?.also { documentation[major] = it }
-        val index = load?.index ?: return null
-        val context =
-            installed.takeIf { version == null } ?: TaigaUiProjectContext(
-                version = version ?: "$major",
-                majorVersion = major,
-                versionSourcePackage = "",
-                installedPackages = index.entities.flatMap { it.packageNames }.toSet(),
-                packageScopeIdentity = "",
-            )
-
-        return TaigaDocsSnapshot(context, index, filterVersion = version == null || '.' in version)
+        val docsSource = TaigaDocsSources.forMajor(major)
+        val load =
+            docsSource?.let { documentation[major] ?: store.localDocumentation(it)?.also { documentation[major] = it } }
+        return load?.index?.let { index ->
+            val context =
+                installed.takeIf { version == null } ?: TaigaUiProjectContext(
+                    version = version ?: "$major",
+                    majorVersion = major,
+                    versionSourcePackage = "",
+                    installedPackages = index.entities.flatMap { it.packageNames }.toSet(),
+                    packageScopeIdentity = "",
+                )
+            TaigaDocsSnapshot(context, index, filterVersion = version == null || '.' in version)
+        }
     }
 
     fun inspect(): TaigaDoctorReport =
