@@ -56,8 +56,8 @@ internal data class YarnPnpManifest(
         packages[locator]
             ?.packageLocation
             ?.let { location -> resolvePortablePackageLocation(root, location) }
-            ?.takeUnless(::containsZipSegment)
             ?.let(::resolveYarnVirtualPath)
+            ?.takeUnless(::containsZipSegment)
 
     fun reachableTaigaUiPackages(issuer: YarnPnpLocator): List<YarnPnpPackageInfo> {
         val result = linkedMapOf<YarnPnpLocator, YarnPnpPackageInfo>()
@@ -396,9 +396,12 @@ internal fun resolvePortablePackageLocation(
         .normalize()
 }
 
-internal fun containsZipSegment(path: Path): Boolean =
-    (0 until path.nameCount).any { index ->
-        path.getName(index).toString().endsWith(".zip", ignoreCase = true)
+internal fun containsZipSegment(path: Path): Boolean = zipSegmentIndex(path) != null
+
+internal fun zipSegmentIndex(path: Path): Int? =
+    (0 until path.nameCount).firstOrNull { index ->
+        path.getName(index).toString().endsWith(".zip", ignoreCase = true) &&
+            path.subpath(0, index + 1).let { prefix -> !Files.isDirectory(path.root?.resolve(prefix) ?: prefix) }
     }
 
 // Invalid virtual path metadata falls back to the original path instead of guessing.

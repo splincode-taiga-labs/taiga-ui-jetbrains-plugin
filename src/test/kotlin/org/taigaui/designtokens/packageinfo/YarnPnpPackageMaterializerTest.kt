@@ -159,6 +159,27 @@ class YarnPnpPackageMaterializerTest {
     }
 
     @Test
+    fun `materializes physical and archived packages inside zip named directories`() {
+        val temp = Files.createTempDirectory("pnp-zip-directory")
+        try {
+            val root = Files.createDirectories(temp.resolve("checkout.zip"))
+            val physical = Files.createDirectories(root.resolve("packages/core"))
+            Files.writeString(physical.resolve("package.json"), "{}")
+            val archive = root.resolve(".yarn/cache/core.zip")
+            val entryRoot = "node_modules/@taiga-ui/core"
+            createZip(archive, mapOf("$entryRoot/package.json" to "{}", "$entryRoot/token.css" to ":root{}"))
+            val materializer = YarnPnpPackageMaterializer(root.resolve("cache"))
+
+            assertEquals(physical.toRealPath(), materializer.materialize(root, "./packages/core", "physical")?.root)
+            val cached = requireNotNull(materializer.materialize(root, "./.yarn/cache/core.zip/$entryRoot", "cached"))
+            assertEquals(":root{}", Files.readString(cached.root.resolve("token.css")))
+            assertEquals(setOf(archive, archive.toRealPath()), cached.invalidationRoots)
+        } finally {
+            temp.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `retargeted archive symlink does not reuse an equal stamp cache`() {
         val root = Files.createTempDirectory("pnp-materializer-retarget")
         val firstArchive = root.resolve("old.zip")
