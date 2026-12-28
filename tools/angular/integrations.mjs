@@ -202,8 +202,10 @@ export async function readControl(app, bridge, signal) {
                 schema?.type !== 'object' ||
                 schema.additionalProperties !== false ||
                 !schema.properties ||
+                typeof schema.properties !== 'object' ||
+                Array.isArray(schema.properties) ||
                 Object.keys(schema.properties).length ||
-                schema.required?.length
+                (schema.required !== undefined && (!Array.isArray(schema.required) || schema.required.length))
             ) {
                 throw Error('Expected one read-only snapshot tool');
             }
