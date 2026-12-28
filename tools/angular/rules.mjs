@@ -93,6 +93,65 @@ export function inspect(text, inline, scope, report, skip) {
         return {offset: start + tag.length - 1, insert: ' multi'};
     }
 
+    function explicitSelectDropdown(node, owner) {
+        if (
+            !(node instanceof TmplAstTemplate) ||
+            node.tagName !== 'ng-template' ||
+            owner?.name !== 'tui-textfield' ||
+            hasMarker(owner, 'multi') ||
+            field?.selector !== 'tui-textfield:not([multi])' ||
+            lookup('TuiTextfieldDropdownDirective')?.selector !== 'ng-template[tuiTextfieldDropdown]' ||
+            lookup('TuiDropdownContent') ||
+            node.templateAttrs.length ||
+            node.attributes.length !== 1 ||
+            !plain(node, 'tuiTextfieldDropdown') ||
+            node.inputs.length ||
+            node.outputs.length ||
+            node.references.length ||
+            node.variables.length
+        )
+            return;
+        const wrapper = lookup('TuiDataListWrapperComponent');
+        const children = node.children.filter((child) => !(child instanceof TmplAstText && !child.value.trim()));
+        const [list] = children;
+        const select = elements(owner).filter(
+            (child) =>
+                child instanceof TmplAstElement &&
+                child.name === 'input' &&
+                plain(child, 'tuiSelect') &&
+                controlContract(child, 'tuiSelect'),
+        );
+        if (
+            wrapper?.selector !== 'tui-data-list-wrapper:not([labels]), tui-data-list-wrapper:not([labels])[new]' ||
+            !wrapper.inputs.some((input) => input.alias === 'items') ||
+            children.length !== 1 ||
+            !(list instanceof TmplAstElement) ||
+            list.name !== 'tui-data-list-wrapper' ||
+            list.outputs.length ||
+            list.references.length ||
+            !list.inputs.some((input) => propertyInput(input, 'items')) ||
+            attributes(list).length > 2 ||
+            !attributes(list).every(
+                (attr) =>
+                    propertyInput(attr, 'items') ||
+                    (attr.name === 'new' && (plain(list, 'new') || attr.type === BindingType.Attribute)),
+            ) ||
+            select.length !== 1 ||
+            !elements(owner).every(
+                (child) =>
+                    child === node ||
+                    child === select[0] ||
+                    (child instanceof TmplAstElement &&
+                        child.name === 'label' &&
+                        child.children.every(
+                            (text) => text instanceof TmplAstText || text instanceof TmplAstBoundText,
+                        )),
+            )
+        )
+            return;
+        return node.attributes[0];
+    }
+
     function dropdown(owner, kind) {
         if (!field || !owner || owner.name !== 'tui-textfield') return;
         const children = elements(owner);
@@ -102,9 +161,10 @@ export function inspect(text, inline, scope, report, skip) {
         const dropdownMarker = legacy ? 'tuiTextfieldDropdown' : 'tuiDropdown';
         const template = children.find(
             (n) =>
-                n instanceof TmplAstTemplate &&
-                n.templateAttrs.length === 1 &&
-                n.templateAttrs[0].name === dropdownMarker,
+                (n instanceof TmplAstTemplate &&
+                    n.templateAttrs.length === 1 &&
+                    n.templateAttrs[0].name === dropdownMarker) ||
+                (kind === 'Select' && explicitSelectDropdown(n, owner)),
         );
         // Structural directives, like control-flow blocks, can alter the
         // owner's visible children. Only the known dropdown template itself
@@ -125,8 +185,9 @@ export function inspect(text, inline, scope, report, skip) {
             skip('dynamic_dropdown_owner');
             return;
         }
-        const marker = template?.templateAttrs[0];
-        const list = template?.children[0];
+        const explicit = explicitSelectDropdown(template, owner);
+        const marker = template?.templateAttrs[0] ?? explicit;
+        const list = explicit ? elements(template)[0] : template?.children[0];
         if (!marker || !(list instanceof TmplAstElement)) return;
         const select = children.find((n) => n instanceof TmplAstElement && n.name === 'input' && plain(n, 'tuiSelect'));
         const staticSelectOwner =
@@ -191,10 +252,12 @@ export function inspect(text, inline, scope, report, skip) {
             !list.outputs.length &&
             !list.references.length &&
             marker.sourceSpan.toString() === marker.name &&
-            text[marker.sourceSpan.start.offset - 1] === '*' &&
-            !text.slice(marker.sourceSpan.end.offset).trimStart().startsWith('=')
+            (explicit ||
+                (text[marker.sourceSpan.start.offset - 1] === '*' &&
+                    !text.slice(marker.sourceSpan.end.offset).trimStart().startsWith('=')))
         ) {
             const edit =
+                !explicit &&
                 children.length === 2 &&
                 !attributes(owner).length &&
                 !owner.outputs.length &&
@@ -326,7 +389,8 @@ export function inspect(text, inline, scope, report, skip) {
                         );
                     }
                 }
-                if (node.templateAttrs.length || cell) walk(node.children, parents);
+                if (node.templateAttrs.length || cell || explicitSelectDropdown(node, parents.at(-1)))
+                    walk(node.children, parents);
                 else skip('projected_template');
                 continue;
             }
