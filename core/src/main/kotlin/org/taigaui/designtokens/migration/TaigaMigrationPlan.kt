@@ -169,12 +169,14 @@ private fun resolveNxBin(packageRoot: Path): Path? {
         }
     val entry = if (bin?.isJsonObject == true) bin.asJsonObject.get("nx") else bin
     val executable = entry?.takeIf(JsonElement::isJsonPrimitive)?.asJsonPrimitive
-    val path = executable?.takeIf { it.isString }?.asString?.takeIf(String::isNotBlank) ?: return null
+    val path = executable?.takeIf { it.isString }?.asString?.takeIf(String::isNotBlank)
     val relative =
-        try {
-            Path.of(path)
-        } catch (_: InvalidPathException) {
-            null
+        path?.let {
+            try {
+                Path.of(it)
+            } catch (_: InvalidPathException) {
+                null
+            }
         }
     return relative
         ?.takeIf { it.root == null }
