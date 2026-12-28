@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 
 internal data class ExistingNxMigrationPlan(
@@ -37,11 +38,25 @@ internal fun prepareExistingNxMigration(
         "No existing migrations.json was found in this Nx workspace."
     }
 
-    val snapshot = Files.readString(file)
+    val snapshot = readNxMigrationSnapshot(file)
     val entries = readTaigaMigrationEntries(snapshot)
 
     return ExistingNxMigrationPlan(workspace, snapshot, entries, workspace.migrationRevision(snapshot))
 }
+
+internal fun readNxMigrationSnapshot(file: Path): String {
+    check(file.isRegularFileWithoutFollowingLinks()) { "migrations.json must be a regular file." }
+    check(Files.size(file) <= MAX_MIGRATION_BYTES) { "migrations.json exceeds the 4 MiB limit." }
+    val bytes =
+        Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use {
+            it.readNBytes(MAX_MIGRATION_BYTES + 1)
+        }
+    check(bytes.size <= MAX_MIGRATION_BYTES) { "migrations.json exceeds the 4 MiB limit." }
+
+    return bytes.decodeToString(throwOnInvalidSequence = true)
+}
+
+private const val MAX_MIGRATION_BYTES = 4 * 1024 * 1024
 
 internal fun readTaigaMigrationEntries(snapshot: String): List<NxMigrationEntry> {
     val entries = readMigrationEntries(snapshot)
