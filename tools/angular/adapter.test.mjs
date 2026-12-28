@@ -21,6 +21,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {scan} from './scan.mjs';
 import {capabilities, readControl, checkSelection, verifyApplication} from './integrations.mjs';
 import {resolver} from './contracts.mjs';
+import {entry} from './packages.mjs';
 test('worker reports unsupported Node versions without a clean result', () => {
     for (const version of ['22.22.3', '22.23.0', '24.15.0', '24.24.0', '26.0.0', '26.3.1'])
         assert.equal(runtimeGap(version), null);
@@ -1266,6 +1267,93 @@ test('installed WebMCP requires a string version before authorizing a read', asy
     assert.deepEqual(
         outcomes,
         Array.from({length: 4}, () => [null, 'skipped']),
+    );
+    assert.equal(calls, 1);
+    write(manifest, JSON.stringify(pkg));
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    assert.equal(calls, 2);
+});
+
+test('invalid declaration export targets cannot produce a clean Angular scan', (t) => {
+    const dir = directory(t, root);
+    const pack = join(dir, 'node_modules/@taiga-ui/core');
+    cpSync(join(root, 'node_modules/@taiga-ui/core'), pack, {recursive: true});
+    const manifest = join(pack, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const spec = pkg.exports['.'];
+    write(
+        join(dir, 'button.ts'),
+        `import {Component} from '@angular/core';
+import {TuiButton} from '@taiga-ui/core';
+@Component({standalone: true, imports:[TuiButton], template:'<button tuiButton>Save</button>'})
+class Page {}`,
+    );
+    assert.equal(scan(dir).status, 'clean');
+    const outcomes = [];
+    for (const types of [spec.types.slice(2), '././' + spec.types.slice(2)]) {
+        write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, types}}}));
+        const report = scan(dir);
+        outcomes.push([report.status, report.analyzed]);
+    }
+    assert.deepEqual(outcomes, [
+        ['incomplete', 0],
+        ['incomplete', 0],
+    ]);
+    write(manifest, JSON.stringify(pkg));
+    assert.equal(scan(dir).status, 'clean');
+});
+
+test('invalid public export targets cannot authorize WebMCP reads', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const spec = pkg.exports['.'];
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, spec.default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    const resolvePublic = (kind) =>
+        spawnSync(
+            process.execPath,
+            [
+                ...(kind === 'types' ? ['--conditions=types'] : []),
+                '--input-type=module',
+                '-e',
+                'console.log(import.meta.resolve(' + JSON.stringify(name) + '))',
+            ],
+            {cwd: app, encoding: 'utf8'},
+        );
+    assert.equal(entry({path: target, pkg: {typings: spec.types.slice(2)}}, 'types'), join(target, spec.types));
+    assert.equal(resolvePublic('default').status, 0);
+    assert.equal(resolvePublic('types').status, 0);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const kind of ['default', 'types']) {
+        for (const value of [
+            spec[kind].slice(2),
+            join(target, spec[kind]),
+            '././' + spec[kind].slice(2),
+            './unused/../' + spec[kind].slice(2),
+        ]) {
+            write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, [kind]: value}}}));
+            assert.match(resolvePublic(kind).stderr, /ERR_INVALID_PACKAGE_TARGET/, value);
+            outcomes.push([capabilities(app).webmcp, (await readControl(app, bridge)).status]);
+        }
+    }
+    assert.deepEqual(
+        outcomes,
+        Array.from({length: 8}, () => [null, 'skipped']),
     );
     assert.equal(calls, 1);
     write(manifest, JSON.stringify(pkg));
