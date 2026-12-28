@@ -2816,3 +2816,45 @@ test('a shadowed types export cannot authorize WebMCP reads', async (t) => {
     assert.deepEqual(await readControl(app, bridge), {status: 'skipped'});
     assert.equal(calls, 1);
 });
+
+test('duplicate runtime function exports cannot establish WebMCP capability', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+    const runtime = join(target, manifest.exports['.'].default);
+    const original = readFileSync(runtime, 'utf8');
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, manifest.exports['.'].default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    assert.equal(capabilities(app).webmcp, manifest.version);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const invalid of [
+        'export function tuiWebMcpReadTool() {}\nexport {tuiWebMcpReadTool};',
+        'function first() {}\nfunction second() {}\nexport {first as tuiWebMcpReadTool, second as tuiWebMcpReadTool};',
+    ]) {
+        write(runtime, invalid);
+        const syntax = spawnSync(process.execPath, ['--check', runtime], {encoding: 'utf8'});
+        assert.notEqual(syntax.status, 0);
+        assert.match(syntax.stderr, /Duplicate export/);
+        outcomes.push([capabilities(app).webmcp, await readControl(app, bridge)]);
+    }
+    assert.deepEqual(outcomes, [
+        [null, {status: 'skipped'}],
+        [null, {status: 'skipped'}],
+    ]);
+    assert.equal(calls, 1);
+    write(runtime, original);
+    assert.equal(capabilities(app).webmcp, manifest.version);
+});
