@@ -1572,6 +1572,33 @@ test('table rows verify body context through bare ng-container', (t) => {
     }
 });
 
+test('body rows require a body context even in the table, head or foot', (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'page.ts');
+    const row = '<tr tuiTr><td tuiTd>Cell</td></tr>';
+    const template = (content) => {
+        const source = component('template:' + JSON.stringify(`<table tuiTable>${content}</table>`));
+        write(page, source);
+        return {source, report: scan(dir)};
+    };
+    assert.equal(template(`<tbody tuiTbody>${row}</tbody>`).report.status, 'clean');
+    assert.equal(template('<thead><tr tuiThGroup><th tuiTh>Header</th></tr></thead>').report.status, 'clean');
+    for (const content of [
+        row,
+        `<thead>${row}</thead>`,
+        `<tfoot>${row}</tfoot>`,
+        `<thead><ng-container>${row}</ng-container></thead>`,
+    ]) {
+        const {source, report} = template(content);
+        assert.equal(report.status, 'findings', content);
+        assert.equal(report.findings.length, 1, content);
+        const [finding] = report.findings;
+        assert.equal(finding.id, 'TaigaTableContext');
+        assert.equal(source.slice(finding.start, finding.end), 'tuiTr');
+        assert.equal(finding.edit, undefined);
+    }
+});
+
 test('expanded table body is valid only with the installed body host directive', {skip: v4}, (t) => {
     const dir = directory(t, root);
     const page = join(dir, 'page.ts');

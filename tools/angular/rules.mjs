@@ -388,10 +388,11 @@ export function inspect(text, inline, scope, report, skip) {
                             .includes(node.name + '[' + attr.name + ']') ||
                         (!row && tableParent?.name === 'tr' && !hasMarker(tableParent, 'tuiTr')) ||
                         (row &&
-                            tableParent?.name === 'tbody' &&
-                            !hasMarker(tableParent, 'tuiTbody') &&
                             body &&
-                            !expandableBody)
+                            (['table', 'thead', 'tfoot'].includes(tableParent?.name) ||
+                                (tableParent?.name === 'tbody' &&
+                                    !hasMarker(tableParent, 'tuiTbody') &&
+                                    !expandableBody)))
                     ) {
                         report(
                             'TaigaTableContext',
