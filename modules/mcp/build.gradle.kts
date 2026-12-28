@@ -21,7 +21,7 @@ java {
     }
 }
 
-// One shared allowlist defines the boundary between the two Kotlin compilations.
+// The shared allowlist defines the native MCP adapter boundary.
 val sharedMcpSources =
     providers
         .fileContents(rootProject.layout.projectDirectory.file("gradle/mcp-shared-sources.txt"))
@@ -58,9 +58,11 @@ sourceSets.main {
 }
 
 val ideModule = ":org.taigaui.designtokens.ide"
+val baseModule = ":org.taigaui.designtokens.base"
 
 dependencies {
     implementation(project(ideModule))
+    implementation(project(baseModule))
     implementation("org.tomlj:tomlj:1.1.1")
     intellijPlatform {
         bundledPlugin("JavaScript")
@@ -78,8 +80,9 @@ tasks.named<KotlinCompile>("compileKotlin") {
             .get()
             .incoming
             .artifactView {
-                componentFilter { it is ProjectComponentIdentifier && it.projectPath == ideModule }
+                componentFilter { it is ProjectComponentIdentifier && it.projectPath in setOf(ideModule, baseModule) }
             }.files,
         project(ideModule).layout.buildDirectory.dir("classes/kotlin/main"),
+        project(baseModule).layout.buildDirectory.dir("classes/kotlin/main"),
     )
 }

@@ -15,7 +15,8 @@ pluginManagement {
 
 rootProject.name = "taiga-ui-jetbrains-plugin"
 
-include(":org.taigaui.designtokens.ide", ":org.taigaui.designtokens.mcp")
+include(":org.taigaui.designtokens.base", ":org.taigaui.designtokens.ide", ":org.taigaui.designtokens.mcp")
+project(":org.taigaui.designtokens.base").projectDir = file("modules/base")
 project(":org.taigaui.designtokens.ide").projectDir = file("modules/ide")
 project(":org.taigaui.designtokens.mcp").projectDir = file("modules/mcp")
 

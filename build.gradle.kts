@@ -167,6 +167,7 @@ dependencies {
     testRuntimeOnly(kotlin("stdlib"))
 
     intellijPlatform {
+        pluginModule(implementation(project(":org.taigaui.designtokens.base")))
         pluginModule(implementation(project(":org.taigaui.designtokens.ide")))
         pluginModule(implementation(project(":org.taigaui.designtokens.mcp")))
         if (localIdePath == null) {
@@ -249,7 +250,8 @@ tasks.withType<Test>().configureEach {
 
 // All integration tests remain in the root plugin project, with access to internal declarations
 // of our content modules only. No external dependency is made a Kotlin friend.
-val contentModules = setOf(":org.taigaui.designtokens.ide", ":org.taigaui.designtokens.mcp")
+val contentModules =
+    setOf(":org.taigaui.designtokens.base", ":org.taigaui.designtokens.ide", ":org.taigaui.designtokens.mcp")
 
 tasks.named<KotlinCompile>("compileTestKotlin") {
     friendPaths.from(
@@ -266,9 +268,11 @@ tasks.named<KotlinCompile>("compileTestKotlin") {
 }
 
 val withoutMcp = providers.gradleProperty("withoutMcp").isPresent
+val withoutAngular = providers.gradleProperty("withoutAngular").isPresent
 
 tasks.test {
     systemProperty("taiga.test.withoutMcp", withoutMcp)
+    systemProperty("taiga.test.withoutAngular", withoutAngular)
     if (providers.gradleProperty("validationBenchmark").isPresent) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Measure the current WebStorm run") { true }
@@ -294,6 +298,7 @@ tasks.jacocoTestReport {
 tasks.named<org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask>("prepareTestSandbox") {
     disabledPlugins.add("org.jetbrains.plugins.vue")
     if (withoutMcp) disabledPlugins.add("com.intellij.mcpServer")
+    if (withoutAngular) disabledPlugins.add("AngularJS")
 }
 
 tasks {
