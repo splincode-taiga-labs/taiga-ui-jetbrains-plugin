@@ -1235,6 +1235,70 @@ test('template inspection lists only WebMCP helpers exported by both public entr
     assert.equal(scan(app).webmcpExports, undefined);
 });
 
+for (const [name, version] of [
+    ['webmcp', '0.7.0'],
+    ['playwright', '1.2.0'],
+]) {
+    for (const misplaced of [true, false]) {
+        test(`${name}: ${misplaced ? 'misconfigured default' : 'declaration-only runtime'} cannot establish helper capabilities`, async (t) => {
+            const app = directory(t, tmpdir());
+            const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
+            const report = () => {
+                const result = spawnSync(process.execPath, [worker, app, '50'], {encoding: 'utf8', timeout: 15000});
+                assert.ifError(result.error);
+                assert.equal(result.status, 0, result.stderr);
+                return JSON.parse(result.stdout);
+            };
+            const peer = 'node_modules/@playwright/test';
+            cpSync(join(fixture, peer), join(app, peer), {recursive: true});
+            const pack = 'node_modules/@taiga-ui-labs/' + name;
+            const target = join(app, pack);
+            cpSync(join(fixture, pack), target, {recursive: true});
+            const manifestFile = join(target, 'package.json');
+            const manifestText = readFileSync(manifestFile, 'utf8');
+            const manifest = JSON.parse(manifestText);
+            const entry = manifest.exports['.'];
+            const runtime = join(target, entry.default);
+            const original = readFileSync(runtime, 'utf8');
+            assert.equal(report().integrations[name], version);
+
+            if (misplaced) {
+                write(
+                    manifestFile,
+                    JSON.stringify({
+                        ...manifest,
+                        exports: {...manifest.exports, '.': {...entry, default: entry.types}},
+                    }),
+                );
+            } else {
+                const declarations =
+                    name === 'webmcp'
+                        ? 'declare function read(): void; export {read as tuiWebMcpReadTool};'
+                        : 'export declare function tuiSelect(): void; export declare function tuiComboBox(): void;';
+                write(runtime, declarations);
+                const syntax = spawnSync(process.execPath, ['--check', runtime], {encoding: 'utf8'});
+                assert.notEqual(syntax.status, 0);
+            }
+            const invalid = report();
+            assert.equal(invalid.integrations[name], null);
+            if (name === 'webmcp') {
+                assert.equal(invalid.webmcpExports, undefined);
+                let calls = 0;
+                const result = await readControl(app, {
+                    project: app,
+                    connected: true,
+                    tool: {annotations: {readOnlyHint: true}, execute: () => ++calls},
+                });
+                assert.deepEqual(result, {status: 'skipped'});
+                assert.equal(calls, 0);
+            }
+            write(manifestFile, manifestText);
+            write(runtime, original);
+            assert.equal(report().integrations[name], version);
+        });
+    }
+}
+
 test('discovery ignores commented, renamed and type-only helper exports without running the module', (t) => {
     const dir = directory(t, tmpdir());
     const app = join(dir, 'consumer');
