@@ -6,13 +6,13 @@ import ts from 'typescript';
 import {entry, installed, read, workspace} from './packages.mjs';
 
 // The supported FESM packages expose local functions either directly or via named exports.
-function exportedFunctions(file, text) {
+function exportedFunctions(file, text, runtime = false) {
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
     if (source.parseDiagnostics.length) return new Set();
     const functions = new Set();
     const names = new Map();
     for (const node of source.statements) {
-        if (ts.isFunctionDeclaration(node) && node.name) {
+        if (ts.isFunctionDeclaration(node) && node.name && (!runtime || node.body)) {
             const name = node.name.text;
             functions.add(name);
             const flags = ts.getCombinedModifierFlags(node);
@@ -37,7 +37,7 @@ function capability(app, name, versions, required, withFingerprint = false) {
         const types = exportedFunctions(typesFile, typesText);
         if (!required.every((symbol) => types.has(symbol))) return;
         const runtimeText = read(file);
-        const runtime = exportedFunctions(file, runtimeText);
+        const runtime = exportedFunctions(file, runtimeText, true);
         if (!required.every((symbol) => runtime.has(symbol))) return;
         const result = {file, version: pack.pkg.version, exports: types.intersection(runtime)};
         if (withFingerprint) {
