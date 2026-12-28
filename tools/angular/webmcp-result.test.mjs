@@ -28,7 +28,7 @@ const malformed = [
 ];
 
 test('direct WebMCP reads require the single text snapshot emitted by published helpers', async (t) => {
-    for (const name of ['webmcp-legacy', 'webmcp-v05', '@taiga-ui-labs/webmcp']) {
+    for (const name of ['webmcp-legacy', 'webmcp-v05', 'webmcp-v06', '@taiga-ui-labs/webmcp']) {
         await t.test(name, async () => {
             const {tuiWebMcpReadTool} = await import(
                 new URL('node_modules/' + name + '/fesm2022/taiga-ui-labs-webmcp.mjs', fixture)
