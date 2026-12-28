@@ -49,7 +49,8 @@ export function installed(app, name, root = workspace(app), canonical = name) {
             const path = realpathSync(folder);
             if (!within(root, path)) return;
             const pkg = readManifest(join(path, 'package.json'));
-            if (pkg.name !== canonical || !/^\d+\.\d+\.\d+$/.test(pkg.version)) return;
+            if (pkg.name !== canonical || typeof pkg.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(pkg.version))
+                return;
             return {path, pkg};
         }
         if (dir === root) break;

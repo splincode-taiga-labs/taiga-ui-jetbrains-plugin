@@ -47,6 +47,21 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         assert.deepEqual(report.skipped, []);
         assert.deepEqual(report.findings, []);
 
+        // A JSON array can coerce to a version string but is not package metadata.
+        const installedManifest = join(pkg, 'package.json');
+        const installedMetadata = {name: '@taiga-ui/core', version: '5.37.0', exports: {'.': {types: './index.d.ts'}}};
+        for (const version of [['5.37.0'], [['5.37.0']]]) {
+            writeFileSync(installedManifest, JSON.stringify({...installedMetadata, version}));
+            const invalid = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
+            assert.ifError(invalid.error);
+            assert.equal(invalid.status, 0, invalid.stderr);
+            const rejected = JSON.parse(invalid.stdout);
+            assert.equal(rejected.status, 'incomplete');
+            assert.equal(rejected.analyzed, 0);
+            assert.ok(rejected.skipped.some(({reason}) => reason === 'ambiguous_version'));
+        }
+        writeFileSync(installedManifest, JSON.stringify(installedMetadata));
+
         // A false standalone declaration is not a valid Angular import on any supported Node runtime.
         writeFileSync(declaration, standalone.replace('never, true>', 'never, false>'));
         const legacy = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
