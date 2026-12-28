@@ -60,6 +60,17 @@ export function entry(pack, kind, key = '.') {
     const spec = pack?.pkg.exports?.[key];
     const value = spec?.[kind] ?? (kind === 'types' && !pack?.pkg.exports ? pack?.pkg.typings : undefined);
     if (typeof value !== 'string') return;
+    // Public exports are relative URL targets, not arbitrary normalized file paths.
+    // Legacy typings is a file path and does not require the './' prefix.
+    if (
+        pack?.pkg.exports &&
+        (!value.startsWith('./') ||
+            value
+                .slice(2)
+                .split(/[\\/]/)
+                .some((part) => /^(?:\.{1,2}|node_modules)$/i.test(part)))
+    )
+        return;
     const file = resolve(pack.path, value);
     if (!within(pack.path, file) || !existsSync(file) || !statSync(file).isFile() || realpathSync(file) !== file)
         return;
