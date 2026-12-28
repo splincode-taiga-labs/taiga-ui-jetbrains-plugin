@@ -82,3 +82,106 @@ test('native read results reject conflicting or non-text content and preserve bo
         data: {expanded: false, selected: false},
     });
 });
+
+test('native read rejects malformed empty input schemas before dispatch', async (t) => {
+    const url = 'https://taiga-ui.test/';
+    const name = 'readSelection';
+    const schema = {type: 'object', properties: {}, additionalProperties: false};
+    let calls = 0;
+    const page = Object.assign(new EventEmitter(), {
+        url: () => url,
+        isClosed: () => false,
+        mainFrame: () => null,
+        webmcp: {
+            tools: async () => [],
+            callTool: async () => {
+                calls++;
+                return valid;
+            },
+        },
+    });
+    const bridge = {project, connected: true, page, url, name};
+    const discover = (inputSchema) => {
+        page.webmcp.tools = async () => [{name, annotations: {readOnly: true}, inputSchema}];
+    };
+    for (const inputSchema of [schema, {...schema, required: []}]) {
+        discover(inputSchema);
+        assert.deepEqual(await readControl(project, bridge), passed);
+    }
+    assert.equal(calls, 2);
+    for (const inputSchema of [
+        {...schema, properties: []},
+        {...schema, properties: 1},
+        {...schema, properties: true},
+        {...schema, required: ''},
+        {...schema, required: {}},
+        {...schema, required: null},
+        {...schema, required: false},
+    ]) {
+        await t.test(JSON.stringify(inputSchema), async () => {
+            discover(inputSchema);
+            const before = calls;
+            const result = await readControl(project, bridge);
+            assert.equal(calls, before);
+            assert.deepEqual(result, failed);
+            assert.equal(page.listenerCount('framenavigated'), 0);
+        });
+    }
+});
+
+test('native read invalidates a replaced page WebMCP connection', async (t) => {
+    const url = 'https://taiga-ui.test/';
+    const name = 'readSelection';
+    const descriptor = {
+        name,
+        annotations: {readOnly: true},
+        inputSchema: {type: 'object', properties: {}, additionalProperties: false},
+    };
+
+    for (const stage of ['discovery', 'read']) {
+        await t.test(stage, async () => {
+            const started = Promise.withResolvers();
+            const pending = Promise.withResolvers();
+            let calls = 0;
+            const native = {
+                tools: async () => {
+                    if (stage === 'discovery') {
+                        started.resolve();
+                        await pending.promise;
+                    }
+                    return [descriptor];
+                },
+                callTool: async () => {
+                    calls++;
+                    if (stage === 'read') {
+                        started.resolve();
+                        await pending.promise;
+                    }
+                    return valid;
+                },
+            };
+            const page = Object.assign(new EventEmitter(), {
+                url: () => url,
+                isClosed: () => false,
+                mainFrame: () => null,
+                webmcp: native,
+            });
+            const bridge = {project, connected: true, page, url, name};
+            const read = readControl(project, bridge);
+            await started.promise;
+            page.webmcp = {
+                tools: async () => [descriptor],
+                callTool: async () => ({content: [text({selected: false})]}),
+            };
+            pending.resolve();
+
+            assert.deepEqual(await read, {status: 'skipped'});
+            assert.equal(calls, stage === 'read' ? 1 : 0);
+            assert.equal(page.listenerCount('framenavigated'), 0);
+            assert.deepEqual(await readControl(project, bridge), {
+                status: 'passed',
+                data: {selected: false},
+            });
+        });
+    }
+});

@@ -2,10 +2,7 @@ package org.taigaui.designtokens.core
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.IOException
 import java.nio.file.Files
@@ -61,7 +58,7 @@ internal fun scanAngularTemplates(
     }
 }
 
-private fun readTemplateReport(
+internal fun readTemplateReport(
     exitCode: Int,
     output: Path,
 ): JsonObject {
@@ -81,28 +78,6 @@ private fun readTemplateReport(
             null
         }
     return report?.takeIf(JsonObject::isTemplateReport) ?: unavailableNode()
-}
-
-private fun JsonObject.isTemplateReport(): Boolean {
-    val findings = get("findings") as? JsonArray
-    val skipped = get("skipped") as? JsonArray
-    val analyzed = get("analyzed") as? JsonPrimitive
-    val count = analyzed?.intOrNull
-    if (findings == null || skipped == null || count == null) return false
-    val partial = skipped.isNotEmpty()
-    val minimum = if (partial) 0 else 1
-
-    val status =
-        when {
-            partial -> "incomplete"
-            findings.isNotEmpty() -> "findings"
-            else -> "clean"
-        }
-    return analyzed?.isString == false &&
-        count >= minimum &&
-        get("schemaVersion") == JsonPrimitive(1) &&
-        get("status") == JsonPrimitive(status) &&
-        get("partial") == JsonPrimitive(partial)
 }
 
 internal fun awaitAngularWorker(
