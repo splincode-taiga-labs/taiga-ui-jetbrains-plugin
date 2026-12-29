@@ -42,7 +42,9 @@ def verify(distribution: Path) -> None:
     ide_entry, ide_names, ide = descriptors[IDE + ".xml"]
     mcp_entry, mcp_names, mcp = descriptors[MCP + ".xml"]
     assert "/lib/modules/" not in root_entry
-    assert all("/lib/modules/" in entry for entry in (base_entry, ide_entry, mcp_entry))
+    for module, entry in ((BASE, base_entry), (IDE, ide_entry), (MCP, mcp_entry)):
+        expected = f"{root_entry.rsplit('/', 1)[0]}/modules/{module}.jar"
+        assert entry == expected, f"Expected {expected}, found {entry}"
     assert len({root_entry, base_entry, ide_entry, mcp_entry}) == 4
     assert root.findtext("id") == "org.taigaui.designtokens"
     assert root.find("depends") is None
