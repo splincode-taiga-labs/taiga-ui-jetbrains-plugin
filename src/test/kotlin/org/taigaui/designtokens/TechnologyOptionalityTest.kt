@@ -7,14 +7,20 @@ import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 
 class TechnologyOptionalityTest : BasePlatformTestCase() {
-    fun testFileLocalCompletionSurvivesDisabledAngular() {
-        val withoutAngular = java.lang.Boolean.getBoolean("taiga.test.withoutAngular")
-        val angular = PluginManagerCore.getPlugin(PluginId.getId("AngularJS"))
+    fun testFileLocalCompletionSurvivesDisabledTechnology() {
+        val withoutTechnology = System.getProperty("taiga.test.withoutTechnology", "")
+        val withoutMcp = java.lang.Boolean.getBoolean("taiga.test.withoutMcp")
+        val fullIde = withoutTechnology.isEmpty()
         val taiga = PluginManagerCore.getPlugin(PluginId.getId("org.taigaui.designtokens"))
 
-        assertEquals(!withoutAngular, angular?.isEnabled == true)
+        if (!fullIde) {
+            val technology = PluginManagerCore.getPlugin(PluginId.getId(withoutTechnology))
+            assertFalse("$withoutTechnology must be disabled", technology?.isEnabled == true)
+        }
         assertTrue("The Taiga plugin must remain enabled", taiga?.isEnabled == true)
-        assertEquals(!withoutAngular, ActionManager.getInstance().getAction("TaigaUI.ShowDocumentationCard") != null)
+        val actions = ActionManager.getInstance()
+        assertEquals(fullIde, actions.getAction("TaigaUI.ShowDocumentationCard") != null)
+        assertEquals(fullIde && !withoutMcp, actions.getAction("TaigaUI.ConnectWebStormMcp") != null)
 
         myFixture.configureByText("template.html", """<button (click.p<caret>)="handle()"></button>""")
         DumbModeTestUtils.runInDumbModeSynchronously(project) {

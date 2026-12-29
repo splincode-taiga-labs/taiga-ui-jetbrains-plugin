@@ -269,10 +269,12 @@ tasks.named<KotlinCompile>("compileTestKotlin") {
 
 val withoutMcp = providers.gradleProperty("withoutMcp").isPresent
 val withoutAngular = providers.gradleProperty("withoutAngular").isPresent
+val withoutTechnology = providers.gradleProperty("withoutTechnology").orNull ?: if (withoutAngular) "AngularJS" else ""
+require(withoutTechnology in setOf("", "AngularJS", "JavaScript", "com.intellij.css", "com.intellij.modules.json"))
 
 tasks.test {
     systemProperty("taiga.test.withoutMcp", withoutMcp)
-    systemProperty("taiga.test.withoutAngular", withoutAngular)
+    systemProperty("taiga.test.withoutTechnology", withoutTechnology)
     if (providers.gradleProperty("validationBenchmark").isPresent) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Measure the current WebStorm run") { true }
@@ -298,7 +300,7 @@ tasks.jacocoTestReport {
 tasks.named<org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask>("prepareTestSandbox") {
     disabledPlugins.add("org.jetbrains.plugins.vue")
     if (withoutMcp) disabledPlugins.add("com.intellij.mcpServer")
-    if (withoutAngular) disabledPlugins.add("AngularJS")
+    if (withoutTechnology.isNotEmpty()) disabledPlugins.add(withoutTechnology)
 }
 
 tasks {

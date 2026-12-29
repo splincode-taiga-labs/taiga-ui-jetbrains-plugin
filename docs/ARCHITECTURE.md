@@ -81,9 +81,8 @@ modules and preserves all 24 descriptors and the plugin ID.
 
 Source selections are disjoint. Kotlin friend paths are limited to our modules, including root integration
 tests. The ZIP verifier checks module ownership and forbidden technology class references in the base.
-CI includes a WebStorm fixture with AngularJS disabled that requires the base completion to remain available
-in Dumb Mode and the IDE-dependent documentation action to be absent. Focus EAP and further
-missing-technology runtime acceptance remain open.
+CI exercises WebStorm with AngularJS, JavaScript, CSS or JSON disabled in separate test runs. Each run requires
+base HTML completion in Dumb Mode and the IDE and MCP actions to be absent. Focus EAP acceptance remains open.
 
 ## Shared developer intelligence
 
@@ -463,7 +462,7 @@ The bounded action-context stamp check acquires a read lock for its PSI/document
 
 CSS unit helpers are intentionally stateless editor features. They do not participate in token discovery, project graphs, caches, or package resolution.
 
-The `rem` inlay feature uses a dumb-aware stylesheet/HTML provider that reads file-local text and a separate embedded JavaScript provider that retains Angular host PSI and injection handling. Both share the same conversion, presentation and project cache. This is a preparatory class boundary, not yet a Plugin Model v2 module split.
+The `rem` inlay feature uses a dumb-aware stylesheet/HTML provider that reads file-local text and a separate embedded JavaScript provider that retains Angular host PSI and injection handling. Both share the same conversion, presentation and project cache. The file-local provider belongs to the required base content module; the embedded JavaScript provider belongs to the optional IDE module.
 
 The `rem` inlay feature:
 
