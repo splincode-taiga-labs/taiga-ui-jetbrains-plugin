@@ -1850,6 +1850,47 @@ test('native WebMCP only invokes an authorized read on the original page', async
     assert.equal(page.listenerCount('framenavigated'), 0);
 });
 
+test('native WebMCP discards rejected calls from a replaced page', async () => {
+    const project = realpathSync(fixture);
+    const url = 'https://taiga-ui.test/';
+    const name = 'readSelection';
+    const frame = {};
+    const descriptor = {
+        name,
+        annotations: {readOnly: true},
+        inputSchema: {type: 'object', properties: {}, additionalProperties: false},
+    };
+    let started = Promise.withResolvers();
+    let response = Promise.withResolvers();
+    const page = Object.assign(new EventEmitter(), {
+        url: () => url,
+        isClosed: () => false,
+        mainFrame: () => frame,
+        webmcp: {
+            tools: async () => [descriptor],
+            callTool: () => {
+                started.resolve();
+                return response.promise;
+            },
+        },
+    });
+    const bridge = {project, connected: true, page, url, name};
+    const pending = readControl(project, bridge);
+    await started.promise;
+    page.emit('framenavigated', frame);
+    response.reject(Error('Execution context destroyed'));
+    assert.deepEqual(await pending, {status: 'skipped'});
+    assert.equal(page.listenerCount('framenavigated'), 0);
+
+    started = Promise.withResolvers();
+    response = Promise.withResolvers();
+    const current = readControl(project, bridge);
+    await started.promise;
+    response.reject(Error('Current tool failed'));
+    assert.deepEqual(await current, {status: 'failed'});
+    assert.equal(page.listenerCount('framenavigated'), 0);
+});
+
 test('WebMCP discards evidence after a consumer switch or compatible package replacement', async (t) => {
     const dir = directory(t, tmpdir());
     const pack = 'node_modules/@taiga-ui-labs/webmcp';

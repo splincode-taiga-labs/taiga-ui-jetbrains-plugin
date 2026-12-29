@@ -183,6 +183,15 @@ export async function readControl(app, bridge, signal) {
     const onNavigation = (frame) => {
         if (frame === page.mainFrame()) navigated = true;
     };
+    const onRequest = (request) => {
+        // A navigation can destroy the tool before framenavigated is emitted.
+        if (!request.isNavigationRequest()) return;
+        try {
+            if (request.frame() === page.mainFrame()) navigated = true;
+        } catch {
+            // A new frame may not exist yet; framenavigated still tracks the main frame.
+        }
+    };
     const connected = () =>
         bridge.project === root &&
         bridge.connected === true &&
@@ -202,7 +211,10 @@ export async function readControl(app, bridge, signal) {
     };
     try {
         if (!connected()) return {status: 'skipped'};
-        if (native) page.on('framenavigated', onNavigation);
+        if (native) {
+            page.on('framenavigated', onNavigation);
+            page.on('request', onRequest);
+        }
         const invalidated = Symbol('invalidated');
         const result = await boundedRead(async (deadline) => {
             if (!native) return tool.execute();
@@ -248,9 +260,18 @@ export async function readControl(app, bridge, signal) {
         return Object.keys(data).length ? {status: 'passed', data} : {status: 'failed'};
     } catch {
         signal?.throwIfAborted();
+        // A rejected read from a replaced page is no longer evidence about the current page.
+        try {
+            if (!current()) return {status: 'skipped'};
+        } catch {
+            // If the connection itself cannot be checked, retain the failure.
+        }
         return {status: 'failed'};
     } finally {
-        if (native) page.off('framenavigated', onNavigation);
+        if (native) {
+            page.off('framenavigated', onNavigation);
+            page.off('request', onRequest);
+        }
     }
 }
 
