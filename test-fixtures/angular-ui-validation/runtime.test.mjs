@@ -351,6 +351,30 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         assert.equal(result.compiler, 'skipped');
         assert.deepEqual(result.webmcp, web ? { status: 'passed', data: { selected: pw && good } } : { status: 'skipped' });
         assert.equal(await selected(), pw && good);
+        if (scenario === 'playwright') {
+            // Reuse the installed helper's peer: loading a second @playwright/test copy
+            // in this process fails before the selection callback can run.
+            await page.evaluate(() => window.mount('option', true).then(() => null));
+            let observed = false;
+            let reloaded = false;
+            const stale = await verifyApplication(app, {
+                report,
+                selection: {
+                    host: page.locator('tui-textfield'),
+                    label: 'Ada',
+                    selected: async () => {
+                        await page.locator('output').getByText('Ada', { exact: true }).waitFor();
+                        observed = await selected();
+                        await page.reload();
+                        reloaded = true;
+                        return observed;
+                    },
+                },
+            });
+            assert.ok(observed, 'Read the selected model before navigation');
+            assert.ok(reloaded, 'Reload finished before returning evidence');
+            assert.deepEqual(stale.playwright, { status: 'skipped', reason: 'page_changed' });
+        }
         if (web) {
             await page.evaluate(() => window.mount('button', true).then(() => null));
             assert.equal((await page.webmcp.tools()).some(({ name }) => name === bridge.name), false);
