@@ -27,7 +27,10 @@ export function read(file, limit = 1048576) {
 // Node accepts a leading UTF-8 BOM in package.json. Keep it in source
 // reads for offsets, but remove it only at the JSON boundary.
 export function readManifest(file) {
-    return JSON.parse(read(file).replace(/^\uFEFF/, ''));
+    if (realpathSync(file) !== file) throw Error('unsupported manifest');
+    const manifest = JSON.parse(read(file).replace(/^\uFEFF/, ''));
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw Error('unsupported manifest');
+    return manifest;
 }
 export function workspace(app) {
     let root = app;
@@ -46,7 +49,8 @@ export function installed(app, name, root = workspace(app), canonical = name) {
             const path = realpathSync(folder);
             if (!within(root, path)) return;
             const pkg = readManifest(join(path, 'package.json'));
-            if (pkg.name !== canonical || !/^\d+\.\d+\.\d+$/.test(pkg.version)) return;
+            if (pkg.name !== canonical || typeof pkg.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(pkg.version))
+                return;
             return {path, pkg};
         }
         if (dir === root) break;
@@ -54,8 +58,27 @@ export function installed(app, name, root = workspace(app), canonical = name) {
 }
 export function entry(pack, kind, key = '.') {
     const spec = pack?.pkg.exports?.[key];
+    // Conditional exports are ordered. A later types entry may be shadowed
+    // by an earlier runtime or custom condition; without the consumer's
+    // compiler options only a first types condition proves the declaration.
+    if (kind === 'types' && pack?.pkg.exports && Object.keys(spec ?? {})[0] !== 'types') return;
     const value = spec?.[kind] ?? (kind === 'types' && !pack?.pkg.exports ? pack?.pkg.typings : undefined);
     if (typeof value !== 'string') return;
+    // Public exports are relative URL targets, not arbitrary normalized file paths.
+    // Only literal relative export paths are supported: URL escapes, queries and
+    // fragments may resolve to a different file than the one inspected here.
+    // Legacy typings is a file path and does not require the './' prefix.
+    if (
+        pack?.pkg.exports &&
+        (!value.startsWith('./') ||
+            value.endsWith('/') ||
+            /[%?#\\]/.test(value) ||
+            value
+                .slice(2)
+                .split('/')
+                .some((part) => /^(?:\.{1,2}|node_modules)$/i.test(part)))
+    )
+        return;
     const file = resolve(pack.path, value);
     if (!within(pack.path, file) || !existsSync(file) || !statSync(file).isFile() || realpathSync(file) !== file)
         return;

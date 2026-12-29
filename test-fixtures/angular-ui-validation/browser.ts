@@ -43,7 +43,7 @@ function validateNumber(value: number, finite: boolean): boolean {
 }
 
 async function mount(
-    scenario: 'accessible' | 'button' | 'output' | 'select' | 'option' | 'signal' | 'lifetime' | 'numbers',
+    scenario: 'accessible' | 'button' | 'output' | 'select' | 'select-explicit' | 'option' | 'signal' | 'lifetime' | 'numbers',
     correct: boolean,
     includeNew = true,
     attributeNew?: boolean,
@@ -73,6 +73,7 @@ async function mount(
             attributeNew === undefined
                 ? selectTemplate({ dropdown: correct, includeNew })
                 : selectTemplate({ dropdown: correct }).replace(' new ', ' [attr.new]="flag ? true : null" '),
+        'select-explicit': selectTemplate({dropdown: correct, includeNew, explicit: true}),
         option: optionTemplate(correct),
         signal: '<button (click)="add()">Add</button><output>{{ count() }}</output>',
         lifetime: '',
@@ -122,6 +123,7 @@ async function mount(
                 button: correct ? [TuiButton, TuiButtonLoading] : [],
                 output: [EmitsValue],
                 select: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
+                'select-explicit': [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataListWrapper],
                 option: [ReactiveFormsModule, TuiRoot, TuiTextfield, TuiSelect, TuiChevron, TuiDataList],
                 signal: [],
                 lifetime: [],

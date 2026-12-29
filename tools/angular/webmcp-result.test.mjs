@@ -185,3 +185,66 @@ test('native read invalidates a replaced page WebMCP connection', async (t) => {
         });
     }
 });
+
+test('native read stops waiting when the owning page is invalidated', async (t) => {
+    const url = 'https://taiga-ui.test/';
+    const name = 'readSelection';
+    const frame = {};
+    const descriptor = {
+        name,
+        annotations: {readOnly: true},
+        inputSchema: {type: 'object', properties: {}, additionalProperties: false},
+    };
+
+    for (const stage of ['discovery', 'read']) {
+        await t.test(stage, async () => {
+            const started = Promise.withResolvers();
+            const pending = Promise.withResolvers();
+            let calls = 0;
+            let closed = false;
+            const page = Object.assign(new EventEmitter(), {
+                url: () => url,
+                isClosed: () => closed,
+                mainFrame: () => frame,
+                webmcp: {
+                    tools: async () => {
+                        if (stage === 'discovery') {
+                            started.resolve();
+                            await pending.promise;
+                        }
+                        return [descriptor];
+                    },
+                    callTool: async () => {
+                        calls++;
+                        started.resolve();
+                        await pending.promise;
+                        return valid;
+                    },
+                },
+            });
+            const bridge = {project, connected: true, page, url, name};
+            const read = readControl(project, bridge);
+            await started.promise;
+            page.emit('framenavigated', {});
+            const waiting = Symbol('waiting');
+            const nextTurn = () => new Promise((resolve) => setImmediate(() => resolve(waiting)));
+            assert.equal(await Promise.race([read, nextTurn()]), waiting);
+            if (stage === 'discovery') {
+                page.emit('framenavigated', frame);
+            } else {
+                closed = true;
+                page.emit('close');
+            }
+            try {
+                assert.deepEqual(await Promise.race([read, nextTurn()]), {status: 'skipped'});
+                assert.equal(page.listenerCount('framenavigated'), 0);
+                assert.equal(page.listenerCount('close'), 0);
+            } finally {
+                pending.resolve();
+                await read;
+                await nextTurn();
+            }
+            assert.equal(calls, stage === 'read' ? 1 : 0);
+        });
+    }
+});

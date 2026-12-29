@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -46,6 +46,21 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         assert.equal(report.analyzed, 1);
         assert.deepEqual(report.skipped, []);
         assert.deepEqual(report.findings, []);
+
+        // A JSON array can coerce to a version string but is not package metadata.
+        const installedManifest = join(pkg, 'package.json');
+        const installedMetadata = {name: '@taiga-ui/core', version: '5.37.0', exports: {'.': {types: './index.d.ts'}}};
+        for (const version of [['5.37.0'], [['5.37.0']]]) {
+            writeFileSync(installedManifest, JSON.stringify({...installedMetadata, version}));
+            const invalid = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
+            assert.ifError(invalid.error);
+            assert.equal(invalid.status, 0, invalid.stderr);
+            const rejected = JSON.parse(invalid.stdout);
+            assert.equal(rejected.status, 'incomplete');
+            assert.equal(rejected.analyzed, 0);
+            assert.ok(rejected.skipped.some(({reason}) => reason === 'ambiguous_version'));
+        }
+        writeFileSync(installedManifest, JSON.stringify(installedMetadata));
 
         // A false standalone declaration is not a valid Angular import on any supported Node runtime.
         writeFileSync(declaration, standalone.replace('never, true>', 'never, false>'));
@@ -96,7 +111,57 @@ test('installed Node runtime executes the worker or reports unsupported explicit
         );
         assert.deepEqual(incomplete.integrations, {playwright: null, webmcp: null});
 
-        writeFileSync(manifest, '{}');
+        // JSON can parse successfully without describing a package.
+        const invalidShapes = [];
+        for (const shape of ['null', 'true', '42', '"package"', '[]']) {
+            writeFileSync(manifest, shape);
+            const rejected = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
+            assert.ifError(rejected.error);
+            assert.equal(rejected.status, 0, rejected.stderr);
+            const report = JSON.parse(rejected.stdout);
+            invalidShapes.push([report.status, report.analyzed, report.skipped.map(({reason}) => reason)]);
+        }
+        assert.deepEqual(
+            invalidShapes,
+            Array.from({length: 5}, () => ['incomplete', 0, ['unavailable_workspace']]),
+        );
+
+        // Linked manifests outside the workspace cannot establish its boundary or installed API.
+        const outside = mkdtempSync(join(tmpdir(), 'taiga-external-manifest-'));
+        t.after(() => rmSync(outside, {recursive: true, force: true}));
+        const external = join(outside, 'package.json');
+        const packageManifest = join(pkg, 'package.json');
+        const metadata = JSON.stringify({
+            name: '@taiga-ui/core',
+            version: '5.37.0',
+            exports: {'.': {types: './index.d.ts'}},
+        });
+        const linkedReports = [];
+        for (const [file, contents] of [
+            [manifest, '{}'],
+            [packageManifest, metadata],
+        ]) {
+            writeFileSync(external, contents);
+            rmSync(file);
+            symlinkSync(external, file);
+            const linked = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
+            assert.ifError(linked.error);
+            assert.equal(linked.status, 0, linked.stderr);
+            const unknown = JSON.parse(linked.stdout);
+            linkedReports.push({
+                status: unknown.status,
+                skipped: unknown.skipped.map(({reason}) => reason),
+                findings: unknown.findings,
+            });
+            rmSync(file);
+            writeFileSync(file, contents);
+        }
+
+        assert.deepEqual(linkedReports, [
+            {status: 'incomplete', skipped: ['unavailable_workspace'], findings: []},
+            {status: 'incomplete', skipped: ['unresolved_contract', 'no_supported_templates'], findings: []},
+        ]);
+
         const repaired = spawnSync(process.execPath, [worker, root, '20'], {encoding: 'utf8', timeout: 15000});
         assert.ifError(repaired.error);
         assert.equal(repaired.status, 0, repaired.stderr);

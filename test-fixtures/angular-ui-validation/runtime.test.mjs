@@ -145,6 +145,22 @@ test('v4 modern Select needs new on the retained dropdown to select a value at r
     await option.waitFor({ state: 'hidden', timeout: 5000 });
 });
 
+test('v4 explicit Select dropdown template also requires the static new marker', {skip: v5}, async (t) => {
+    const expectedError = /Class constructor [^ ]*TuiSelectOption[^ ]* cannot be invoked without 'new'/;
+    const broken = await fixture(t, expectedError);
+    await broken.evaluate(() => window.mount('select-explicit', true, false).then(() => null));
+    const error = broken.waitForEvent('pageerror', {timeout: 5000});
+    await broken.getByLabel('Person').click();
+    assert.match((await error).message, expectedError);
+    assert.equal(await broken.locator('output').textContent(), '');
+
+    const fixed = await fixture(t);
+    await fixed.evaluate(() => window.mount('select-explicit', true, true).then(() => null));
+    await fixed.getByLabel('Person').click();
+    await fixed.locator('tui-data-list').getByText('Ada', {exact: true}).click({timeout: 5000});
+    await fixed.locator('output').getByText('Ada', {exact: true}).waitFor({timeout: 5000});
+});
+
 test('v4 attribute-bound new does not activate modern Select options', { skip: v5 }, async (t) => {
     const expectedError = /Class constructor [^ ]*TuiSelectOption[^ ]* cannot be invoked without 'new'/;
     for (const flag of [true, false]) {
@@ -335,6 +351,30 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         assert.equal(result.compiler, 'skipped');
         assert.deepEqual(result.webmcp, web ? { status: 'passed', data: { selected: pw && good } } : { status: 'skipped' });
         assert.equal(await selected(), pw && good);
+        if (scenario === 'playwright') {
+            // Reuse the installed helper's peer: loading a second @playwright/test copy
+            // in this process fails before the selection callback can run.
+            await page.evaluate(() => window.mount('option', true).then(() => null));
+            let observed = false;
+            let reloaded = false;
+            const stale = await verifyApplication(app, {
+                report,
+                selection: {
+                    host: page.locator('tui-textfield'),
+                    label: 'Ada',
+                    selected: async () => {
+                        await page.locator('output').getByText('Ada', { exact: true }).waitFor();
+                        observed = await selected();
+                        await page.reload();
+                        reloaded = true;
+                        return observed;
+                    },
+                },
+            });
+            assert.ok(observed, 'Read the selected model before navigation');
+            assert.ok(reloaded, 'Reload finished before returning evidence');
+            assert.deepEqual(stale.playwright, { status: 'skipped', reason: 'page_changed' });
+        }
         if (web) {
             await page.evaluate(() => window.mount('button', true).then(() => null));
             assert.equal((await page.webmcp.tools()).some(({ name }) => name === bridge.name), false);
@@ -344,6 +384,29 @@ test('installed Playwright helper distinguishes a broken Select from a working o
         assert.equal(scan(app).status, report.status);
         assert.equal(readFileSync(path, 'utf8'), source);
     }
+});
+
+test('native WebMCP discards a pending read when the page reloads', async (t) => {
+    const { readControl } = await import('../../tools/angular/integrations.mjs');
+    const project = realpathSync(fileURLToPath(new URL('.', import.meta.url)));
+    const page = await fixture(t);
+    await page.evaluate(() => {
+        (document.modelContext ?? navigator.modelContext).registerTool({
+            name: 'readSelection',
+            description: 'Read selection',
+            annotations: { readOnlyHint: true },
+            inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+            execute: async () => {
+                document.title = 'started';
+                return new Promise(() => {});
+            },
+        });
+    });
+    const bridge = { project, connected: true, page, url: page.url(), name: 'readSelection' };
+    const pending = readControl(project, bridge);
+    await page.waitForFunction(() => document.title === 'started', undefined, { timeout: 2000 });
+    await page.reload();
+    assert.deepEqual(await pending, { status: 'skipped' });
 });
 
 async function selectFirstOption(page, field) {
@@ -447,4 +510,37 @@ test('MultiSelect requires a multi owner to render its selected value', async (t
     assert.equal(readFileSync(app + '/multi.html', 'utf8'), template);
     await page.evaluate((html) => window.mountMulti(html), fixed);
     await page.locator('tui-textfield').getByText('Ada', { exact: true }).first().waitFor({ timeout: 3500 });
+});
+
+test('MultiSelect requires a multi owner even through bare ng-container', async (t) => {
+    const page = await fixture(t);
+    const template = '<tui-textfield><ng-container><ng-container><input tuiInputChip [formControl]="people"/></ng-container></ng-container></tui-textfield>';
+    await assert.rejects(page.evaluate((html) => window.mountMulti(html), template), /NG0201/);
+
+    const { scan } = await import(process.env.TAIGA_SCAN_URL ?? '../../tools/angular/scan.mjs');
+    const app = mkdtempSync(fileURLToPath(new URL('./multi-container-', import.meta.url)));
+    t.after(() => rmSync(app, {recursive: true, force: true}));
+    writeFileSync(app + '/multi.ts', `import {Component} from '@angular/core';
+        import {TuiTextfield} from '@taiga-ui/core';
+        import {TuiInputChip} from '@taiga-ui/kit';
+        import {ReactiveFormsModule} from '@angular/forms';
+        @Component({imports:[TuiTextfield,TuiInputChip,ReactiveFormsModule],templateUrl:'./multi.html'})
+        class Multi {}`);
+    writeFileSync(app + '/multi.html', template);
+    const report = scan(app);
+    assert.equal(report.status, 'findings');
+    assert.equal(report.findings[0].id, 'TaigaMultiSelectMulti');
+    assert.equal(report.findings[0].edit, undefined);
+    const fixed = template.replace('tui-textfield>', 'tui-textfield multi>');
+    writeFileSync(app + '/multi.html', fixed);
+    assert.equal(scan(app).status, 'clean');
+    await page.evaluate((html) => window.mountMulti(html), fixed);
+    await page.locator('tui-textfield').getByText('Ada', {exact: true}).first().waitFor({timeout: 3500});
+    const missingOwner = template.replaceAll('tui-textfield', 'div');
+    await assert.rejects(page.evaluate((html) => window.mountMulti(html), missingOwner), /NG0201/);
+    writeFileSync(app + '/multi.html', missingOwner);
+    const missing = scan(app);
+    assert.equal(missing.status, 'findings');
+    assert.equal(missing.findings[0].id, 'TaigaMultiSelectTextfield');
+    assert.equal(missing.findings[0].edit, undefined);
 });

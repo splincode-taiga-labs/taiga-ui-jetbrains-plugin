@@ -1,4 +1,5 @@
 import {EventEmitter} from 'node:events';
+import ts from 'typescript';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {runtimeGap} from './worker.mjs';
@@ -21,6 +22,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {scan} from './scan.mjs';
 import {capabilities, readControl, checkSelection, verifyApplication} from './integrations.mjs';
 import {resolver} from './contracts.mjs';
+import {entry} from './packages.mjs';
 test('worker reports unsupported Node versions without a clean result', () => {
     for (const version of ['22.22.3', '22.23.0', '24.15.0', '24.24.0', '26.0.0', '26.3.1'])
         assert.equal(runtimeGap(version), null);
@@ -110,7 +112,7 @@ test('installed contracts, source offsets, control flow, static failures, cancel
     write(page, inline);
     write(join(dir, 'b.ts'), component("templateUrl:'./page.html'"));
     const html = `<section><input ${field}/><input tuiComboBox/><select tuiMultiSelect></select><button tuiDialog>Open</button></section>
-    <table tuiTable><tbody><tr><td tuiTd>Cell</td></tr></tbody></table>
+    <table tuiTable><tbody><tr tuiTr><td tuiTd>Cell</td></tr></tbody></table>
     @for (node of nodes; track node) {<tui-tree [value]="node"/>}`;
     write(join(dir, 'page.html'), html);
     const result = scan(dir);
@@ -202,6 +204,68 @@ test('legacy Select diagnoses missing new with a normal label but does not expan
     assert.ok(scan(dir).findings[0].edit);
     template(legacy.replace('<input tuiSelect/>', '<input tuiSelect/><input tuiSelect/>'));
     assert.equal(scan(dir).findings.length, 0);
+});
+
+test('v4 explicit dropdown templates report the missing static new marker without an edit', {skip: !v4}, (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'explicit-select.ts');
+    const explicit = (marker, templateMarker = 'tuiTextfieldDropdown') =>
+        '<tui-textfield><input tuiSelect/><ng-template ' +
+        templateMarker +
+        '><tui-data-list-wrapper ' +
+        marker +
+        ' [items]="items" /></ng-template></tui-textfield>';
+    for (const marker of ['', '[attr.new]="flag"']) {
+        const source = component('template:' + JSON.stringify(explicit(marker)));
+        write(file, source);
+        const result = scan(dir);
+        assert.equal(result.status, 'findings');
+        assert.deepEqual(
+            result.findings.map(({id}) => id),
+            ['TaigaSelectMissingNew'],
+        );
+        assert.equal(result.findings[0].edit, undefined);
+        assert.ok(
+            source
+                .slice(result.findings[0].start, result.findings[0].end)
+                .includes(marker ? '[attr.new]' : 'tuiTextfieldDropdown'),
+        );
+    }
+    write(file, component('template:' + JSON.stringify(explicit('new'))));
+    assert.equal(scan(dir).status, 'clean');
+    for (const templateMarker of [
+        'tuiTextfieldDropdown #ref',
+        'tuiTextfieldDropdown let-item',
+        '[attr.tuiTextfieldDropdown]="flag"',
+    ]) {
+        write(file, component('template:' + JSON.stringify(explicit('', templateMarker))));
+        const result = scan(dir);
+        assert.equal(result.status, 'incomplete');
+        assert.deepEqual(result.findings, []);
+    }
+    write(
+        file,
+        component(
+            'template:' + JSON.stringify(explicit('').replace('</ng-template>', '<div>extra</div></ng-template>')),
+        ),
+    );
+    assert.equal(scan(dir).status, 'incomplete');
+    write(
+        file,
+        component('template:' + JSON.stringify(explicit(''))).replaceAll(
+            'TuiTree,TuiDataListWrapper,TuiTable',
+            'TuiTree,TuiTable',
+        ),
+    );
+    assert.equal(scan(dir).status, 'incomplete');
+    for (const html of [
+        explicit('labels'),
+        explicit('').replace('<input tuiSelect/>', '<input tuiSelect/><input tuiSelect/>'),
+    ]) {
+        write(file, component('template:' + JSON.stringify(html)));
+        assert.equal(scan(dir).status, 'incomplete');
+        assert.deepEqual(scan(dir).findings, []);
+    }
 });
 
 test('Select never proposes a new marker for a wrapper with only DOM items bindings', {skip: !v4}, (t) => {
@@ -947,6 +1011,29 @@ test('Playwright evidence never reuses a replaced helper or validates a removed 
     pending.resolve();
     assert.deepEqual(await result, {status: 'skipped', reason: 'helper_changed'});
     assert.equal(reads, 3);
+
+    for (const remove of [false, true]) {
+        const installation = install();
+        const entered = Promise.withResolvers();
+        const action = Promise.withResolvers();
+        const result = checkSelection(installation.dir, {
+            ...selection,
+            host: {
+                selectOption: () => {
+                    entered.resolve();
+                    return action.promise;
+                },
+            },
+        });
+        await Promise.race([entered.promise, result]);
+        if (remove) rmSync(installation.pack, {recursive: true});
+        action.reject(Error('Selection failed'));
+        assert.deepEqual(
+            await result,
+            remove ? {status: 'skipped', reason: 'helper_changed'} : {scenario: 'select', status: 'failed'},
+        );
+        assert.equal(reads, 3);
+    }
 });
 
 test('Playwright rejects replaced public peer and declaration entries despite cached ESM', async (t) => {
@@ -1031,6 +1118,82 @@ test('Playwright rejects replaced public peer and declaration entries despite ca
     }
 });
 
+test('Playwright rejects a replaced peer selected by the earlier default condition', async (t) => {
+    const app = directory(t, tmpdir());
+    const peer = join(app, 'node_modules/@playwright/test');
+    cpSync(join(fixture, 'node_modules/@playwright/test'), peer, {recursive: true});
+    const manifestFile = join(peer, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestFile));
+    const {types, import: imported, require: required} = manifest.exports['.'];
+    const selectedEntry = './selected.mjs';
+    write(join(peer, selectedEntry), 'export function expect() { return true; }');
+    write(
+        manifestFile,
+        JSON.stringify({
+            ...manifest,
+            exports: {...manifest.exports, '.': {types, default: selectedEntry, import: imported, require: required}},
+        }),
+    );
+    const name = '@playwright/test';
+    const resolved = spawnSync(
+        process.execPath,
+        ['--input-type=module', '-e', 'console.log(import.meta.resolve(' + JSON.stringify(name) + '))'],
+        {cwd: app, encoding: 'utf8'},
+    );
+    assert.equal(resolved.status, 0, resolved.stderr);
+    assert.equal(resolved.stdout.trim(), pathToFileURL(join(peer, selectedEntry)).href);
+
+    const pack = join(app, 'node_modules/@taiga-ui-labs/playwright');
+    write(
+        join(pack, 'package.json'),
+        JSON.stringify({
+            name: '@taiga-ui-labs/playwright',
+            version: '1.2.0',
+            exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
+        }),
+    );
+    write(
+        join(pack, 'index.d.ts'),
+        'export declare function tuiSelect(): void; export declare function tuiComboBox(): void;',
+    );
+    write(
+        join(pack, 'index.mjs'),
+        "import {expect} from '@playwright/test'; export function tuiSelect(host) { if (!expect()) throw Error('replaced peer'); return host; } export function tuiComboBox() {}",
+    );
+    let actions = 0;
+    let reads = 0;
+    const selection = {
+        host: {selectOption: async () => ++actions},
+        label: 'Ada',
+        selected: () => {
+            reads++;
+            return true;
+        },
+    };
+    assert.equal(capabilities(app).playwright, '1.2.0');
+    assert.equal((await checkSelection(app, selection)).status, 'passed');
+    assert.equal((await checkSelection(app, selection)).status, 'passed');
+
+    // Node still uses the cached selected entry, not the later import path.
+    write(join(peer, selectedEntry), 'export function expect() { return false; }');
+    assert.deepEqual(await checkSelection(app, selection), {status: 'skipped', reason: 'helper_changed'});
+    assert.equal(actions, 2);
+    assert.equal(reads, 2);
+
+    // An unfamiliar earlier condition cannot prove the actual runtime entry.
+    write(
+        manifestFile,
+        JSON.stringify({
+            ...manifest,
+            exports: {...manifest.exports, '.': {types, node: selectedEntry, import: imported}},
+        }),
+    );
+    assert.equal(capabilities(app).playwright, null);
+    assert.deepEqual(await checkSelection(app, selection), {status: 'skipped'});
+    assert.equal(actions, 2);
+    assert.equal(reads, 2);
+});
+
 test('optional helpers follow each consumer, pnpm links, removal and disconnect', async (t) => {
     const dir = directory(t, tmpdir());
     const apps = ['neither', 'playwright', 'webmcp', 'both'].map((n) => join(dir, 'apps', n));
@@ -1103,6 +1266,372 @@ test('optional helpers follow each consumer, pnpm links, removal and disconnect'
     assert.equal(calls, 2);
 });
 
+test('external package manifest cannot authorize an installed WebMCP read', async (t) => {
+    const app = directory(t, tmpdir());
+    const outside = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const metadata = readFileSync(manifest, 'utf8');
+    const external = join(outside, 'package.json');
+    const version = JSON.parse(metadata).version;
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, JSON.parse(metadata).exports['.'].default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    assert.equal(scan(app).integrations.webmcp, version);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    write(external, metadata);
+    rmSync(manifest);
+    symlinkSync(external, manifest);
+    const linked = {version: scan(app).integrations.webmcp, outcome: await readControl(app, bridge), calls};
+    assert.deepEqual(linked, {version: null, outcome: {status: 'skipped'}, calls: 1});
+    rmSync(manifest);
+    write(manifest, metadata);
+    assert.equal(scan(app).integrations.webmcp, version);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    assert.equal(calls, 2);
+});
+
+test('non-object workspace manifests cannot authorize an installed WebMCP read', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    cpSync(source, join(app, 'node_modules', name), {recursive: true});
+    const pkg = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, pkg.exports['.'].default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    const manifest = join(app, 'package.json');
+    write(manifest, '{}');
+    assert.equal(capabilities(app).webmcp, pkg.version);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const shape of ['true', '42', '"package"', '[]']) {
+        write(manifest, shape);
+        outcomes.push([capabilities(app).webmcp, (await readControl(app, bridge)).status]);
+    }
+    assert.deepEqual(
+        outcomes,
+        Array.from({length: 4}, () => [null, 'skipped']),
+    );
+    assert.equal(calls, 1);
+    write(manifest, '{}');
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    assert.equal(calls, 2);
+});
+
+test('installed WebMCP requires a string version before authorizing a read', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, pkg.exports['.'].default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    assert.equal(capabilities(app).webmcp, pkg.version);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const version of [[pkg.version], [[pkg.version]], {version: pkg.version}, null]) {
+        write(manifest, JSON.stringify({...pkg, version}));
+        outcomes.push([capabilities(app).webmcp, (await readControl(app, bridge)).status]);
+    }
+    assert.deepEqual(
+        outcomes,
+        Array.from({length: 4}, () => [null, 'skipped']),
+    );
+    assert.equal(calls, 1);
+    write(manifest, JSON.stringify(pkg));
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    assert.equal(calls, 2);
+});
+
+test('invalid declaration export targets cannot produce a clean Angular scan', (t) => {
+    const dir = directory(t, root);
+    const pack = join(dir, 'node_modules/@taiga-ui/core');
+    cpSync(join(root, 'node_modules/@taiga-ui/core'), pack, {recursive: true});
+    const manifest = join(pack, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const spec = pkg.exports['.'];
+    write(
+        join(dir, 'button.ts'),
+        `import {Component} from '@angular/core';
+import {TuiButton} from '@taiga-ui/core';
+@Component({standalone: true, imports:[TuiButton], template:'<button tuiButton>Save</button>'})
+class Page {}`,
+    );
+    assert.equal(scan(dir).status, 'clean');
+    const encoded = './%2e/' + spec.types.slice(2);
+    write(join(pack, encoded), readFileSync(join(pack, spec.types)));
+    const outcomes = [];
+    for (const types of [spec.types.slice(2), '././' + spec.types.slice(2), encoded]) {
+        write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, types}}}));
+        const report = scan(dir);
+        outcomes.push([report.status, report.analyzed]);
+    }
+    assert.deepEqual(outcomes, [
+        ['incomplete', 0],
+        ['incomplete', 0],
+        ['incomplete', 0],
+    ]);
+    write(manifest, JSON.stringify(pkg));
+    assert.equal(scan(dir).status, 'clean');
+});
+
+test('invalid public export targets cannot authorize WebMCP reads', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const spec = pkg.exports['.'];
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, spec.default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    const resolvePublic = (kind) =>
+        spawnSync(
+            process.execPath,
+            [
+                ...(kind === 'types' ? ['--conditions=types'] : []),
+                '--input-type=module',
+                '-e',
+                'console.log(import.meta.resolve(' + JSON.stringify(name) + '))',
+            ],
+            {cwd: app, encoding: 'utf8'},
+        );
+    assert.equal(entry({path: target, pkg: {typings: spec.types.slice(2)}}, 'types'), join(target, spec.types));
+    assert.equal(resolvePublic('default').status, 0);
+    assert.equal(resolvePublic('types').status, 0);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const kind of ['default', 'types']) {
+        for (const value of [
+            spec[kind].slice(2),
+            join(target, spec[kind]),
+            '././' + spec[kind].slice(2),
+            './unused/../' + spec[kind].slice(2),
+        ]) {
+            write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, [kind]: value}}}));
+            assert.match(resolvePublic(kind).stderr, /ERR_INVALID_PACKAGE_TARGET/, value);
+            outcomes.push([capabilities(app).webmcp, (await readControl(app, bridge)).status]);
+        }
+    }
+    assert.deepEqual(
+        outcomes,
+        Array.from({length: 8}, () => [null, 'skipped']),
+    );
+    assert.equal(calls, 1);
+    write(manifest, JSON.stringify(pkg));
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    assert.equal(calls, 2);
+});
+
+test('URL export targets must not authorize reads from a different literal file', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const spec = pkg.exports['.'];
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, spec.default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const kind of ['default', 'types']) {
+        // The literal file exists, but Node treats the export target as a URL.
+        const value = './%2e/' + spec[kind].slice(2);
+        write(join(target, value), readFileSync(join(target, spec[kind])));
+        write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, [kind]: value}}}));
+        const resolved = spawnSync(
+            process.execPath,
+            [
+                ...(kind === 'types' ? ['--conditions=types'] : []),
+                '--input-type=module',
+                '-e',
+                'console.log(import.meta.resolve(' + JSON.stringify(name) + '))',
+            ],
+            {cwd: app, encoding: 'utf8'},
+        );
+        assert.match(resolved.stderr, /ERR_INVALID_PACKAGE_TARGET/);
+        outcomes.push([capabilities(app).webmcp, (await readControl(app, bridge)).status]);
+    }
+    assert.deepEqual(outcomes, [
+        [null, 'skipped'],
+        [null, 'skipped'],
+    ]);
+    assert.equal(calls, 1);
+    write(manifest, JSON.stringify(pkg));
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    assert.equal(calls, 2);
+});
+
+test('a trailing slash on a public file target cannot authorize WebMCP reads', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const spec = pkg.exports['.'];
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, spec.default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    const passed = {status: 'passed', data: {selected: true}};
+    assert.deepEqual(await readControl(app, bridge), passed);
+    write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, default: spec.default + '/'}}}));
+    const node = spawnSync(
+        process.execPath,
+        ['--input-type=module', '-e', 'await import(' + JSON.stringify(name) + ')'],
+        {cwd: app, encoding: 'utf8'},
+    );
+    assert.match(node.stderr, /ERR_UNSUPPORTED_DIR_IMPORT/);
+    assert.deepEqual([capabilities(app).webmcp, await readControl(app, bridge), calls], [null, {status: 'skipped'}, 1]);
+    write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, types: spec.types + '/'}}}));
+    assert.deepEqual([capabilities(app).webmcp, await readControl(app, bridge), calls], [null, {status: 'skipped'}, 1]);
+    write(manifest, JSON.stringify(pkg));
+    assert.deepEqual(await readControl(app, bridge), passed);
+    assert.equal(calls, 2);
+});
+
+test('browser helper discovery respects ordered runtime export conditions', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifestFile = join(target, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    const {types, default: runtime} = manifest.exports['.'];
+    const alternate = './different.mjs';
+    write(join(target, alternate), 'export const unrelated = true;');
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, runtime)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    const passed = {status: 'passed', data: {selected: true}};
+    const resolvePublic = () => {
+        const result = spawnSync(
+            process.execPath,
+            ['--input-type=module', '-e', 'console.log(import.meta.resolve(' + JSON.stringify(name) + '))'],
+            {cwd: app, encoding: 'utf8'},
+        );
+        assert.equal(result.status, 0, result.stderr);
+        return result.stdout.trim();
+    };
+    const outcomes = [];
+    for (const [conditions, expectedPath] of [
+        [{types, import: alternate, default: runtime}, alternate],
+        [{types, node: alternate, default: runtime}, alternate],
+        [{types, default: runtime, import: alternate}, runtime],
+        [{types, import: runtime, default: alternate}, runtime],
+    ]) {
+        write(manifestFile, JSON.stringify({...manifest, exports: {...manifest.exports, '.': conditions}}));
+        assert.equal(resolvePublic(), pathToFileURL(join(target, expectedPath)).href);
+        outcomes.push([capabilities(app).webmcp, await readControl(app, bridge)]);
+    }
+    assert.deepEqual(outcomes, [
+        [null, {status: 'skipped'}],
+        [null, {status: 'skipped'}],
+        [manifest.version, passed],
+        [manifest.version, passed],
+    ]);
+    assert.equal(calls, 2);
+    write(manifestFile, JSON.stringify(manifest));
+    assert.deepEqual(await readControl(app, bridge), passed);
+    assert.equal(calls, 3);
+});
+
+test('Playwright capability follows the selected ESM export', (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/playwright';
+    const target = join(app, 'node_modules', name);
+    cpSync(join(fixture, 'node_modules', name), target, {recursive: true});
+    cpSync(join(fixture, 'node_modules/@playwright/test'), join(app, 'node_modules/@playwright/test'), {
+        recursive: true,
+    });
+    const manifestFile = join(target, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    const {types, default: runtime} = manifest.exports['.'];
+    const alternate = './different.mjs';
+    write(join(target, alternate), 'export const unrelated = true;');
+    assert.equal(capabilities(app).playwright, manifest.version);
+    const outcomes = [];
+    for (const conditions of [
+        {types, import: alternate, default: runtime},
+        {types, default: runtime, import: alternate},
+        {types, require: alternate, import: runtime, default: alternate},
+    ]) {
+        write(manifestFile, JSON.stringify({...manifest, exports: {...manifest.exports, '.': conditions}}));
+        outcomes.push(capabilities(app).playwright);
+    }
+    assert.deepEqual(outcomes, [null, manifest.version, manifest.version]);
+});
+
 test('published WebMCP versions retain discovery and authorized read compatibility', async (t) => {
     for (const [name, version] of [
         ['webmcp-legacy', '0.1.1'],
@@ -1172,6 +1701,70 @@ test('template inspection lists only WebMCP helpers exported by both public entr
     rmSync(target, {recursive: true});
     assert.equal(scan(app).webmcpExports, undefined);
 });
+
+for (const [name, version] of [
+    ['webmcp', '0.7.0'],
+    ['playwright', '1.2.0'],
+]) {
+    for (const misplaced of [true, false]) {
+        test(`${name}: ${misplaced ? 'misconfigured default' : 'declaration-only runtime'} cannot establish helper capabilities`, async (t) => {
+            const app = directory(t, tmpdir());
+            const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
+            const report = () => {
+                const result = spawnSync(process.execPath, [worker, app, '50'], {encoding: 'utf8', timeout: 15000});
+                assert.ifError(result.error);
+                assert.equal(result.status, 0, result.stderr);
+                return JSON.parse(result.stdout);
+            };
+            const peer = 'node_modules/@playwright/test';
+            cpSync(join(fixture, peer), join(app, peer), {recursive: true});
+            const pack = 'node_modules/@taiga-ui-labs/' + name;
+            const target = join(app, pack);
+            cpSync(join(fixture, pack), target, {recursive: true});
+            const manifestFile = join(target, 'package.json');
+            const manifestText = readFileSync(manifestFile, 'utf8');
+            const manifest = JSON.parse(manifestText);
+            const entry = manifest.exports['.'];
+            const runtime = join(target, entry.default);
+            const original = readFileSync(runtime, 'utf8');
+            assert.equal(report().integrations[name], version);
+
+            if (misplaced) {
+                write(
+                    manifestFile,
+                    JSON.stringify({
+                        ...manifest,
+                        exports: {...manifest.exports, '.': {...entry, default: entry.types}},
+                    }),
+                );
+            } else {
+                const declarations =
+                    name === 'webmcp'
+                        ? 'declare function read(): void; export {read as tuiWebMcpReadTool};'
+                        : 'export declare function tuiSelect(): void; export declare function tuiComboBox(): void;';
+                write(runtime, declarations);
+                const syntax = spawnSync(process.execPath, ['--check', runtime], {encoding: 'utf8'});
+                assert.notEqual(syntax.status, 0);
+            }
+            const invalid = report();
+            assert.equal(invalid.integrations[name], null);
+            if (name === 'webmcp') {
+                assert.equal(invalid.webmcpExports, undefined);
+                let calls = 0;
+                const result = await readControl(app, {
+                    project: app,
+                    connected: true,
+                    tool: {annotations: {readOnlyHint: true}, execute: () => ++calls},
+                });
+                assert.deepEqual(result, {status: 'skipped'});
+                assert.equal(calls, 0);
+            }
+            write(manifestFile, manifestText);
+            write(runtime, original);
+            assert.equal(report().integrations[name], version);
+        });
+    }
+}
 
 test('discovery ignores commented, renamed and type-only helper exports without running the module', (t) => {
     const dir = directory(t, tmpdir());
@@ -1314,6 +1907,47 @@ test('native WebMCP only invokes an authorized read on the original page', async
     page.emit('framenavigated', frame);
     assert.deepEqual(await reload, {status: 'skipped'});
     assert.equal(calls, 0);
+    assert.equal(page.listenerCount('framenavigated'), 0);
+});
+
+test('native WebMCP discards rejected calls from a replaced page', async () => {
+    const project = realpathSync(fixture);
+    const url = 'https://taiga-ui.test/';
+    const name = 'readSelection';
+    const frame = {};
+    const descriptor = {
+        name,
+        annotations: {readOnly: true},
+        inputSchema: {type: 'object', properties: {}, additionalProperties: false},
+    };
+    let started = Promise.withResolvers();
+    let response = Promise.withResolvers();
+    const page = Object.assign(new EventEmitter(), {
+        url: () => url,
+        isClosed: () => false,
+        mainFrame: () => frame,
+        webmcp: {
+            tools: async () => [descriptor],
+            callTool: () => {
+                started.resolve();
+                return response.promise;
+            },
+        },
+    });
+    const bridge = {project, connected: true, page, url, name};
+    const pending = readControl(project, bridge);
+    await started.promise;
+    page.emit('framenavigated', frame);
+    response.reject(Error('Execution context destroyed'));
+    assert.deepEqual(await pending, {status: 'skipped'});
+    assert.equal(page.listenerCount('framenavigated'), 0);
+
+    started = Promise.withResolvers();
+    response = Promise.withResolvers();
+    const current = readControl(project, bridge);
+    await started.promise;
+    response.reject(Error('Current tool failed'));
+    assert.deepEqual(await current, {status: 'failed'});
     assert.equal(page.listenerCount('framenavigated'), 0);
 });
 
@@ -1490,6 +2124,50 @@ test('multi edits target the bare chip owner and preserve the diagnostic range',
     assert.ok(unsafe.findings.every((f) => !f.edit));
 });
 
+test('chip ownership crosses only bare ng-container elements', (t) => {
+    const dir = directory(t, root);
+    const file = join(dir, 'page.ts');
+    const chip = '<input tuiInputChip [formControl]="people"/>';
+    const page = (html) =>
+        write(
+            file,
+            component('template:' + JSON.stringify(html)).replaceAll('TuiComboBox,', 'TuiInputChip,TuiComboBox,'),
+        );
+    for (const wrapper of [
+        chip,
+        '<ng-container>' + chip + '</ng-container>',
+        '<ng-container><ng-container>' + chip + '</ng-container></ng-container>',
+    ]) {
+        page('<tui-textfield>' + wrapper + '</tui-textfield>');
+        const invalid = scan(dir);
+        assert.equal(invalid.status, 'findings');
+        assert.equal(invalid.findings[0].id, 'TaigaMultiSelectMulti');
+        assert.equal(Boolean(invalid.findings[0].edit), wrapper === chip);
+        page('<tui-textfield multi>' + wrapper + '</tui-textfield>');
+        assert.equal(scan(dir).status, 'clean');
+    }
+    for (const wrapper of [
+        '<ng-container>' + chip + '</ng-container>',
+        '<ng-container><ng-container>' + chip + '</ng-container></ng-container>',
+    ]) {
+        page('<div>' + wrapper + '</div>');
+        const invalid = scan(dir);
+        assert.equal(invalid.status, 'findings');
+        assert.equal(invalid.findings[0].id, 'TaigaMultiSelectTextfield');
+        assert.equal(invalid.findings[0].edit, undefined);
+    }
+    for (const wrapper of [
+        '<ng-container #host>' + chip + '</ng-container>',
+        '<ng-container *ngIf="visible">' + chip + '</ng-container>',
+    ]) {
+        page('<tui-textfield>' + wrapper + '</tui-textfield>');
+        const dynamic = scan(dir);
+        assert.equal(dynamic.status, 'incomplete');
+        assert.ok(dynamic.skipped.some(({reason}) => ['unknown_owner', 'projection'].includes(reason)));
+        assert.deepEqual(dynamic.findings, []);
+    }
+});
+
 test('DOM attribute, class and style bindings do not satisfy required Angular inputs or multi markers', (t) => {
     const dir = directory(t, root);
     const page = join(dir, 'page.ts');
@@ -1532,7 +2210,7 @@ test('table context uses Angular selector markers instead of DOM attribute bindi
     const dir = directory(t, root);
     const page = join(dir, 'page.ts');
     const template = (html) => write(page, component('template:' + JSON.stringify(html)));
-    const valid = '<table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd>Cell</td></tr></tbody></table>';
+    const valid = `<table tuiTable><tbody tuiTbody><tr tuiTr><td tuiTd *tuiCell="'name'">Cell</td></tr></tbody></table>`;
     template(valid);
     assert.equal(scan(dir).status, 'clean');
     template(valid.replace('tuiTable', '[attr.tuiTable]="true"'));
@@ -1560,7 +2238,9 @@ test('table rows verify body context through bare ng-container', (t) => {
     const table = (body, row = '<tr tuiTr><td tuiTd>Cell</td></tr>') =>
         `<table tuiTable><tbody${body ? ' ' + body : ''}><ng-container>${row}</ng-container></tbody></table>`;
     assert.equal(template(table('tuiTbody')).status, 'clean');
-    const cell = template(table('tuiTbody', '<tr><ng-container><td tuiTd>Cell</td></ng-container></tr>'));
+    const cell = template(
+        table('tuiTbody', `<tr><ng-container><td tuiTd *tuiCell="'name'">Cell</td></ng-container></tr>`),
+    );
     assert.ok(cell.findings.some(({id}) => id === 'TaigaTableContext'));
     for (const body of ['', '[attr.tuiTbody]="true"']) {
         const report = template(table(body));
@@ -1570,6 +2250,72 @@ test('table rows verify body context through bare ng-container', (t) => {
         );
         assert.ok(report.findings.every((finding) => !finding.edit));
     }
+});
+
+test('static table cells do not require a dynamic tuiTr row', (t) => {
+    const dir = directory(t, root);
+    for (const row of [
+        '<tr><td tuiTd>Cell</td><th tuiTd>Sticky</th></tr>',
+        '<tr><ng-container><td tuiTd>Cell</td></ng-container></tr>',
+        '@for (item of items; track item) {<tr><td tuiTd>{{item}}</td></tr>}',
+    ]) {
+        write(
+            join(dir, 'page.ts'),
+            component('template:' + JSON.stringify(`<table tuiTable><tbody tuiTbody>${row}</tbody></table>`)),
+        );
+        assert.equal(scan(dir).status, 'clean', row);
+    }
+    write(
+        join(dir, 'page.ts'),
+        component(
+            'template:' +
+                JSON.stringify(
+                    '<table tuiTable><tbody tuiTbody><tr [attr.tuiTr]="true"><td tuiTd>Cell</td></tr></tbody></table>',
+                ),
+        ),
+    );
+    const decorated = scan(dir);
+    assert.deepEqual(decorated.findings, []);
+    assert.equal(decorated.status, 'incomplete');
+});
+
+test('template table cells require a verified tuiTr row', (t) => {
+    const dir = directory(t, root);
+    const page = join(dir, 'page.ts');
+    for (const cell of [
+        `<td tuiTd *tuiCell="'name'">Cell</td>`,
+        '<ng-template tuiCell="name"><td tuiTd>Cell</td></ng-template>',
+        `<ng-template [tuiCell]="'name'"><td tuiTd>Cell</td></ng-template>`,
+    ]) {
+        const template = (marker = '') => {
+            const source = component(
+                'template:' +
+                    JSON.stringify(`<table tuiTable><tbody tuiTbody><tr${marker}>${cell}</tr></tbody></table>`),
+            );
+            write(page, source);
+            return {source, report: scan(dir)};
+        };
+        assert.equal(template(' tuiTr').report.status, 'clean', cell);
+        for (const marker of ['', ' [attr.tuiTr]="true"']) {
+            const {source, report} = template(marker);
+            assert.equal(report.status, marker ? 'incomplete' : 'findings', cell);
+            assert.equal(report.findings.length, 1, cell);
+            const [finding] = report.findings;
+            assert.equal(finding.id, 'TaigaTableContext');
+            assert.equal(finding.contract.symbol, 'TuiTableCell');
+            assert.ok(source.slice(finding.start, finding.end).includes('tuiCell'));
+            assert.equal(finding.edit, undefined);
+        }
+    }
+    const manual =
+        '<table tuiTable><tbody tuiTbody><tr><ng-template tuiCell="name" #cell><td tuiTd>Cell</td></ng-template><ng-container [ngTemplateOutlet]="cell"/></tr></tbody></table>';
+    write(
+        page,
+        `import {NgTemplateOutlet} from '@angular/common';\n${component('template:' + JSON.stringify(manual)).replace('imports:[', 'imports:[NgTemplateOutlet,')}`,
+    );
+    const referenced = scan(dir);
+    assert.deepEqual(referenced.findings, []);
+    assert.equal(referenced.status, 'incomplete');
 });
 
 test('body rows require a body context even in the table, head or foot', (t) => {
@@ -2101,4 +2847,115 @@ test('escaped Angular import and decorator identifiers cannot hide template diag
         assert.equal(result.partial, false);
         assert.ok(result.findings.some(({id, file}) => id === 'TaigaTreeRequiredInput' && file === 'bad.ts'));
     }
+});
+
+test('a shadowed types export cannot prove a standalone directive', (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui/core';
+    const pack = join(app, 'node_modules', name);
+    const manifest = join(pack, 'package.json');
+    const types = './index.d.ts';
+    const alternate = './alternate.d.ts';
+    write(
+        join(pack, types),
+        'export declare class TuiButton { static ɵcmp: x.ɵɵComponentDeclaration<TuiButton, "button[tuiButton]", never, {}, {}, never, never, true>; }',
+    );
+    write(join(pack, alternate), 'export declare const another: boolean;');
+    write(
+        join(app, 'app.ts'),
+        "import {Component} from '@angular/core'; import {TuiButton} from '@taiga-ui/core'; @Component({standalone: true, imports: [TuiButton], template: '<button tuiButton>Save</button>'}) class App {}",
+    );
+    const setConditions = (conditions) =>
+        write(manifest, JSON.stringify({name, version: '5.37.0', exports: {'.': conditions}}));
+    setConditions({types, default: alternate});
+    assert.equal(scan(app).status, 'clean');
+    setConditions({default: alternate, types});
+    const resolution = ts.resolveModuleName(
+        name,
+        join(app, 'app.ts'),
+        {module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler},
+        ts.sys,
+    );
+    assert.equal(resolution.resolvedModule?.resolvedFileName, join(pack, alternate));
+    const report = scan(app);
+    assert.equal(report.status, 'incomplete');
+    assert.equal(report.analyzed, 0);
+});
+
+test('a shadowed types export cannot authorize WebMCP reads', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const {types, default: runtime} = pkg.exports['.'];
+    const alternate = runtime.replace(/\.mjs$/, '.d.mts');
+    write(join(target, alternate), 'export declare const unrelated: boolean;');
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, runtime)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {default: runtime, types}}}));
+    const resolution = ts.resolveModuleName(
+        name,
+        join(app, 'app.ts'),
+        {module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler},
+        ts.sys,
+    );
+    assert.equal(resolution.resolvedModule?.resolvedFileName, join(target, alternate));
+    assert.equal(capabilities(app).webmcp, null);
+    assert.deepEqual(await readControl(app, bridge), {status: 'skipped'});
+    assert.equal(calls, 1);
+});
+
+test('duplicate runtime function exports cannot establish WebMCP capability', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+    const runtime = join(target, manifest.exports['.'].default);
+    const original = readFileSync(runtime, 'utf8');
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, manifest.exports['.'].default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    assert.equal(capabilities(app).webmcp, manifest.version);
+    assert.deepEqual(await readControl(app, bridge), {status: 'passed', data: {selected: true}});
+    const outcomes = [];
+    for (const invalid of [
+        'export function tuiWebMcpReadTool() {}\nexport {tuiWebMcpReadTool};',
+        'function first() {}\nfunction second() {}\nexport {first as tuiWebMcpReadTool, second as tuiWebMcpReadTool};',
+    ]) {
+        write(runtime, invalid);
+        const syntax = spawnSync(process.execPath, ['--check', runtime], {encoding: 'utf8'});
+        assert.notEqual(syntax.status, 0);
+        assert.match(syntax.stderr, /Duplicate export/);
+        outcomes.push([capabilities(app).webmcp, await readControl(app, bridge)]);
+    }
+    assert.deepEqual(outcomes, [
+        [null, {status: 'skipped'}],
+        [null, {status: 'skipped'}],
+    ]);
+    assert.equal(calls, 1);
+    write(runtime, original);
+    assert.equal(capabilities(app).webmcp, manifest.version);
 });
