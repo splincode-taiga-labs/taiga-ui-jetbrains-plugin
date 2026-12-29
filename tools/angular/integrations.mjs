@@ -164,6 +164,7 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
         return {scenario: kind, status: ok === true ? 'passed' : 'failed'};
     } catch {
         signal?.throwIfAborted();
+        if (!current()) return stale;
         return {scenario: kind, status: 'failed'};
     } finally {
         signal?.removeEventListener('abort', cancel);

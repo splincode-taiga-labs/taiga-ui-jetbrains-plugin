@@ -1011,6 +1011,29 @@ test('Playwright evidence never reuses a replaced helper or validates a removed 
     pending.resolve();
     assert.deepEqual(await result, {status: 'skipped', reason: 'helper_changed'});
     assert.equal(reads, 3);
+
+    for (const remove of [false, true]) {
+        const installation = install();
+        const entered = Promise.withResolvers();
+        const action = Promise.withResolvers();
+        const result = checkSelection(installation.dir, {
+            ...selection,
+            host: {
+                selectOption: () => {
+                    entered.resolve();
+                    return action.promise;
+                },
+            },
+        });
+        await Promise.race([entered.promise, result]);
+        if (remove) rmSync(installation.pack, {recursive: true});
+        action.reject(Error('Selection failed'));
+        assert.deepEqual(
+            await result,
+            remove ? {status: 'skipped', reason: 'helper_changed'} : {scenario: 'select', status: 'failed'},
+        );
+        assert.equal(reads, 3);
+    }
 });
 
 test('Playwright rejects replaced public peer and declaration entries despite cached ESM', async (t) => {
