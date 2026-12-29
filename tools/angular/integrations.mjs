@@ -181,14 +181,19 @@ export async function readControl(app, bridge, signal) {
     const native = !tool && page?.webmcp;
     if (native && (typeof name !== 'string' || !name.trim() || typeof url !== 'string')) return {status: 'skipped'};
     let navigated = false;
+    const pageLifetime = new AbortController();
+    const invalidatePage = () => {
+        navigated = true;
+        pageLifetime.abort();
+    };
     const onNavigation = (frame) => {
-        if (frame === page.mainFrame()) navigated = true;
+        if (frame === page.mainFrame()) invalidatePage();
     };
     const onRequest = (request) => {
         // A navigation can destroy the tool before framenavigated is emitted.
         if (!request.isNavigationRequest()) return;
         try {
-            if (request.frame() === page.mainFrame()) navigated = true;
+            if (request.frame() === page.mainFrame()) invalidatePage();
         } catch {
             // A new frame may not exist yet; framenavigated still tracks the main frame.
         }
@@ -215,8 +220,11 @@ export async function readControl(app, bridge, signal) {
         if (native) {
             page.on('framenavigated', onNavigation);
             page.on('request', onRequest);
+            page.on('close', invalidatePage);
         }
         const invalidated = Symbol('invalidated');
+        const readSignal =
+            native && signal ? AbortSignal.any([signal, pageLifetime.signal]) : native ? pageLifetime.signal : signal;
         const result = await boundedRead(async (deadline) => {
             if (!native) return tool.execute();
             const tools = await native.tools({timeout: 5000});
@@ -239,7 +247,7 @@ export async function readControl(app, bridge, signal) {
                 throw Error('Expected one read-only snapshot tool');
             }
             return native.callTool(name, {}, {timeout: 5000});
-        }, signal);
+        }, readSignal);
         signal?.throwIfAborted();
         if (result === invalidated || !current()) return {status: 'skipped'};
         // The supported read helpers serialize exactly one JSON text snapshot.
@@ -272,6 +280,7 @@ export async function readControl(app, bridge, signal) {
         if (native) {
             page.off('framenavigated', onNavigation);
             page.off('request', onRequest);
+            page.off('close', invalidatePage);
         }
     }
 }
