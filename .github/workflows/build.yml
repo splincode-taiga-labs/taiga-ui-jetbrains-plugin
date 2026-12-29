@@ -113,6 +113,13 @@ jobs:
           '*TaigaDesignTokensConfigurableTest.testMcpStatusServiceIsOptional' -Djava.net.useSystemProxies=false
           --stacktrace
 
+      - name: Verify file-local intelligence without AngularJS
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
+        run: >-
+          ./gradlew test -PwithoutAngular --rerun --tests '*TechnologyOptionalityTest' -Djava.net.useSystemProxies=false
+          --stacktrace
+
       - name: Verify token cache and inspection regressions
         id: token-regressions
         env:
