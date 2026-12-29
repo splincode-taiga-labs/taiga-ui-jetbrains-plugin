@@ -74,7 +74,12 @@ internal suspend fun scanAngularTemplatesWithEel(
                 try {
                     eel.exec
                         .spawnProcess(node)
-                        .args("--max-old-space-size=512", "worker.mjs", resolved.asEelPath().toString(), limit.toString())
+                        .args(
+                            "--max-old-space-size=512",
+                            "worker.mjs",
+                            resolved.asEelPath().toString(),
+                            limit.toString(),
+                        )
                         .workingDirectory(directory.asEelPath())
                         .env(mapOf("NODE_OPTIONS" to "", "NODE_PATH" to ""))
                         .interactionOptions(EelExecApi.RedirectStdErr(EelExecApi.RedirectTo.NULL))

@@ -7,8 +7,12 @@
 
     <content>
         <module
-            name="org.taigaui.designtokens.ide"
+            name="org.taigaui.designtokens.base"
             loading="required"
+        />
+        <module
+            name="org.taigaui.designtokens.ide"
+            loading="optional"
         />
         <module
             name="org.taigaui.designtokens.mcp"

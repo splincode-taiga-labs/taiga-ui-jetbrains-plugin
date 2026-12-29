@@ -51,7 +51,7 @@ internal inline fun withAngularWorker(
 ): JsonObject =
     try {
         adapterFiles.forEach { name ->
-            val stream = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
+            val stream = angularWorkerResource(name)
             checkNotNull(stream).use { Files.copy(it, work.resolve(name)) }
         }
         scan(work)
@@ -130,5 +130,7 @@ private fun unavailableNode(): JsonObject =
             }
             """.trimIndent(),
         ).jsonObject
+
+internal fun angularWorkerResource(name: String) = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
 
 private object AngularAdapter

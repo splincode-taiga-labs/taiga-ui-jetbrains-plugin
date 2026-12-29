@@ -1,3 +1,6 @@
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     java
     id("org.jetbrains.kotlin.jvm")
@@ -18,10 +21,18 @@ java {
     }
 }
 
-// One shared allowlist defines the boundary between the two Kotlin compilations.
+// The shared allowlist defines the native MCP adapter boundary.
 val sharedMcpSources =
     providers
         .fileContents(rootProject.layout.projectDirectory.file("gradle/mcp-shared-sources.txt"))
+        .asText
+        .get()
+        .lineSequence()
+        .filter(String::isNotBlank)
+        .toSet()
+val lightSources =
+    providers
+        .fileContents(rootProject.layout.projectDirectory.file("gradle/base-shared-sources.txt"))
         .asText
         .get()
         .lineSequence()
@@ -38,8 +49,7 @@ kotlin {
     jvmToolchain(25)
     sourceSets.main {
         kotlin.srcDir(pluginSources)
-        kotlin.srcDir(rootProject.file("core/src/main/kotlin"))
-        kotlin.exclude(adapterSources)
+        kotlin.exclude(adapterSources + lightSources)
     }
 }
 
@@ -57,11 +67,8 @@ ktlint {
 
 sourceSets.main {
     resources.srcDir(rootProject.file("src/main/resources"))
-    resources.srcDir(rootProject.file("core/src/main/resources"))
-    resources.exclude("META-INF/**")
+    resources.exclude("META-INF/**", "messages/**")
 }
-
-apply(from = rootProject.file("gradle/angular.gradle.kts"))
 
 tasks.processResources {
     from(rootProject.tasks.named("agentSkillsZip"))
@@ -76,7 +83,10 @@ tasks.processResources {
     }
 }
 
+val baseModule = ":org.taigaui.designtokens.base"
+
 dependencies {
+    implementation(project(baseModule))
     implementation("org.tomlj:tomlj:1.1.1")
     intellijPlatform {
         bundledPlugin("JavaScript")
@@ -84,4 +94,16 @@ dependencies {
         bundledPlugin("com.intellij.css")
         bundledPlugin("com.intellij.modules.json")
     }
+}
+
+tasks.named<KotlinCompile>("compileKotlin") {
+    friendPaths.from(
+        configurations.compileClasspath
+            .get()
+            .incoming
+            .artifactView {
+                componentFilter { it is ProjectComponentIdentifier && it.projectPath == baseModule }
+            }.files,
+        project(baseModule).layout.buildDirectory.dir("classes/kotlin/main"),
+    )
 }

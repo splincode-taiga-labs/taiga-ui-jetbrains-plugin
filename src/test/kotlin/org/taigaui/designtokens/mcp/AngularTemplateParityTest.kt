@@ -149,7 +149,12 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
             )
 
         assertEquals(expected, PlatformTestUtil.waitForFuture(task))
-        val gap = expected.getValue("skipped").jsonArray.single().jsonObject
+        val gap =
+            expected
+                .getValue("skipped")
+                .jsonArray
+                .single()
+                .jsonObject
         assertEquals("no_supported_templates", gap.getValue("reason").jsonPrimitive.content)
         assertEquals("{}", Files.readString(root.resolve("package.json")))
     }
