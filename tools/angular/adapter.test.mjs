@@ -933,7 +933,7 @@ test('Playwright cancellation interrupts a pending selection without reading the
     assert.equal(reads, 0);
 });
 
-test('Playwright navigation interrupts a pending selection without reading the model', async (t) => {
+test('Playwright page invalidation interrupts a pending selection without reading the model', async (t) => {
     const dir = directory(t, tmpdir());
     const peer = 'node_modules/@playwright/test';
     cpSync(join(fixture, peer), join(dir, peer), {recursive: true});
@@ -954,7 +954,7 @@ test('Playwright navigation interrupts a pending selection without reading the m
         join(pack, 'index.mjs'),
         'function tuiSelect(host) { return host; } function tuiComboBox() {} export {tuiSelect, tuiComboBox};',
     );
-    for (const event of ['framenavigated', 'close']) {
+    for (const event of ['framenavigated', 'close', 'crash']) {
         const started = Promise.withResolvers();
         const pending = Promise.withResolvers();
         const frame = {};

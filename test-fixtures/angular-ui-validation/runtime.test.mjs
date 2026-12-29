@@ -411,6 +411,33 @@ test('native WebMCP discards a pending read when the page reloads', async (t) =>
     assert.deepEqual(await pending, { status: 'skipped' });
 });
 
+test('native WebMCP discards a pending read when the renderer crashes', async (t) => {
+    const { readControl } = await import('../../tools/angular/integrations.mjs');
+    const project = realpathSync(fileURLToPath(new URL('.', import.meta.url)));
+    const page = await fixture(t);
+    await page.evaluate(() => {
+        (document.modelContext ?? navigator.modelContext).registerTool({
+            name: 'readSelection',
+            description: 'Read selection',
+            annotations: { readOnlyHint: true },
+            inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+            execute: async () => {
+                document.title = 'started';
+                return new Promise(() => {});
+            },
+        });
+    });
+    const bridge = { project, connected: true, page, url: page.url(), name: 'readSelection' };
+    const pending = readControl(project, bridge);
+    await page.waitForFunction(() => document.title === 'started', undefined, { timeout: 2000 });
+    const cdp = await page.context().newCDPSession(page);
+    const crashed = page.waitForEvent('crash');
+    // Page.crash deliberately terminates this dedicated synthetic test page.
+    void cdp.send('Page.crash').catch(() => {});
+    await crashed;
+    assert.deepEqual(await pending, { status: 'skipped' });
+});
+
 async function selectFirstOption(page, field) {
     await field.focus();
     await field.press('ArrowDown');
