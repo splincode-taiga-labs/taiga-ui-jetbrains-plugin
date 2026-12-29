@@ -1,0 +1,48 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <completion.contributor
+            id="TaigaUIEventPluginHtmlCompletionContributor"
+            language="HTML"
+            order="first"
+            implementationClass="org.taigaui.designtokens.events.HtmlEventPluginCompletionContributor"
+        />
+        <localInspection
+            shortName="UnknownTaigaUIEventModifier"
+            displayName="Unknown Taiga UI event modifier"
+            groupName="Taiga UI"
+            enabledByDefault="true"
+            language="HtmlCompatible"
+            level="ERROR"
+            implementationClass="org.taigaui.designtokens.events.UnknownEventPluginModifierInspection"
+        />
+        <localInspection
+            shortName="DuplicateTaigaUIEventModifier"
+            displayName="Duplicate Taiga UI event modifier"
+            groupName="Taiga UI"
+            enabledByDefault="true"
+            language="HtmlCompatible"
+            level="ERROR"
+            implementationClass="org.taigaui.designtokens.events.DuplicateEventPluginModifierInspection"
+        />
+        <codeInsight.declarativeInlayProvider
+            group="VALUES_GROUP"
+            bundle="messages.TaigaDesignTokensBundle"
+            implementationClass="org.taigaui.designtokens.units.RemInlayHintsProvider"
+            isEnabledByDefault="true"
+            language="CSS"
+            nameKey="inlay.rem.px.name"
+            descriptionKey="inlay.rem.px.description"
+            providerId="taiga.rem.px.styles"
+        />
+        <codeInsight.declarativeInlayProvider
+            group="VALUES_GROUP"
+            bundle="messages.TaigaDesignTokensBundle"
+            implementationClass="org.taigaui.designtokens.units.RemInlayHintsProvider"
+            isEnabledByDefault="true"
+            language="HTML"
+            nameKey="inlay.rem.px.name"
+            descriptionKey="inlay.rem.px.description"
+            providerId="taiga.rem.px.templates"
+        />
+    </extensions>
+</idea-plugin>

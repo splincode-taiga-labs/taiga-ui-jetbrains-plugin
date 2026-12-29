@@ -72,13 +72,18 @@ flowchart LR
 
 ## Content modules
 
-The plugin distribution uses Plugin Model v2 with a required IDE content module and an optional native MCP
-content module. The IDE module compiles the existing editor and core sources without MCP Server on its
-compile classpath; the MCP module depends on the IDE module and owns the native adapter registrations.
-Both modules use disjoint source selections from the existing tree during the packaging migration. Kotlin
-friend paths are confined to our content modules to retain internal implementation contracts and root integration
-tests without exposing new public APIs. The required module still depends on JavaScript, Angular, CSS and JSON;
-technology-disabled and Focus EAP acceptance remains open. All 24 MCP descriptors and the plugin ID remain unchanged.
+The plugin distribution uses Plugin Model v2 with a required base content module, an optional IDE module,
+and an optional native MCP module. The base compiles the existing shared core and the file-local rem and
+HTML event features without JavaScript, AngularJS, CSS or MCP Server on its compile classpath. Language
+registrations use platform extension points and language IDs; they do not activate language plugins.
+The IDE module owns the indexed and technology-dependent registrations. Native MCP depends on the IDE and base
+modules and preserves all 24 descriptors and the plugin ID.
+
+Source selections are disjoint. Kotlin friend paths are limited to our modules, including root integration
+tests. The ZIP verifier checks module ownership and forbidden technology class references in the base.
+CI includes a WebStorm fixture with AngularJS disabled that requires the base completion to remain available
+in Dumb Mode and the IDE-dependent documentation action to be absent. Focus EAP and further
+missing-technology runtime acceptance remain open.
 
 ## Shared developer intelligence
 
