@@ -12,6 +12,7 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.tasks.ComposedJarTask
 import org.jetbrains.intellij.platform.gradle.tasks.PatchPluginXmlTask
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import javax.xml.parsers.DocumentBuilderFactory
@@ -252,6 +253,14 @@ tasks.withType<Test>().configureEach {
 // of our content modules only. No external dependency is made a Kotlin friend.
 val contentModules =
     setOf(":org.taigaui.designtokens.base", ":org.taigaui.designtokens.ide", ":org.taigaui.designtokens.mcp")
+
+// WebStorm resolves lib/modules/<content module name>.jar without the Gradle root project prefix.
+contentModules.forEach { path ->
+    val moduleName = path.removePrefix(":")
+    project(path).tasks.withType<ComposedJarTask>().configureEach {
+        archiveBaseName.set(moduleName)
+    }
+}
 
 tasks.named<KotlinCompile>("compileTestKotlin") {
     friendPaths.from(
