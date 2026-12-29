@@ -71,6 +71,7 @@ export function entry(pack, kind, key = '.') {
     if (
         pack?.pkg.exports &&
         (!value.startsWith('./') ||
+            value.endsWith('/') ||
             /[%?#\\]/.test(value) ||
             value
                 .slice(2)
