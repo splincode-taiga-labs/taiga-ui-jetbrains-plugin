@@ -140,9 +140,11 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
         return installed?.file === helper.file && installed.fingerprint === helper.fingerprint;
     };
     const page = host.page?.();
+    const stopped = Promise.withResolvers();
     let navigated = false;
     const invalidatePage = () => {
         navigated = true;
+        stopped.resolve();
     };
     const onNavigation = (frame) => {
         if (frame === page.mainFrame()) invalidatePage();
@@ -158,7 +160,6 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
     const stalePage = {status: 'skipped', reason: 'page_changed'};
     const pageChanged = () => navigated || page?.isClosed?.();
     if (pageChanged()) return stalePage;
-    const stopped = Promise.withResolvers();
     const cancel = () => {
         stopped.reject(signal.reason);
         void host
@@ -171,6 +172,7 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
         page?.on?.('framenavigated', onNavigation);
         page?.on?.('request', onRequest);
         page?.on?.('close', invalidatePage);
+        page?.on?.('crash', invalidatePage);
         loadedPlaywright.set(helper.file, helper.fingerprint);
         loadedPlaywrightPeers.set(helper.peerFile, helper.peerFingerprint);
         const api = await Promise.race([import(pathToFileURL(helper.file)), stopped.promise]);
@@ -197,6 +199,7 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
         page?.off?.('framenavigated', onNavigation);
         page?.off?.('request', onRequest);
         page?.off?.('close', invalidatePage);
+        page?.off?.('crash', invalidatePage);
     }
 }
 
@@ -250,6 +253,7 @@ export async function readControl(app, bridge, signal) {
             page.on('framenavigated', onNavigation);
             page.on('request', onRequest);
             page.on('close', invalidatePage);
+            page.on('crash', invalidatePage);
         }
         const invalidated = Symbol('invalidated');
         const readSignal =
@@ -310,6 +314,7 @@ export async function readControl(app, bridge, signal) {
             page.off('framenavigated', onNavigation);
             page.off('request', onRequest);
             page.off('close', invalidatePage);
+            page.off('crash', invalidatePage);
         }
     }
 }

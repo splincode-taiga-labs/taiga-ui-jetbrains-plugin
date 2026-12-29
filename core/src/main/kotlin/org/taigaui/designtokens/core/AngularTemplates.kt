@@ -131,6 +131,8 @@ private fun unavailableNode(): JsonObject =
             """.trimIndent(),
         ).jsonObject
 
-internal fun angularWorkerResource(name: String) = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
+internal fun angularWorkerResource(name: String) =
+    AngularAdapter::class.java
+        .getResourceAsStream("/angular-adapter/$name")
 
 private object AngularAdapter

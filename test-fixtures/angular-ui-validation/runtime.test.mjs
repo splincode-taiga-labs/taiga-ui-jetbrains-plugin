@@ -356,7 +356,7 @@ test('installed Playwright helper distinguishes a broken Select from a working o
             // in this process fails before the selection callback can run.
             await page.evaluate(() => window.mount('option', true).then(() => null));
             let observed = false;
-            let reloaded = false;
+            let reload;
             const stale = await verifyApplication(app, {
                 report,
                 selection: {
@@ -365,15 +365,17 @@ test('installed Playwright helper distinguishes a broken Select from a working o
                     selected: async () => {
                         await page.locator('output').getByText('Ada', { exact: true }).waitFor();
                         observed = await selected();
-                        await page.reload();
-                        reloaded = true;
+                        reload = page.reload();
+                        await reload;
                         return observed;
                     },
                 },
             });
             assert.ok(observed, 'Read the selected model before navigation');
-            assert.ok(reloaded, 'Reload finished before returning evidence');
+            assert.ok(reload, 'Started reloading after reading the model');
             assert.deepEqual(stale.playwright, { status: 'skipped', reason: 'page_changed' });
+            // Invalidation ends evidence collection before the navigation settles.
+            await reload;
         }
         if (web) {
             await page.evaluate(() => window.mount('button', true).then(() => null));
@@ -406,6 +408,33 @@ test('native WebMCP discards a pending read when the page reloads', async (t) =>
     const pending = readControl(project, bridge);
     await page.waitForFunction(() => document.title === 'started', undefined, { timeout: 2000 });
     await page.reload();
+    assert.deepEqual(await pending, { status: 'skipped' });
+});
+
+test('native WebMCP discards a pending read when the renderer crashes', async (t) => {
+    const { readControl } = await import('../../tools/angular/integrations.mjs');
+    const project = realpathSync(fileURLToPath(new URL('.', import.meta.url)));
+    const page = await fixture(t);
+    await page.evaluate(() => {
+        (document.modelContext ?? navigator.modelContext).registerTool({
+            name: 'readSelection',
+            description: 'Read selection',
+            annotations: { readOnlyHint: true },
+            inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+            execute: async () => {
+                document.title = 'started';
+                return new Promise(() => {});
+            },
+        });
+    });
+    const bridge = { project, connected: true, page, url: page.url(), name: 'readSelection' };
+    const pending = readControl(project, bridge);
+    await page.waitForFunction(() => document.title === 'started', undefined, { timeout: 2000 });
+    const cdp = await page.context().newCDPSession(page);
+    const crashed = page.waitForEvent('crash');
+    // Page.crash deliberately terminates this dedicated synthetic test page.
+    void cdp.send('Page.crash').catch(() => {});
+    await crashed;
     assert.deepEqual(await pending, { status: 'skipped' });
 });
 

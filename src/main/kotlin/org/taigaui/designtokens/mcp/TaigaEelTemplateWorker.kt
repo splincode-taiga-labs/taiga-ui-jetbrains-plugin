@@ -5,7 +5,6 @@ import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
 import com.intellij.openapi.project.Project
 import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.EelExecApi
-import com.intellij.platform.eel.convertToJVMProcess
 import com.intellij.platform.eel.provider.LocalEelDescriptor
 import com.intellij.platform.eel.provider.asEelPath
 import com.intellij.platform.eel.provider.getEelDescriptor
@@ -70,22 +69,24 @@ internal suspend fun scanAngularTemplatesWithEel(
         requireTaigaEelPath(environment, work.toRealPath().getEelDescriptor())
         withAngularWorker(work) { directory ->
             checkActive()
+            val arguments =
+                arrayOf(
+                    "--max-old-space-size=512",
+                    "worker.mjs",
+                    resolved.asEelPath().toString(),
+                    limit.toString(),
+                )
             val process =
                 try {
                     eel.exec
                         .spawnProcess(node)
-                        .args(
-                            "--max-old-space-size=512",
-                            "worker.mjs",
-                            resolved.asEelPath().toString(),
-                            limit.toString(),
-                        )
+                        .args(*arguments)
                         .workingDirectory(directory.asEelPath())
                         .env(mapOf("NODE_OPTIONS" to "", "NODE_PATH" to ""))
                         .interactionOptions(EelExecApi.RedirectStdErr(EelExecApi.RedirectTo.NULL))
                         .scope(this)
                         .eelIt()
-                        .convertToJVMProcess()
+                        .convertToJavaProcess()
                 } catch (_: IOException) {
                     checkActive()
                     null
