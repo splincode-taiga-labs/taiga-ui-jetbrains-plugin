@@ -140,9 +140,11 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
         return installed?.file === helper.file && installed.fingerprint === helper.fingerprint;
     };
     const page = host.page?.();
+    const stopped = Promise.withResolvers();
     let navigated = false;
     const invalidatePage = () => {
         navigated = true;
+        stopped.resolve();
     };
     const onNavigation = (frame) => {
         if (frame === page.mainFrame()) invalidatePage();
@@ -158,7 +160,6 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
     const stalePage = {status: 'skipped', reason: 'page_changed'};
     const pageChanged = () => navigated || page?.isClosed?.();
     if (pageChanged()) return stalePage;
-    const stopped = Promise.withResolvers();
     const cancel = () => {
         stopped.reject(signal.reason);
         void host

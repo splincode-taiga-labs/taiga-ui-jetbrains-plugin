@@ -933,6 +933,55 @@ test('Playwright cancellation interrupts a pending selection without reading the
     assert.equal(reads, 0);
 });
 
+test('Playwright navigation interrupts a pending selection without reading the model', async (t) => {
+    const dir = directory(t, tmpdir());
+    const peer = 'node_modules/@playwright/test';
+    cpSync(join(fixture, peer), join(dir, peer), {recursive: true});
+    const pack = join(dir, 'node_modules/@taiga-ui-labs/playwright');
+    write(
+        join(pack, 'package.json'),
+        JSON.stringify({
+            name: '@taiga-ui-labs/playwright',
+            version: '1.2.0',
+            exports: {'.': {types: './index.d.ts', default: './index.mjs'}},
+        }),
+    );
+    write(
+        join(pack, 'index.d.ts'),
+        'export declare function tuiSelect(): void; export declare function tuiComboBox(): void;',
+    );
+    write(
+        join(pack, 'index.mjs'),
+        'function tuiSelect(host) { return host; } function tuiComboBox() {} export {tuiSelect, tuiComboBox};',
+    );
+    for (const event of ['framenavigated', 'close']) {
+        const started = Promise.withResolvers();
+        const pending = Promise.withResolvers();
+        const frame = {};
+        const page = Object.assign(new EventEmitter(), {mainFrame: () => frame, isClosed: () => false});
+        let reads = 0;
+        const result = checkSelection(dir, {
+            host: {
+                page: () => page,
+                selectOption: () => {
+                    started.resolve();
+                    return pending.promise;
+                },
+            },
+            label: 'Ada',
+            selected: () => ++reads,
+        });
+        await Promise.race([started.promise, result]);
+        page.emit(event, frame);
+        const observed = await Promise.race([result, new Promise((resolve) => setImmediate(resolve))]);
+        pending.resolve();
+        await result;
+        assert.deepEqual(observed, {status: 'skipped', reason: 'page_changed'});
+        assert.equal(reads, 0);
+        assert.equal(page.eventNames().length, 0);
+    }
+});
+
 test('Playwright evidence never reuses a replaced helper or validates a removed installation', async (t) => {
     const install = () => {
         const dir = directory(t, tmpdir());
