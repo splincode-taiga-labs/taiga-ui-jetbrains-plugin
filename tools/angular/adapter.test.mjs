@@ -1514,6 +1514,43 @@ test('URL export targets must not authorize reads from a different literal file'
     assert.equal(calls, 2);
 });
 
+test('a trailing slash on a public file target cannot authorize WebMCP reads', async (t) => {
+    const app = directory(t, tmpdir());
+    const name = '@taiga-ui-labs/webmcp';
+    const source = join(fixture, 'node_modules', name);
+    const target = join(app, 'node_modules', name);
+    cpSync(source, target, {recursive: true});
+    const manifest = join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const spec = pkg.exports['.'];
+    const {tuiWebMcpReadTool} = await import(pathToFileURL(join(source, spec.default)));
+    let calls = 0;
+    const tool = tuiWebMcpReadTool({
+        name: 'status',
+        description: 'Read selection',
+        read: () => {
+            calls++;
+            return {selected: true};
+        },
+    });
+    const bridge = {project: app, connected: true, tool};
+    const passed = {status: 'passed', data: {selected: true}};
+    assert.deepEqual(await readControl(app, bridge), passed);
+    write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, default: spec.default + '/'}}}));
+    const node = spawnSync(
+        process.execPath,
+        ['--input-type=module', '-e', 'await import(' + JSON.stringify(name) + ')'],
+        {cwd: app, encoding: 'utf8'},
+    );
+    assert.match(node.stderr, /ERR_UNSUPPORTED_DIR_IMPORT/);
+    assert.deepEqual([capabilities(app).webmcp, await readControl(app, bridge), calls], [null, {status: 'skipped'}, 1]);
+    write(manifest, JSON.stringify({...pkg, exports: {...pkg.exports, '.': {...spec, types: spec.types + '/'}}}));
+    assert.deepEqual([capabilities(app).webmcp, await readControl(app, bridge), calls], [null, {status: 'skipped'}, 1]);
+    write(manifest, JSON.stringify(pkg));
+    assert.deepEqual(await readControl(app, bridge), passed);
+    assert.equal(calls, 2);
+});
+
 test('browser helper discovery respects ordered runtime export conditions', async (t) => {
     const app = directory(t, tmpdir());
     const name = '@taiga-ui-labs/webmcp';
