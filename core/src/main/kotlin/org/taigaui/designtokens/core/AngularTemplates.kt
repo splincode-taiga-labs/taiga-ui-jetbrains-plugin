@@ -27,12 +27,7 @@ internal fun scanAngularTemplates(
     check(Files.isDirectory(root) && limit in 1..50) { "Select an Angular application directory." }
     checkCancelled()
     if (node == null) return unavailableNode()
-    val work = Files.createTempDirectory("taiga-templates-")
-    return try {
-        adapterFiles.forEach { name ->
-            val stream = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
-            checkNotNull(stream).use { Files.copy(it, work.resolve(name)) }
-        }
+    return withAngularWorker(Files.createTempDirectory("taiga-templates-")) { work ->
         val path = root.toRealPath().toString()
         val builder =
             ProcessBuilder(node, "--max-old-space-size=512", "worker.mjs", path, limit.toString())
@@ -46,18 +41,34 @@ internal fun scanAngularTemplates(
                 checkCancelled()
                 null
             }
-        if (process == null) {
-            unavailableNode()
-        } else {
-            val output = awaitAngularWorker(process, checkCancelled)
-            val report = readTemplateReport(process.exitValue(), output)
-            checkCancelled()
-            report
+        finishAngularWorker(process, checkCancelled)
+    }
+}
+
+internal inline fun withAngularWorker(
+    work: Path,
+    scan: (Path) -> JsonObject,
+): JsonObject =
+    try {
+        adapterFiles.forEach { name ->
+            val stream = AngularAdapter::class.java.getResourceAsStream("/angular-adapter/$name")
+            checkNotNull(stream).use { Files.copy(it, work.resolve(name)) }
         }
+        scan(work)
     } finally {
         adapterFiles.forEach { Files.deleteIfExists(work.resolve(it)) }
         Files.deleteIfExists(work)
     }
+
+internal fun finishAngularWorker(
+    process: Process?,
+    checkCancelled: () -> Unit,
+): JsonObject {
+    if (process == null) return unavailableNode()
+    val output = awaitAngularWorker(process, checkCancelled)
+    val report = readTemplateReport(process.exitValue(), output)
+    checkCancelled()
+    return report
 }
 
 internal fun readTemplateReport(

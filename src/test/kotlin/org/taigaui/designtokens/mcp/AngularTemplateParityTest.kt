@@ -3,8 +3,12 @@ package org.taigaui.designtokens.mcp
 import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
 import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterRef
 import com.intellij.openapi.util.SystemInfo
+import com.intellij.platform.eel.provider.LocalEelDescriptor
 import com.intellij.testFramework.DumbModeTestUtils
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
+import com.intellij.util.concurrency.AppExecutorUtil
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -26,6 +30,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.concurrent.Callable
 
 class AngularTemplateParityTest : TaigaMcpTestCase() {
     fun testTemplateReviewSeparatesInstalledHelpersFromRuntimeEvidence() {
@@ -127,6 +132,26 @@ class AngularTemplateParityTest : TaigaMcpTestCase() {
         } finally {
             if (process.isAlive) process.destroyForcibly().waitFor()
         }
+    }
+
+    fun testEelWorkerUsesTheSameReportAsTheLocalWorker() {
+        val root = getOrCreateProjectBaseDir().toNioPath()
+        Files.writeString(root.resolve("package.json"), "{}")
+        val node = requireNotNull(nodeOnPath(System.getenv("PATH"))).absolutePath
+        val expected = scanAngularTemplates(root, 1, node)
+        val task =
+            AppExecutorUtil.getAppExecutorService().submit(
+                Callable {
+                    runBlocking {
+                        scanAngularTemplatesWithEel(root, 1, LocalEelDescriptor, node) {}
+                    }
+                },
+            )
+
+        assertEquals(expected, PlatformTestUtil.waitForFuture(task))
+        val gap = expected.getValue("skipped").jsonArray.single().jsonObject
+        assertEquals("no_supported_templates", gap.getValue("reason").jsonPrimitive.content)
+        assertEquals("{}", Files.readString(root.resolve("package.json")))
     }
 
     fun testMissingInterpreterReportsConfigurationError() {
