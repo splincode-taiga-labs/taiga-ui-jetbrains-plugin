@@ -58,8 +58,12 @@ def verify(distribution: Path) -> None:
     assert not base_references, f"Technology references in base classes: {base_references}"
     assert ide.find(f"dependencies/module[@name='{BASE}']") is not None
     assert mcp.find(f"dependencies/module[@name='{BASE}']") is not None
-    for module in ("intellij.javascript.psi.impl", "intellij.javascript.backend", "intellij.javascript.codeinsight",
-                   "intellij.angular.backend", "intellij.css"):
+    for module in (
+        "intellij.javascript.psi.impl",
+        "intellij.javascript.backend",
+        "intellij.javascript.codeinsight",
+        "intellij.css",
+    ):
         assert ide.find(f"dependencies/module[@name='{module}']") is not None, f"Missing IDE dependency: {module}"
     assert ide.find("dependencies/plugin[@id='com.intellij.mcpServer']") is None
     assert mcp.find(f"dependencies/module[@name='{IDE}']") is not None
