@@ -520,3 +520,22 @@ test('MultiSelect requires a multi owner even through bare ng-container', async 
     assert.equal(missing.findings[0].id, 'TaigaMultiSelectTextfield');
     assert.equal(missing.findings[0].edit, undefined);
 });
+
+test('Playwright selection discards model evidence after the owning page reloads', async (t) => {
+    const { checkSelection } = await import('../../tools/angular/integrations.mjs');
+    const project = realpathSync(fileURLToPath(new URL('.', import.meta.url)));
+    const page = await fixture(t);
+    page.setDefaultTimeout(5000);
+    await page.evaluate(() => window.mount('option', true).then(() => null));
+    const result = await checkSelection(project, {
+        host: page.locator('tui-textfield'),
+        label: 'Ada',
+        selected: async () => {
+            await page.locator('output').getByText('Ada', { exact: true }).waitFor();
+            const selected = (await page.locator('output').textContent()) === 'Ada';
+            await page.reload();
+            return selected;
+        },
+    });
+    assert.deepEqual(result, { status: 'skipped', reason: 'page_changed' });
+});

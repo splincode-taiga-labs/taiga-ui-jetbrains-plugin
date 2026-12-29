@@ -139,6 +139,25 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
         const installed = playwrightSnapshot(root);
         return installed?.file === helper.file && installed.fingerprint === helper.fingerprint;
     };
+    const page = host.page?.();
+    let navigated = false;
+    const invalidatePage = () => {
+        navigated = true;
+    };
+    const onNavigation = (frame) => {
+        if (frame === page.mainFrame()) invalidatePage();
+    };
+    const onRequest = (request) => {
+        if (!request.isNavigationRequest()) return;
+        try {
+            if (request.frame() === page.mainFrame()) invalidatePage();
+        } catch {
+            // A new frame may not exist yet; framenavigated still tracks the main frame.
+        }
+    };
+    const stalePage = {status: 'skipped', reason: 'page_changed'};
+    const pageChanged = () => navigated || page?.isClosed?.();
+    if (pageChanged()) return stalePage;
     const stopped = Promise.withResolvers();
     const cancel = () => {
         stopped.reject(signal.reason);
@@ -149,25 +168,35 @@ export async function checkSelection(app, {host, kind = 'select', label, selecte
     };
     signal?.addEventListener('abort', cancel, {once: true});
     try {
+        page?.on?.('framenavigated', onNavigation);
+        page?.on?.('request', onRequest);
+        page?.on?.('close', invalidatePage);
         loadedPlaywright.set(helper.file, helper.fingerprint);
         loadedPlaywrightPeers.set(helper.peerFile, helper.peerFingerprint);
         const api = await Promise.race([import(pathToFileURL(helper.file)), stopped.promise]);
         signal?.throwIfAborted();
+        if (pageChanged()) return stalePage;
         if (!current()) return stale;
         const field = kind === 'select' ? api.tuiSelect(host) : api.tuiComboBox(host);
         await Promise.race([field.selectOption(label), stopped.promise]);
         signal?.throwIfAborted();
+        if (pageChanged()) return stalePage;
         if (!current()) return stale;
         const ok = await Promise.race([selected(), stopped.promise]);
         signal?.throwIfAborted();
+        if (pageChanged()) return stalePage;
         if (!current()) return stale;
         return {scenario: kind, status: ok === true ? 'passed' : 'failed'};
     } catch {
         signal?.throwIfAborted();
+        if (pageChanged()) return stalePage;
         if (!current()) return stale;
         return {scenario: kind, status: 'failed'};
     } finally {
         signal?.removeEventListener('abort', cancel);
+        page?.off?.('framenavigated', onNavigation);
+        page?.off?.('request', onRequest);
+        page?.off?.('close', invalidatePage);
     }
 }
 
