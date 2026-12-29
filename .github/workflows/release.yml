@@ -55,31 +55,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  inspect-sdk:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions: {}
-    strategy:
-      matrix:
-        version: ['2026.2', '2026.3']
-    steps:
-      - name: Identify JavaScript PSI modules in WebStorm
-        run: |
-          curl -fsSL --retry 2 "https://download.jetbrains.com/webstorm/WebStorm-${{ matrix.version }}.tar.gz" |
-            tar xz --wildcards '*/plugins/javascript-plugin/lib/*.jar' '*/plugins/*ngular*/lib/*.jar' '*/plugins/*css*/lib/*.jar' '*/plugins/*json*/lib/*.jar'
-          python3 - <<'PY'
-          import glob, zipfile
-          for jar in glob.glob('**/*.jar', recursive=True):
-              with zipfile.ZipFile(jar) as z:
-                  for name in z.namelist():
-                      if name.endswith(('/ES6ReplaceImportFromClauseFix.class', '/JSDocumentationUtils.class', '/JSTypeEvaluationLocationProvider.class', '/JSImportExportType.class', '/CssDeclaration.class', '/JsonFile.class', '/Angular2Directive.class', '/Angular2TemplateBindings.class', '/Angular2DeclarationsScope.class', '/Angular2EntitiesProvider.class')):
-                          print(jar, name)
-                      if name == 'META-INF/plugin.xml':
-                          for line in z.read(name).decode().splitlines():
-                              if '<module name=' in line and 'loading=' in line and ('javascript.psi.impl' in line or 'javascript.backend"' in line or 'angular' in line or 'css' in line or 'json' in line):
-                                  print(line[:160])
-          PY
-
   plan:
     name: Select release candidate
     runs-on: ubuntu-latest

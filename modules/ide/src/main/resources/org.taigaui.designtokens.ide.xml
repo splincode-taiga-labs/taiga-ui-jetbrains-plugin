@@ -5,8 +5,11 @@
         <plugin id="JavaScript" />
         <module name="intellij.javascript.psi.impl" />
         <module name="intellij.javascript.backend" />
+        <module name="intellij.javascript.codeinsight" />
         <plugin id="AngularJS" />
+        <module name="intellij.angular.backend" />
         <plugin id="com.intellij.css" />
+        <module name="intellij.css" />
     </dependencies>
 
     <actions>
