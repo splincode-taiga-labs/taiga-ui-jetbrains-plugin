@@ -284,6 +284,12 @@ require(withoutTechnology in setOf("", "AngularJS", "JavaScript", "com.intellij.
 tasks.test {
     systemProperty("taiga.test.withoutMcp", withoutMcp)
     systemProperty("taiga.test.withoutTechnology", withoutTechnology)
+    if (withoutTechnology.isNotEmpty() && withoutTechnology != "AngularJS") {
+        // WebStorm refuses to disable its essential plugins. Use the platform test product
+        // with the same WebStorm runtime so these dependencies can genuinely be absent.
+        systemProperty("idea.platform.prefix", "PlatformLangXml")
+        systemProperty("intellij.platform.load.app.info.from.resources", "true")
+    }
     if (providers.gradleProperty("validationBenchmark").isPresent) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Measure the current WebStorm run") { true }

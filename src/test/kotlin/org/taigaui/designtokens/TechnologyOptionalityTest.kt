@@ -14,6 +14,9 @@ class TechnologyOptionalityTest : BasePlatformTestCase() {
         val taiga = PluginManagerCore.getPlugin(PluginId.getId("org.taigaui.designtokens"))
 
         if (!fullIde) {
+            if (withoutTechnology != "AngularJS") {
+                assertEquals("PlatformLangXml", System.getProperty("idea.platform.prefix"))
+            }
             val technology = PluginManagerCore.getPlugin(PluginId.getId(withoutTechnology))
             assertFalse("$withoutTechnology must be disabled", technology?.isEnabled == true)
         }

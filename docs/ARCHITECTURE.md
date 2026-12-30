@@ -81,8 +81,10 @@ modules and preserves all 24 descriptors and the plugin ID.
 
 Source selections are disjoint. Kotlin friend paths are limited to our modules, including root integration
 tests. The ZIP verifier checks module ownership and forbidden technology class references in the base.
-CI exercises WebStorm with AngularJS, JavaScript, CSS or JSON disabled in separate test runs. Each run requires
-base HTML completion in Dumb Mode and the IDE and MCP actions to be absent. Focus EAP acceptance remains open.
+CI exercises WebStorm with AngularJS disabled and uses the platform test product on the same WebStorm runtime
+for JavaScript, CSS and JSON (which may be essential to an IDE product). Each run requires the selected plugin to
+be disabled, base HTML completion in Dumb Mode and the IDE and MCP actions to be absent. This is a simulated
+missing-technology runtime, not Focus EAP acceptance.
 
 ## Shared developer intelligence
 

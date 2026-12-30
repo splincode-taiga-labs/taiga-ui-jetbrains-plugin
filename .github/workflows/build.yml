@@ -502,3 +502,24 @@ jobs:
           JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
         run: >-
           ./gradlew verifyPlugin -Djava.net.useSystemProxies=false --stacktrace
+
+      - name: Download the plugin ZIP built by the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: taiga-ui-contextual-documentation
+          path: ${{ runner.temp }}/plugin-artifact
+
+      - name: Inspect the installed ZIP in every supported WebStorm
+        timeout-minutes: 17
+        run: |
+          set -euo pipefail
+          versions=$(sed -n 's/^pluginVerifierIdeVersions[[:space:]]*=[[:space:]]*//p' gradle.properties)
+          IFS=, read -ra targets <<< "${versions:?Missing pluginVerifierIdeVersions}"
+          (( ${#targets[@]} > 0 ))
+          for target in "${targets[@]}"; do
+              version=${target//[[:space:]]/}
+              echo "::group::WebStorm $version"
+              WEBSTORM_VERSION="${version:?Empty WebStorm version}" bash scripts/smoke_distribution.sh \
+                  "$RUNNER_TEMP"/plugin-artifact/distributions/*.zip
+              echo "::endgroup::"
+          done
