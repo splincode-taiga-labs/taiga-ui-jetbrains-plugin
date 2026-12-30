@@ -9,6 +9,7 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.testing.Test
+import org.gradle.process.CommandLineArgumentProvider
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
@@ -45,6 +46,14 @@ abstract class VerifyMarketplaceDescriptionTask : DefaultTask() {
             "Patched plugin.xml description differs from the README.md Marketplace section"
         }
     }
+}
+
+class MissingTechnologyArguments : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> =
+        listOf(
+            "-Didea.platform.prefix=PlatformLangXml",
+            "-Dintellij.platform.load.app.info.from.resources=true",
+        )
 }
 
 group = providers.gradleProperty("pluginGroup").get()
@@ -285,10 +294,9 @@ tasks.test {
     systemProperty("taiga.test.withoutMcp", withoutMcp)
     systemProperty("taiga.test.withoutTechnology", withoutTechnology)
     if (withoutTechnology.isNotEmpty() && withoutTechnology != "AngularJS") {
-        // WebStorm refuses to disable its essential plugins. Use the platform test product
-        // with the same WebStorm runtime so these dependencies can genuinely be absent.
-        systemProperty("idea.platform.prefix", "PlatformLangXml")
-        systemProperty("intellij.platform.load.app.info.from.resources", "true")
+        // JetBrains' argument provider appends the product-info JVM arguments after
+        // system properties. Append our test-only override after that provider.
+        jvmArgumentProviders.add(MissingTechnologyArguments())
     }
     if (providers.gradleProperty("validationBenchmark").isPresent) {
         outputs.upToDateWhen { false }
