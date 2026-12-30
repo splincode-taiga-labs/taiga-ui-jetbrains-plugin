@@ -78,8 +78,7 @@ internal suspend fun scanAngularTemplatesWithEel(
                             "worker.mjs",
                             resolved.asEelPath().toString(),
                             limit.toString(),
-                        )
-                        .workingDirectory(directory.asEelPath())
+                        ).workingDirectory(directory.asEelPath())
                         .env(mapOf("NODE_OPTIONS" to "", "NODE_PATH" to ""))
                         .interactionOptions(EelExecApi.RedirectStdErr(EelExecApi.RedirectTo.NULL))
                         .scope(this)
