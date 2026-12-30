@@ -113,12 +113,15 @@ jobs:
           '*TaigaDesignTokensConfigurableTest.testMcpStatusServiceIsOptional' -Djava.net.useSystemProxies=false
           --stacktrace
 
-      - name: Verify file-local intelligence without AngularJS
+      - name: Verify file-local intelligence without each technology
         env:
           JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=${{ runner.temp }}
-        run: >-
-          ./gradlew test -PwithoutAngular --rerun --tests '*TechnologyOptionalityTest' -Djava.net.useSystemProxies=false
-          --stacktrace
+        run: |
+          for technology in AngularJS JavaScript com.intellij.css com.intellij.modules.json; do
+            echo "Testing with $technology disabled"
+            ./gradlew test "-PwithoutTechnology=$technology" --rerun --tests '*TechnologyOptionalityTest' \
+              -Djava.net.useSystemProxies=false --stacktrace
+          done
 
       - name: Verify token cache and inspection regressions
         id: token-regressions

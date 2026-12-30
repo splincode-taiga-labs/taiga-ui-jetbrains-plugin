@@ -9,6 +9,7 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.testing.Test
+import org.gradle.process.CommandLineArgumentProvider
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
@@ -45,6 +46,14 @@ abstract class VerifyMarketplaceDescriptionTask : DefaultTask() {
             "Patched plugin.xml description differs from the README.md Marketplace section"
         }
     }
+}
+
+class MissingTechnologyArguments : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> =
+        listOf(
+            "-Didea.platform.prefix=PlatformLangXml",
+            "-Dintellij.platform.load.app.info.from.resources=true",
+        )
 }
 
 group = providers.gradleProperty("pluginGroup").get()
@@ -278,10 +287,17 @@ tasks.named<KotlinCompile>("compileTestKotlin") {
 
 val withoutMcp = providers.gradleProperty("withoutMcp").isPresent
 val withoutAngular = providers.gradleProperty("withoutAngular").isPresent
+val withoutTechnology = providers.gradleProperty("withoutTechnology").orNull ?: if (withoutAngular) "AngularJS" else ""
+require(withoutTechnology in setOf("", "AngularJS", "JavaScript", "com.intellij.css", "com.intellij.modules.json"))
 
 tasks.test {
     systemProperty("taiga.test.withoutMcp", withoutMcp)
-    systemProperty("taiga.test.withoutAngular", withoutAngular)
+    systemProperty("taiga.test.withoutTechnology", withoutTechnology)
+    if (withoutTechnology.isNotEmpty() && withoutTechnology != "AngularJS") {
+        // JetBrains' argument provider appends the product-info JVM arguments after
+        // system properties. Append our test-only override after that provider.
+        jvmArgumentProviders.add(MissingTechnologyArguments())
+    }
     if (providers.gradleProperty("validationBenchmark").isPresent) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Measure the current WebStorm run") { true }
@@ -307,7 +323,7 @@ tasks.jacocoTestReport {
 tasks.named<org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask>("prepareTestSandbox") {
     disabledPlugins.add("org.jetbrains.plugins.vue")
     if (withoutMcp) disabledPlugins.add("com.intellij.mcpServer")
-    if (withoutAngular) disabledPlugins.add("AngularJS")
+    if (withoutTechnology.isNotEmpty()) disabledPlugins.add(withoutTechnology)
 }
 
 tasks {
