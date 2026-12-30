@@ -3,8 +3,12 @@
         <module name="org.taigaui.designtokens.base" />
         <plugin id="com.intellij.modules.json" />
         <plugin id="JavaScript" />
+        <module name="intellij.javascript.psi.impl" />
+        <module name="intellij.javascript.backend" />
+        <module name="intellij.javascript.codeinsight" />
         <plugin id="AngularJS" />
         <plugin id="com.intellij.css" />
+        <module name="intellij.css" />
     </dependencies>
 
     <actions>
