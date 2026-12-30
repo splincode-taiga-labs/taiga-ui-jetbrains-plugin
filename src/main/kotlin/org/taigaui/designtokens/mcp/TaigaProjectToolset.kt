@@ -18,7 +18,6 @@ import kotlinx.serialization.json.put
 import org.taigaui.designtokens.core.iconSearchResult
 import org.taigaui.designtokens.core.inspectProjectResult
 import org.taigaui.designtokens.core.jsonArray
-import org.taigaui.designtokens.core.scanAngularTemplates
 import org.taigaui.designtokens.diagnostics.TaigaDoctorFindings
 import org.taigaui.designtokens.diagnostics.TaigaDoctorMode
 import org.taigaui.designtokens.diagnostics.TaigaProjectDoctor
@@ -28,7 +27,6 @@ import org.taigaui.designtokens.diagnostics.upgradeImpact
 import org.taigaui.designtokens.documentation.TaigaDocsService
 import org.taigaui.designtokens.icons.CdnIconCatalogCache
 import org.taigaui.designtokens.icons.IconCompletionService
-import org.taigaui.designtokens.localNode
 import org.taigaui.designtokens.migration.TAIGA_V5_MIGRATION_GUIDE
 import org.taigaui.designtokens.project.requireTaigaIndexes
 import org.taigaui.designtokens.releases.TaigaReleaseFeed
@@ -86,9 +84,7 @@ class TaigaProjectToolset : McpToolset {
             }
             if (mode == "templates") {
                 val context = currentCoroutineContext()
-                val path = file.toNioPath()
-                val node = localNode(project, listOf(path))?.absolutePath
-                return@taigaSourceResult scanAngularTemplates(path, limit, node) {
+                return@taigaSourceResult scanProjectAngularTemplates(project, file.toNioPath(), limit) {
                     context.ensureActive()
                     check(!project.isDisposed) { "Project closed." }
                 }
