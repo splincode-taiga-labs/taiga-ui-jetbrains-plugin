@@ -22,18 +22,27 @@ XML
 # whose shell launcher does not read WEBSTORM_PROPERTIES.
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Didea.config.path=$sandbox/config -Didea.system.path=$sandbox/system -Didea.plugins.path=$sandbox/plugins -Didea.log.path=$sandbox/log"
 
-# Prefer the newest WebStorm downloaded by Plugin Verifier over Gradle caches.
-shopt -s nullglob
-launchers=(.intellijPlatform/ides/WS-*/bin/inspect.sh .intellijPlatform/ides/[Ww]eb[Ss]torm*/bin/inspect.sh)
-cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches"
-if (( ! ${#launchers[@]} )) && [[ -d "$cache" ]]; then
-    mapfile -d '' -t launchers < <(find "$cache" -type f \( -ipath '*/webstorm*/bin/inspect.sh' -o -path '*/WS-*/bin/inspect.sh' \) -print0)
+if [[ -n "${WEBSTORM_VERSION:-}" ]]; then
+    # A missing verifier target must not silently fall back to another cached IDE.
+    launcher=".intellijPlatform/ides/WS-$WEBSTORM_VERSION/bin/inspect.sh"
+    if [[ ! -f "$launcher" ]]; then
+        echo "Missing WebStorm launcher: $launcher" >&2
+        exit 1
+    fi
+else
+    # Prefer the newest WebStorm downloaded by Plugin Verifier over Gradle caches.
+    shopt -s nullglob
+    launchers=(.intellijPlatform/ides/WS-*/bin/inspect.sh .intellijPlatform/ides/[Ww]eb[Ss]torm*/bin/inspect.sh)
+    cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches"
+    if (( ! ${#launchers[@]} )) && [[ -d "$cache" ]]; then
+        mapfile -d '' -t launchers < <(find "$cache" -type f \( -ipath '*/webstorm*/bin/inspect.sh' -o -path '*/WS-*/bin/inspect.sh' \) -print0)
+    fi
+    if (( ! ${#launchers[@]} )); then
+        echo "WebStorm bin/inspect.sh not found in .intellijPlatform/ides or $cache" >&2
+        exit 1
+    fi
+    launcher=$(printf '%s\n' "${launchers[@]}" | sort -V | tail -n 1)
 fi
-if (( ! ${#launchers[@]} )); then
-    echo "WebStorm bin/inspect.sh not found in .intellijPlatform/ides or $cache" >&2
-    exit 1
-fi
-launcher=$(printf '%s\n' "${launchers[@]}" | sort -V | tail -n 1)
 echo "Running WebStorm inspection with $launcher"
 timeout 300 bash "$launcher" "$sandbox/app" "$sandbox/profile.xml" "$sandbox/out" -v2 || {
     status=$?
