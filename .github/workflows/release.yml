@@ -44,6 +44,7 @@ on:
       - scripts/release_state.py
       - scripts/release_acceptance.py
       - scripts/smoke_distribution.sh
+      - scripts/verify-plugin-modules.py
       - scripts/retry_release_build.py
       - scripts/test_release*.py
 
@@ -202,6 +203,9 @@ jobs:
 
       - name: Verify packaged plugin icons
         run: bash scripts/verify-plugin-icons.sh
+
+      - name: Verify content module JAR names and descriptors
+        run: python3 scripts/verify-plugin-modules.py build/distributions/*.zip
 
       - name: Build standalone CLI
         run: >-
