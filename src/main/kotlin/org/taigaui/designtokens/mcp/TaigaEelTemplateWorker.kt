@@ -69,18 +69,16 @@ internal suspend fun scanAngularTemplatesWithEel(
         requireTaigaEelPath(environment, work.toRealPath().getEelDescriptor())
         withAngularWorker(work) { directory ->
             checkActive()
-            val arguments =
-                arrayOf(
-                    "--max-old-space-size=512",
-                    "worker.mjs",
-                    resolved.asEelPath().toString(),
-                    limit.toString(),
-                )
             val process =
                 try {
                     eel.exec
                         .spawnProcess(node)
-                        .args(*arguments)
+                        .args(
+                            "--max-old-space-size=512",
+                            "worker.mjs",
+                            resolved.asEelPath().toString(),
+                            limit.toString(),
+                        )
                         .workingDirectory(directory.asEelPath())
                         .env(mapOf("NODE_OPTIONS" to "", "NODE_PATH" to ""))
                         .interactionOptions(EelExecApi.RedirectStdErr(EelExecApi.RedirectTo.NULL))
