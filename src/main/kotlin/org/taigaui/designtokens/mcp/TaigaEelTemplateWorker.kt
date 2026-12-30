@@ -7,9 +7,9 @@ import com.intellij.platform.eel.EelDescriptor
 import com.intellij.platform.eel.EelExecApi
 import com.intellij.platform.eel.provider.LocalEelDescriptor
 import com.intellij.platform.eel.provider.asEelPath
+import com.intellij.platform.eel.provider.asNioPath
 import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.platform.eel.provider.toEelApi
-import com.intellij.platform.eel.provider.utils.EelPathUtils
 import com.intellij.platform.eel.spawnProcess
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -64,7 +64,12 @@ internal suspend fun scanAngularTemplatesWithEel(
         checkActive()
         val eel = environment.toEelApi()
         requireTaigaEelPath(environment, eel.descriptor)
-        val work = EelPathUtils.createTemporaryDirectory(eel, "taiga-templates-", deleteOnExit = true)
+        // Use the target filesystem, not the IDE host's java.io.tmpdir or an internal Eel API.
+        val home = eel.userInfo.home.asNioPath()
+        requireTaigaEelPath(environment, home.getEelDescriptor())
+        val parent = home.toRealPath()
+        requireTaigaEelPath(environment, parent.getEelDescriptor())
+        val work = Files.createTempDirectory(parent, "taiga-templates-")
         requireTaigaEelPath(environment, work.getEelDescriptor())
         requireTaigaEelPath(environment, work.toRealPath().getEelDescriptor())
         withAngularWorker(work) { directory ->
