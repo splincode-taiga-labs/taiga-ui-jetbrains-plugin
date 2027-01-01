@@ -33,6 +33,7 @@
         "webmcp-legacy": "npm:@taiga-ui-labs/webmcp@0.1.1",
         "webmcp-v05": "npm:@taiga-ui-labs/webmcp@0.5.0",
         "webmcp-v06": "npm:@taiga-ui-labs/webmcp@0.6.0",
-        "webmcp-v08": "npm:@taiga-ui-labs/webmcp@0.8.0"
+        "webmcp-v08": "npm:@taiga-ui-labs/webmcp@0.8.0",
+        "webmcp-v09": "npm:@taiga-ui-labs/webmcp@0.9.0"
     }
 }

@@ -79,7 +79,7 @@ function playwright(app, withFingerprint = false) {
     }
 }
 const webmcp = (app, withFingerprint = false) =>
-    capability(app, 'webmcp', /^0\.[1-8]\./, ['tuiWebMcpReadTool'], withFingerprint);
+    capability(app, 'webmcp', /^0\.[1-9]\./, ['tuiWebMcpReadTool'], withFingerprint);
 
 const publicHelpers = [
     'tuiWebMcpFilterTool',
