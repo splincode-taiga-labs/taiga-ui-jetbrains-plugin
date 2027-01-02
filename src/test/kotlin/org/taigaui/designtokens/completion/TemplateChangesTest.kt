@@ -13,6 +13,12 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertThrows
 
 class TemplateChangesTest : BasePlatformTestCase() {
+    fun testRemoteReviewKeepsFindingsOutOfTheWritePlan() {
+        val report = Json.parseToJsonElement("""{"findings":[{"file":"view.html","edit":{}},{"file":"a.ts"}]}""")
+        assertTrue(templateReviewEdits(report.jsonObject, local = false).isEmpty())
+        assertEquals(1, templateReviewEdits(report.jsonObject, local = true).size)
+    }
+
     fun testStaleAndDuplicateEditsAreRejected() {
         val original = "*tuiTextfieldDropdown"
         val finding =

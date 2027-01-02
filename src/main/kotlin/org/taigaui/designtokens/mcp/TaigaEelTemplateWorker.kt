@@ -23,6 +23,15 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
+internal fun requireTaigaEelPath(
+    projectEnvironment: EelDescriptor,
+    pathEnvironment: EelDescriptor,
+) {
+    check(projectEnvironment == pathEnvironment) {
+        "The selected path does not belong to the project execution environment."
+    }
+}
+
 internal suspend fun scanProjectAngularTemplates(
     project: Project,
     root: Path,
