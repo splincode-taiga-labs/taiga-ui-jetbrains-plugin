@@ -71,6 +71,8 @@ def verify(distribution: Path) -> None:
     provider = PACKAGE + "mcp/TaigaMcpToolsProvider.class"
     status = PACKAGE + "mcp/TaigaMcpServerStatus.class"
     assert provider in mcp_names and provider not in ide_names and provider not in root_names
+    worker = PACKAGE + "mcp/TaigaEelTemplateWorkerKt.class"
+    assert worker in ide_names and worker not in mcp_names and worker not in root_names
     assert status in ide_names and status not in mcp_names and status not in root_names
     assert not any(name.startswith(PACKAGE) and name.endswith(".class") for name in root_names)
     classes = [{name for name in names if name.endswith(".class")} for names in (base_names, ide_names, mcp_names)]

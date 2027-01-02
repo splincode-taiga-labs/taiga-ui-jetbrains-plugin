@@ -1,3 +1,4 @@
+org/taigaui/designtokens/mcp/TaigaEelTemplateWorker.kt
 org/taigaui/designtokens/mcp/TaigaMcpClient.kt
 org/taigaui/designtokens/mcp/TaigaMcpProfiles.kt
 org/taigaui/designtokens/mcp/TaigaMcpServerStatus.kt

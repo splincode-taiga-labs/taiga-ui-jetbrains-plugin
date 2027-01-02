@@ -8,18 +8,20 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
+import com.intellij.openapi.progress.runBlockingCancellable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.platform.eel.provider.LocalEelDescriptor
+import com.intellij.platform.eel.provider.getEelDescriptor
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.taigaui.designtokens.core.scanAngularTemplates
-import org.taigaui.designtokens.localNode
+import org.taigaui.designtokens.mcp.scanProjectAngularTemplates
 import org.taigaui.designtokens.project.selectedProjectDirectory
 import java.io.IOException
 import java.security.MessageDigest
@@ -52,16 +54,23 @@ private class TemplateReview(
     override fun run(indicator: ProgressIndicator) {
         revision = VirtualFileManager.getInstance().modificationCount
         val path = directory.toNioPath()
-        val node = localNode(owner, listOf(path))?.absolutePath
-        val report = scanAngularTemplates(path, 50, node, indicator::checkCanceled)
-        val findings = report.getValue("findings").jsonArray.map { it.jsonObject }
+        val local = path.getEelDescriptor() === LocalEelDescriptor
+        val report =
+            runBlockingCancellable {
+                scanProjectAngularTemplates(owner, path, 50) {
+                    indicator.checkCanceled()
+                    check(!owner.isDisposed) { "Project closed." }
+                }
+            }
         summary = templateReviewSummary(report)
+        val findings = templateReviewEdits(report, local)
+        if (!local) summary += "\nRemote template review is read-only."
+        if (findings.isEmpty()) return
         indicator.checkCanceled()
         plan =
             ReadAction
                 .nonBlocking<List<TemplateChange>> {
                     findings
-                        .filter { "edit" in it }
                         .groupBy { it.text("file") }
                         .map { (path, edits) -> change(directory, path, edits) }
                 }.expireWith(owner)
@@ -83,6 +92,15 @@ private class TemplateReview(
             FolderColorPreviewDialog(owner, previews, TITLE).showAndGet()
         }
     }
+}
+
+internal fun templateReviewEdits(
+    report: JsonObject,
+    local: Boolean,
+): List<JsonObject> {
+    if (!local) return emptyList()
+    val findings = report.getValue("findings").jsonArray.map { it.jsonObject }
+    return findings.filter { "edit" in it }
 }
 
 internal fun previewTemplateChanges(
